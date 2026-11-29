@@ -185,7 +185,12 @@ router.post('/', protect, isAdminUser, async (req, res) => {
 // @route   GET /api/group-chats/:id
 // @desc    获取群聊详情
 // @access  Private
-router.get('/:id', protect, async (req, res) => {
+router.get('/:id', protect, async (req, res, next) => {
+  // 静态路径守卫：/level-config、/read-all 等字面量路由定义在 /:id 之后，
+  // 若不跳过会被当作 ObjectId 解析而抛 CastError（500）
+  if (['level-config', 'read-all', 'all'].includes(req.params.id)) {
+    return next();
+  }
   try {
     const groupChat = await GroupChat.findById(req.params.id)
       .populate('creator', 'username avatar')
@@ -216,7 +221,11 @@ router.get('/:id', protect, async (req, res) => {
 // @route   PUT /api/group-chats/:id
 // @desc    更新群聊信息（只有群聊管理员和创建者）
 // @access  Private
-router.put('/:id', protect, async (req, res) => {
+router.put('/:id', protect, async (req, res, next) => {
+  // 同上：/read-all 定义在 /:id 之后，需跳过避免被当作 ID 处理
+  if (['read-all', 'level-config'].includes(req.params.id)) {
+    return next();
+  }
   try {
     const groupChat = await GroupChat.findById(req.params.id);
 

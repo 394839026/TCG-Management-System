@@ -97,6 +97,7 @@ export function BountyManagementPage() {
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [editingBounty, setEditingBounty] = useState<Bounty | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Bounty | null>(null)
   const [createForm, setCreateForm] = useState<Partial<Bounty>>(defaultFormData)
 
   const { data: bountiesData, isLoading, error, refetch } = useQuery({
@@ -167,6 +168,7 @@ export function BountyManagementPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['adminBounties'] })
       toast.success('悬赏令删除成功')
+      setDeleteTarget(null)
     },
     onError: (error: any) => {
       console.error('删除悬赏令失败:', error)
@@ -202,10 +204,9 @@ export function BountyManagementPage() {
     setEditDialogOpen(true)
   }
 
-  const handleDelete = (id: string) => {
-    if (confirm('确定要删除这个悬赏令吗？')) {
-      deleteMutation.mutate(id)
-    }
+  const handleDelete = (bounty: Bounty) => {
+    // 使用应用内确认弹窗，避免浏览器原生 confirm 在 iframe 预览环境中被拦截
+    setDeleteTarget(bounty)
   }
 
   const handleCreateSubmit = () => {
@@ -241,14 +242,14 @@ export function BountyManagementPage() {
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>悬赏令标题</TableHead>
-          <TableHead>难度</TableHead>
-          <TableHead>分类</TableHead>
-          <TableHead>目标</TableHead>
-          <TableHead>奖励</TableHead>
-          <TableHead>状态</TableHead>
-          <TableHead>参与/完成</TableHead>
-          <TableHead className="text-right">操作</TableHead>
+          <TableHead className="min-w-[180px]">悬赏令标题</TableHead>
+          <TableHead className="hidden md:table-cell whitespace-nowrap">难度</TableHead>
+          <TableHead className="hidden xl:table-cell whitespace-nowrap">分类</TableHead>
+          <TableHead className="hidden 2xl:table-cell whitespace-nowrap">目标</TableHead>
+          <TableHead className="hidden sm:table-cell whitespace-nowrap">奖励</TableHead>
+          <TableHead className="whitespace-nowrap">状态</TableHead>
+          <TableHead className="hidden lg:table-cell whitespace-nowrap">参与/完成</TableHead>
+          <TableHead className="text-right whitespace-nowrap w-[1%]">操作</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -265,24 +266,24 @@ export function BountyManagementPage() {
                   <div className="text-sm text-muted-foreground">{bounty.description}</div>
                 )}
               </TableCell>
-              <TableCell>
+              <TableCell className="hidden md:table-cell">
                 <Badge className={DIFFICULTY_CONFIG[bounty.difficulty]?.color}>
                   {DIFFICULTY_CONFIG[bounty.difficulty]?.label}
                 </Badge>
               </TableCell>
-              <TableCell>
+              <TableCell className="hidden xl:table-cell">
                 <div className="flex items-center gap-1">
                   <CategoryIcon className="w-4 h-4" style={{ color: CATEGORY_CONFIG[bounty.category]?.color }} />
                   <span>{CATEGORY_CONFIG[bounty.category]?.label}</span>
                 </div>
               </TableCell>
-              <TableCell>
+              <TableCell className="hidden 2xl:table-cell">
                 <div>
                   <div className="text-sm">{bounty.target.action}</div>
                   <div className="font-medium">x {bounty.target.value}</div>
                 </div>
               </TableCell>
-              <TableCell>
+              <TableCell className="hidden sm:table-cell">
                 <div className="space-y-1">
                   {(bounty.rewards.exp || 0) > 0 && (
                     <div className="flex items-center gap-1 text-yellow-600">
@@ -305,24 +306,27 @@ export function BountyManagementPage() {
                 </div>
               </TableCell>
               <TableCell>{getStatusBadge(bounty.isActive)}</TableCell>
-              <TableCell>
+              <TableCell className="hidden lg:table-cell">
                 <div className="text-sm">
                   <div>{bounty.totalParticipants} 人参与</div>
                   <div>{bounty.totalCompleted} 人完成</div>
                 </div>
               </TableCell>
               <TableCell className="text-right">
-                <div className="flex justify-end gap-2">
-                  <Button variant="ghost" size="sm" onClick={() => handleEdit(bounty)}>
-                    <Edit className="w-4 h-4" />
+                <div className="flex justify-end gap-1">
+                  <Button variant="outline" size="sm" onClick={() => handleEdit(bounty)} title="编辑悬赏令">
+                    <Edit className="w-4 h-4 mr-1" />
+                    编辑
                   </Button>
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
-                    className="text-red-500"
-                    onClick={() => handleDelete(bounty._id)}
+                    className="text-red-600 border-red-200 hover:bg-red-50"
+                    onClick={() => handleDelete(bounty)}
+                    title="删除悬赏令"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="w-4 h-4 mr-1" />
+                    删除
                   </Button>
                 </div>
               </TableCell>
@@ -921,6 +925,33 @@ export function BountyManagementPage() {
             </Button>
             <Button onClick={handleEditSubmit} disabled={updateMutation.isPending}>
               {updateMutation.isPending ? '保存中...' : '保存修改'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 删除确认弹窗 */}
+      <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-600">
+              <AlertCircle className="w-5 h-5" />
+              删除悬赏令
+            </DialogTitle>
+            <DialogDescription>
+              确定要删除「{deleteTarget?.title}」吗？该操作不可撤销，相关的用户参与记录也会一并清除。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleteMutation.isPending}>
+              取消
+            </Button>
+            <Button
+              className="bg-red-600 hover:bg-red-700 text-white"
+              onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget._id)}
+              disabled={deleteMutation.isPending}
+            >
+              {deleteMutation.isPending ? '删除中...' : '确认删除'}
             </Button>
           </DialogFooter>
         </DialogContent>
