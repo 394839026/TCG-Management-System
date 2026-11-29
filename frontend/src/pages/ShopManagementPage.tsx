@@ -106,9 +106,9 @@ export function ShopManagementPage() {
   const [selectedShelf, setSelectedShelf] = useState<Shelf | null>(null)
   const [selectedShelfItem, setSelectedShelfItem] = useState<ShelfItem | null>(null)
   const [editForm, setEditForm] = useState({ quantity: 0, price: 0 })
-  const [shelfForm, setShelfForm] = useState({ name: '', description: '', capacity: 0 })
-  const [shelfItemForm, setShelfItemForm] = useState({ inventoryItemId: '', quantity: 1 })
-  const [listItemForm, setListItemForm] = useState({ shelfId: '', quantity: 1 })
+  const [shelfForm, setShelfForm] = useState({ name: '', description: '', location: '', capacity: 0 })
+  const [shelfItemForm, setShelfItemForm] = useState({ inventoryItemId: '', quantity: 1, position: '' })
+  const [listItemForm, setListItemForm] = useState({ shelfId: '', quantity: 1, position: '' })
   const [editShelfForm, setEditShelfForm] = useState({ name: '', description: '', capacity: 0 })
   const [editShelfItemForm, setEditShelfItemForm] = useState({ quantity: 1 })
   const [employeeSearch, setEmployeeSearch] = useState('')
@@ -262,7 +262,7 @@ export function ShopManagementPage() {
     if (shop.owner === currentUser._id) return true
     // 检查是否是员工，且有员工管理权限
     const currentEmployee = shop.employees?.find(
-      (emp) => emp.user === currentUser._id || (typeof emp.user === 'object' && emp.user._id === currentUser._id)
+      (emp) => emp.user === currentUser._id || (typeof emp.user === 'object' && (emp.user as any)?._id === currentUser._id)
     )
     if (currentEmployee) {
       // 检查角色或权限
@@ -316,7 +316,7 @@ export function ShopManagementPage() {
       return result
     },
     staleTime: 5000,
-    cacheTime: 30000
+    gcTime: 30000
   })
 
   const { data: shelvesData, isLoading: shelvesLoading } = useQuery({
@@ -557,7 +557,7 @@ export function ShopManagementPage() {
   const inventory: ShopInventoryItem[] = inventoryData?.data || []
   const employees: ShopEmployee[] = employeesData?.data || []
   const shelves: Shelf[] = shelvesData?.data || []
-  const userInventory = userInventoryData?.data || []
+  const userInventory = (userInventoryData as any)?.data || []
   const orders: Order[] = ordersData?.data || []
 
   const STATUS_MAP: Record<string, { label: string; color: string }> = {
@@ -1093,7 +1093,7 @@ export function ShopManagementPage() {
                           size="sm"
                           onClick={() => {
                             setSelectedShelf(shelf)
-                            setShelfItemForm({ inventoryItemId: '', quantity: 1 })
+                            setShelfItemForm({ inventoryItemId: '', quantity: 1, position: '' })
                             setAddItemToShelfDialogOpen(true)
                           }}
                         >

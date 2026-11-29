@@ -80,22 +80,16 @@ export function TaskManagementPage() {
     sortOrder: 0,
   })
 
-  const { data: tasksData, isLoading, error, refetch } = useQuery({
+  const { data: tasksData, isLoading, error: rawError, refetch } = useQuery({
     queryKey: ['adminTasks'],
     queryFn: () => {
       console.log('🔍 开始获取管理员任务...');
       return taskService.getAllTasksAdmin();
     },
-    onError: (error: any) => {
-      console.error('❌ 获取任务列表失败:', error);
-      console.error('错误详情:', error?.response);
-    },
-    onSuccess: (data) => {
-      console.log('✅ 获取任务列表成功:', data);
-    },
   })
+  const error = rawError as any
 
-  const tasks = (tasksData?.data || []).map((task: any) => ({
+  const tasks = ((tasksData as any)?.data || []).map((task: any) => ({
     ...task,
     rewards: {
       exp: task.rewards?.exp || 0,

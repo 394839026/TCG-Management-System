@@ -347,7 +347,7 @@ export function BackpackPage() {
                             <>
                               <Button
                                 onClick={() => handleUseItem(item._id)}
-                                disabled={useItemMutation.isLoading}
+                                disabled={useItemMutation.isPending}
                                 className="gap-2"
                               >
                                 <Key className="w-4 h-4" />
@@ -358,7 +358,7 @@ export function BackpackPage() {
                           <Button
                             variant="outline"
                             onClick={() => handleDeleteItem(item._id)}
-                            disabled={deleteItemMutation.isLoading}
+                            disabled={deleteItemMutation.isPending}
                             className="gap-2"
                           >
                             <Trash2 className="w-4 h-4" />

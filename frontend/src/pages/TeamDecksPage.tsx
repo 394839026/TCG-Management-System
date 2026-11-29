@@ -156,16 +156,16 @@ export function TeamDecksPage() {
 
   const isAdmin = user?.role === 'admin' || user?.role === 'superadmin'
   
-  const userId = user?._id?.toString() || user?.id?.toString()
+  const userId = user?._id?.toString() || (user as any)?.id?.toString()
   
   const isLeader = (() => {
     if (!team || !userId) return false
-    const teamOwnerId = team.owner?._id?.toString() || team.owner?.toString()
+    const teamOwnerId = (team.owner as any)?._id?.toString() || team.owner?.toString()
     return teamOwnerId === userId
   })()
   
   const isManager = team?.members?.some(m => {
-    const memberUserId = m.user?._id?.toString() || m.user?.toString()
+    const memberUserId = (m.user as any)?._id?.toString() || m.user?.toString()
     return memberUserId === userId && m.role === 'manager'
   })
   
@@ -173,7 +173,7 @@ export function TeamDecksPage() {
     if (!team || !userId) return false
     if (isLeader) return true
     return team.members?.some(m => {
-      const memberUserId = m.user?._id?.toString() || m.user?.toString()
+      const memberUserId = (m.user as any)?._id?.toString() || m.user?.toString()
       return memberUserId === userId
     })
   })()
@@ -186,7 +186,7 @@ export function TeamDecksPage() {
 
   const availableMyDecks = myDecks.filter(deck => 
     !decks.some(d => d._id === deck._id) && 
-    (deck.owner._id?.toString() === userId || deck.owner.toString() === userId)
+    ((deck.owner as any)?._id?.toString() === userId || deck.owner?.toString() === userId)
   )
 
   const handleAddDeck = () => {

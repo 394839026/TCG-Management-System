@@ -62,6 +62,7 @@ const userNavigation = [
 ]
 
 const adminNavigation = [
+  { name: '数据分析', href: '/analytics', icon: History },
   { name: '群聊管理', href: '/group-chats', icon: UsersRound },
   { name: '任务管理', href: '/task-management', icon: ListTodo },
   { name: '悬赏令管理', href: '/bounty-management', icon: ScrollText },
@@ -114,6 +115,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
 
   // 检查是否在管理页面
   const isOnAdminPage = [
+    '/analytics',
     '/group-chats',
     '/task-management',
     '/bounty-management',

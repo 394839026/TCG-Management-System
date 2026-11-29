@@ -208,7 +208,7 @@ export function RuneBattleCalculatorPage() {
               {/* 颜色选择按钮 */}
               <div className="grid grid-cols-3 gap-2">
                 {RUNE_COLORS.map(color => {
-                  const isSelected = playerColor.colors.includes(color.value)
+                  const isSelected = (playerColor.colors as string[]).includes(color.value)
                   return (
                     <Button
                       key={color.value}

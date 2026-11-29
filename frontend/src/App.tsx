@@ -23,7 +23,6 @@ import { DeckDetailPage } from './pages/DeckDetailPage'
 import { MarketplacePage } from './pages/MarketplacePage'
 import { TradeHistoryPage } from './pages/TradeHistoryPage'
 import { MessagesPage } from './pages/MessagesPage'
-import { FavoritesPage } from './pages/FavoritesPage'
 import { TeamInvitesPage } from './pages/TeamInvitesPage'
 import { FriendsPage } from './pages/FriendsPage'
 
@@ -31,8 +30,8 @@ import { SettingsPage } from './pages/SettingsPage'
 import { PermissionManagementPage } from './pages/PermissionManagementPage'
 import { GachaPage } from './pages/GachaPage'
 import { InventoryDataManagementPage } from './pages/InventoryDataManagementPage'
-import { OrdersPage } from './pages/OrdersPage'
 import { OrdersAndFavoritesPage } from './pages/OrdersAndFavoritesPage'
+import { AnalyticsPage } from './pages/AnalyticsPage'
 import { GroupChatManagementPage } from './pages/GroupChatManagementPage'
 import { TasksPage } from './pages/TasksPage'
 import { TaskManagementPage } from './pages/TaskManagementPage'
@@ -208,6 +207,15 @@ function App() {
                 element={
                   <AnalyticsProtectedRoute>
                     <BountyManagementPage />
+                  </AnalyticsProtectedRoute>
+                }
+              />
+              {/* 数据分析页面 - 管理员专属 */}
+              <Route
+                path="analytics"
+                element={
+                  <AnalyticsProtectedRoute>
+                    <AnalyticsPage />
                   </AnalyticsProtectedRoute>
                 }
               />

@@ -1,81 +1,65 @@
+/**
+ * 系统诊断工具：检测真实后端服务（8000）与前端开发服务（3001）的状态
+ * 用法：node diagnose.js
+ */
 const http = require('http');
 
-console.log('\n=== TCG系统诊断工具 ===\n');
+console.log('\n=== TCG 系统诊断工具 ===\n');
 
-// 测试服务器连接
-console.log('1. 检查服务器状态...');
-http.get('http://localhost:3000', (res) => {
-  console.log(`   ✓ 服务器响应: ${res.statusCode}`);
-
-  let data = '';
-  res.on('data', chunk => data += chunk);
-  res.on('end', () => {
-    if (data.includes('registerForm')) {
-      console.log('   ✓ HTML页面正常加载\n');
-    } else {
-      console.log('   ✗ HTML页面可能有问题\n');
-    }
-
-    testAPI();
-  });
-}).on('error', (err) => {
-  console.log(`   ✗ 服务器连接失败: ${err.message}`);
-  console.log('   提示: 请确保运行了 node server-memory.js\n');
-});
-
-// 测试注册API
-function testAPI() {
-  console.log('2. 测试注册API...');
-
-  const postData = JSON.stringify({
-    username: 'diag_user',
-    email: 'diag@test.com',
-    password: 'Diag@123456'
-  });
-
-  const options = {
-    hostname: 'localhost',
-    port: 3000,
-    path: '/api/auth/register',
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Content-Length': Buffer.byteLength(postData)
-    }
-  };
-
-  const req = http.request(options, (res) => {
-    let data = '';
-    res.on('data', chunk => data += chunk);
-    res.on('end', () => {
-      try {
-        const response = JSON.parse(data);
-        if (response.success) {
-          console.log('   ✓ 注册API正常工作\n');
-          console.log('   用户信息:', {
-            id: response.data._id,
-            username: response.data.username,
-            role: response.data.role
-          });
-          console.log('\n=== 诊断完成 ===');
-          console.log('服务器和API都正常工作！');
-          console.log('如果浏览器仍无法使用，请：');
-          console.log('1. 清除浏览器缓存 (Ctrl+Shift+Delete)');
-          console.log('2. 强制刷新页面 (Ctrl+F5)');
-          console.log('3. 或使用无痕模式访问 http://localhost:3000\n');
-        } else {
-          console.log(`   ✗ 注册失败: ${response.message}\n`);
-        }
-      } catch (e) {
-        console.log(`   响应: ${data}\n`);
-      }
+function probe(port, path, method = 'GET', body = null) {
+  return new Promise((resolve) => {
+    const postData = body ? JSON.stringify(body) : null;
+    const options = {
+      hostname: 'localhost',
+      port,
+      path,
+      method,
+      headers: postData
+        ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(postData) }
+        : {}
+    };
+    const req = http.request(options, (res) => {
+      let data = '';
+      res.on('data', chunk => data += chunk);
+      res.on('end', () => resolve({ status: res.statusCode, data }));
     });
+    req.on('error', (err) => resolve({ error: err.message }));
+    req.setTimeout(3000, () => { req.destroy(); resolve({ error: '请求超时' }); });
+    if (postData) req.write(postData);
+    req.end();
   });
-
-  req.on('error', (err) => {
-    console.log(`   ✗ API请求失败: ${err.message}\n`);
-  });
-
-  req.write(postData);
-  req.end();
 }
+
+async function main() {
+  console.log('1. 检查后端服务（:8000）...');
+  const backend = await probe(8000, '/');
+  if (backend.error) {
+    console.log(`   ✗ 后端未响应: ${backend.error}`);
+    console.log('   提示: 请先运行 npm start，并确认 MongoDB 与 .env 已配置\n');
+  } else {
+    console.log(`   ✓ 后端响应: HTTP ${backend.status}\n`);
+  }
+
+  console.log('2. 检查认证 API（POST /api/auth/login）...');
+  const login = await probe(8000, '/api/auth/login', 'POST', { email: '__diagnose__@invalid', password: 'x' });
+  if (login.error) {
+    console.log(`   ✗ API 未响应: ${login.error}\n`);
+  } else if (login.status === 400 || login.status === 401) {
+    console.log(`   ✓ API 正常响应（HTTP ${login.status}，预期内的认证失败）\n`);
+  } else {
+    console.log(`   ⚠ API 响应异常: HTTP ${login.status} ${login.data.slice(0, 100)}\n`);
+  }
+
+  console.log('3. 检查前端开发服务（:3001）...');
+  const frontend = await probe(3001, '/');
+  if (frontend.error) {
+    console.log(`   ✗ 前端未运行: ${frontend.error}`);
+    console.log('   提示: cd frontend && npm run dev\n');
+  } else {
+    console.log(`   ✓ 前端响应: HTTP ${frontend.status}\n`);
+  }
+
+  console.log('=== 诊断完成 ===');
+}
+
+main();

@@ -1,7 +1,7 @@
 import apiClient from '../lib/api'
 import axios from 'axios'
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api'
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api'
 
 export interface RuneCardInfo {
   version: 'OGN' | 'SFD' | 'UNL' | 'P'
@@ -35,6 +35,7 @@ export interface InventoryItem {
   acquisitionPrice?: number
   acquisitionDate?: string
   colorIdentity?: string[]
+  version?: string
 }
 
 export interface InventoryStats {
@@ -44,6 +45,7 @@ export interface InventoryStats {
   itemTypes: number
   runeCount: number
   shadowverseEvolveCount?: number
+  changes?: Record<string, any>
 }
 
 export const inventoryService = {

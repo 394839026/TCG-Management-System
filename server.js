@@ -3,7 +3,6 @@ const dotenv = require('dotenv');
 const cors = require('cors');
 const path = require('path');
 const connectDB = require('./config/db');
-const mongoose = require('mongoose');
 
 // 加载环境变量
 dotenv.config();
@@ -88,44 +87,6 @@ app.use('/api/gacha-user', require('./routes/gachaUser'));
 app.use('/api/inventory-view-requests', require('./routes/inventoryViewRequests'));
 app.use('/api/music', require('./routes/music'));
 app.use('/api/backpack', require('./routes/backpack').router);
-
-// 调试：打印所有路由
-console.log('📋 已注册的路由:');
-const printRoutes = (app, prefix = '') => {
-  app._router?.stack?.forEach((layer) => {
-    if (layer.route) {
-      const methods = Object.keys(layer.route.methods).join(', ').toUpperCase();
-      console.log(`  ${methods} ${prefix}${layer.route.path}`);
-    } else if (layer.name === 'router' && layer.handle?.stack) {
-      printRoutes(layer.handle, prefix + layer.regexp?.toString()?.split('/')[1] || '');
-    }
-  });
-};
-// 简单版本，打印路由前缀
-console.log('  /api/auth');
-console.log('  /api/dashboard');
-console.log('  /api/inventory');
-console.log('  /api/user-inventory');
-console.log('  /api/teams');
-console.log('  /api/team-inventory ✅');
-console.log('  /api/shops');
-console.log('  /api/orders');
-console.log('  /api/decks');
-console.log('  /api/trade');
-console.log('  /api/analytics');
-console.log('  /api/friends');
-console.log('  /api/activity');
-console.log('  /api/favorites');
-console.log('  /api/level-system');
-console.log('  /api/notifications');
-console.log('  /api/card-types');
-console.log('  /api/shop-messages');
-console.log('  /api/group-chats');
-console.log('  /api/announcements');
-console.log('  /api/tasks ✅');
-console.log('  /api/platform-store ✅');
-console.log('  /api/gacha ✅');
-console.log('  /api/gacha-probability ✅');
 
 // 首页路由
 app.get('/', (req, res) => {

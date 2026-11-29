@@ -600,7 +600,7 @@ export function SigningManagementDialog({ open, onOpenChange, teamId, shopId, ty
                         <TableCell>
                           {SPONSORSHIP_TYPE_OPTIONS.find(t => t.value === sponsor.sponsorshipType)?.label}
                         </TableCell>
-                        <TableCell>{formatCurrency(sponsor.sponshipAmount)}</TableCell>
+                        <TableCell>{formatCurrency(sponsor.sponsorshipAmount)}</TableCell>
                         <TableCell>
                           {sponsor.contractStart && sponsor.contractEnd ? (
                             `${formatDate(sponsor.contractStart)} ~ ${formatDate(sponsor.contractEnd)}`

@@ -16,6 +16,18 @@ export interface ChangePasswordData {
   newPassword: string
 }
 
+export interface Permissions {
+  teams: boolean
+  shops: boolean
+  decks: boolean
+  inventory: boolean
+  marketplace: boolean
+  analytics: boolean
+  messages: boolean
+  friends: boolean
+  favorites: boolean
+}
+
 export interface User {
   _id: string
   uid: string
@@ -33,6 +45,7 @@ export interface User {
   canCheckIn?: boolean
   totalCheckIns?: number
   lastCheckInDate?: string
+  permissions?: Permissions
 }
 
 export interface AuthResponse {

@@ -95,6 +95,9 @@ export interface Team {
   fundPool?: number
   donationRecords?: DonationRecord[]
   investmentRecords?: InvestmentRecord[]
+  signingStats?: { totalSigningFees?: number; totalSponsorshipRevenue?: number; activePlayerCount?: number; activeSponsorCount?: number }
+  signedPlayers?: any[]
+  sponsors?: any[]
   groupChat?: string | { _id: string; name: string }
   createdAt: string
   updatedAt?: string
@@ -538,7 +541,8 @@ export interface Shop {
     workdays: string[]
   }
   owner: string
-  employees: Array<{ user: string; role: string }>
+  employees: Array<{ user: string | null; role: string; permissions?: { canManageInventory?: boolean; canRecordSales?: boolean; canViewReports?: boolean; canManageEmployees?: boolean } }>
+  shelves?: Array<{ _id?: string; name: string; description?: string; location?: string; capacity: number; items?: any[] }>
   settings?: { isPublic: boolean }
   financialStats?: { totalRevenue: number; totalExpenses: number }
   createdAt: string
@@ -988,7 +992,7 @@ export const analyticsService = {
 export interface Notification {
   _id: string
   recipient: string
-  type: 'welcome' | 'friend_request' | 'friend_accepted' | 'system' | 'trade' | 'order_created' | 'order_cancelled' | 'order_confirmed' | 'order_completed' | 'group_invite'
+  type: 'welcome' | 'friend_request' | 'friend_accepted' | 'system' | 'trade' | 'order_created' | 'order_cancelled' | 'order_confirmed' | 'order_completed' | 'group_invite' | 'inventory_view_request' | 'inventory_view_accepted' | 'inventory_view_rejected'
   title: string
   content: string
   isRead: boolean
@@ -1632,6 +1636,8 @@ export interface PlatformStoreItem {
   itemQuantity: number
   redeemedCount: number
   limitPerUser: number
+  allowedFor?: 'personal' | 'team' | 'both'
+  isPhysical?: boolean
   validFrom?: string
   validUntil?: string
   isActive: boolean

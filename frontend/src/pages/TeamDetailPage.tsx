@@ -13,6 +13,7 @@ import { SigningManagementDialog } from '@/components/teams/SigningManagementDia
 import { SignPlayerDialog } from '@/components/teams/SignPlayerDialog'
 import { AddSponsorDialog } from '@/components/teams/AddSponsorDialog'
 import { SignTeamDialog } from '@/components/shops/SignTeamDialog'
+import { TeamFormDialog } from '@/components/teams/TeamFormDialog'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
 
@@ -21,7 +22,7 @@ export function TeamDetailPage() {
   const navigate = useNavigate()
   const { user, setUser } = useAuth()
   const [inviteEmail, setInviteEmail] = useState('')
-  const [activeTab, setActiveTab] = useState<'members' | 'requests' | 'invites' | 'inventory' | 'decks' | 'donations' | 'funds' | 'borrowRecords'>('members');
+  const [activeTab, setActiveTab] = useState<'members' | 'requests' | 'invites' | 'inventory' | 'decks' | 'donations' | 'funds' | 'borrowRecords' | 'signing'>('members');
   const [activeRequestTab, setActiveRequestTab] = useState<'join' | 'donation' | 'borrow'>('join')
   const [showDonateDialog, setShowDonateDialog] = useState(false)
   const [donateAmount, setDonateAmount] = useState('')
@@ -40,6 +41,7 @@ export function TeamDetailPage() {
   const [showAddSponsorDialog, setShowAddSponsorDialog] = useState(false)
   const [editSignTeamOpen, setEditSignTeamOpen] = useState(false)
   const [editingTeam, setEditingTeam] = useState<any>(null)
+  const [showEditTeamDialog, setShowEditTeamDialog] = useState(false)
   const queryClient = useQueryClient();
 
   // 签约管理查询
@@ -1804,6 +1806,13 @@ export function TeamDetailPage() {
         onOpenChange={setShowAddSponsorDialog}
         entityId={id!}
         entityType="team"
+      />
+
+      {/* 编辑战队对话框 */}
+      <TeamFormDialog
+        open={showEditTeamDialog}
+        onOpenChange={setShowEditTeamDialog}
+        team={team}
       />
     </div>
   )

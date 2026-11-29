@@ -212,7 +212,7 @@ export function PlatformStorePage() {
     // team.owner 可能是对象（因为后端populate了），也可能是字符串
     let ownerId: string;
     if (typeof team.owner === 'object' && team.owner !== null) {
-      ownerId = String(team.owner._id);
+      ownerId = String((team.owner as any)._id);
     } else {
       ownerId = String(team.owner);
     }
