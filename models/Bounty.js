@@ -35,7 +35,7 @@ const bountySchema = new mongoose.Schema({
   target: {
     action: { type: String, required: true },
     value: { type: Number, required: true, default: 1 },
-    inventoryItemId: { type: mongoose.Schema.Types.ObjectId, ref: 'Inventory' },
+    inventoryItemId: { type: mongoose.Schema.Types.ObjectId, ref: 'InventoryItem' },
     cardType: { type: String },
     gameType: { type: String }
   },
@@ -46,7 +46,7 @@ const bountySchema = new mongoose.Schema({
     coins: { type: Number, default: 0 },
     customRewards: [{
       type: { type: String, enum: ['item', 'badge', 'title', 'other'] },
-      itemId: { type: mongoose.Schema.Types.ObjectId, ref: 'Inventory' },
+      itemId: { type: mongoose.Schema.Types.ObjectId, ref: 'InventoryItem' },
       name: { type: String },
       description: { type: String },
       quantity: { type: Number, default: 1 }

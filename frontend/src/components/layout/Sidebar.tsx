@@ -37,6 +37,7 @@ import {
   Swords,
   Music,
   Backpack,
+  ScrollText,
   X,
 } from 'lucide-react'
 
@@ -44,6 +45,7 @@ const userNavigation = [
   { name: '公告中心', href: '/announcements', icon: Bell },
   { name: '个人中心', href: '/dashboard', icon: LayoutDashboard },
   { name: '任务中心', href: '/tasks', icon: Trophy },
+  { name: '悬赏令', href: '/bounties', icon: ScrollText },
   { name: '个人库存管理', href: '/inventory', icon: CreditCard },
   { name: '我的背包', href: '/backpack', icon: Backpack },
   { name: '智库兑换中心', href: '/platform-store', icon: ShoppingCart },
@@ -62,6 +64,7 @@ const userNavigation = [
 const adminNavigation = [
   { name: '群聊管理', href: '/group-chats', icon: UsersRound },
   { name: '任务管理', href: '/task-management', icon: ListTodo },
+  { name: '悬赏令管理', href: '/bounty-management', icon: ScrollText },
   { name: '智库兑换窗口管理', href: '/platform-store-management', icon: StoreIcon },
   { name: '卡片类型管理', href: '/card-type-management', icon: Layers },
   { name: '抽卡概率管理', href: '/gacha-probability', icon: SettingsIcon },
@@ -113,6 +116,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
   const isOnAdminPage = [
     '/group-chats',
     '/task-management',
+    '/bounty-management',
     '/platform-store-management',
     '/card-type-management',
     '/permissions',

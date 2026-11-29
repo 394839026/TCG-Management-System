@@ -36,6 +36,8 @@ import { OrdersAndFavoritesPage } from './pages/OrdersAndFavoritesPage'
 import { GroupChatManagementPage } from './pages/GroupChatManagementPage'
 import { TasksPage } from './pages/TasksPage'
 import { TaskManagementPage } from './pages/TaskManagementPage'
+import { BountiesPage } from './pages/BountiesPage'
+import { BountyManagementPage } from './pages/BountyManagementPage'
 import { AnnouncementsPage } from './pages/AnnouncementsPage'
 import { PlatformStorePage } from './pages/PlatformStorePage'
 import { PlatformStoreManagementPage } from './pages/PlatformStoreManagementPage'
@@ -117,6 +119,8 @@ function App() {
               <Route path="announcements" element={<AnnouncementsPage />} />
               {/* 任务页面 */}
               <Route path="tasks" element={<TasksPage />} />
+              {/* 悬赏令页面 */}
+              <Route path="bounties" element={<BountiesPage />} />
               {/* 智库兑换中心页面 */}
               <Route path="platform-store" element={<PlatformStorePage />} />
               {/* 个人库存页面 */}
@@ -195,6 +199,15 @@ function App() {
                 element={
                   <AnalyticsProtectedRoute>
                     <TaskManagementPage />
+                  </AnalyticsProtectedRoute>
+                }
+              />
+              {/* 悬赏令管理页面 - 管理员专属 */}
+              <Route
+                path="bounty-management"
+                element={
+                  <AnalyticsProtectedRoute>
+                    <BountyManagementPage />
                   </AnalyticsProtectedRoute>
                 }
               />

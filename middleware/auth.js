@@ -17,8 +17,12 @@ const protect = async (req, res, next) => {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       // 查找用户并附加到请求对象（不包含密码）
       req.user = await User.findById(decoded.id).select('-password');
+      // 用户已删除但令牌仍有效时拒绝访问，避免下游空指针
+      if (!req.user) {
+        return res.status(401).json({ message: '未授权，用户不存在' });
+      }
       // 继续下一个中间件或路由处理
-      next();
+      return next();
     } catch (error) {
       console.error('[AUTH] Token verification failed:', error.message);
       return res.status(401).json({ message: '未授权，令牌无效' });

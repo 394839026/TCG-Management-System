@@ -1514,6 +1514,111 @@ export const taskService = {
   },
 }
 
+// ==================== 悬赏令 ====================
+export interface Bounty {
+  _id: string
+  title: string
+  description?: string
+  category: 'inventory' | 'trade' | 'deck' | 'social' | 'achievement' | 'other'
+  difficulty: 'easy' | 'medium' | 'hard' | 'expert'
+  eligibility: {
+    minLevel: number
+    maxLevel: number
+    requiredRoles?: string[]
+    requiredTeams?: string[]
+    excludeUsers?: string[]
+    maxParticipants: number
+    onePerUser: boolean
+  }
+  target: {
+    action: string
+    value: number
+    inventoryItemId?: string
+    cardType?: string
+    gameType?: string
+  }
+  rewards: {
+    exp: number
+    points: number
+    coins: number
+    customRewards?: Array<{ type: string; itemId?: string; name?: string; description?: string; quantity?: number }>
+  }
+  timeLimit?: number
+  isFeatured: boolean
+  isActive: boolean
+  sortOrder: number
+  totalParticipants: number
+  totalCompleted: number
+  createdBy?: any
+  userProgress?: {
+    status: string
+    progress: number
+    [key: string]: any
+  } | null
+  eligible?: boolean
+  eligibilityReason?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export const bountyService = {
+  // 获取所有可用悬赏令（含我的进度与资格）
+  getBounties: async () => {
+    const response = await apiClient.get('/bounties')
+    return response.data
+  },
+
+  // 获取我的悬赏令
+  getMyBounties: async () => {
+    const response = await apiClient.get('/bounties/my')
+    return response.data
+  },
+
+  // 接取悬赏令
+  acceptBounty: async (bountyId: string) => {
+    const response = await apiClient.post(`/bounties/${bountyId}/accept`)
+    return response.data
+  },
+
+  // 更新悬赏令进度
+  updateProgress: async (action: string, data?: any) => {
+    const response = await apiClient.post(`/bounties/progress/${action}`, data)
+    return response.data
+  },
+
+  // 领取悬赏令奖励
+  claimReward: async (bountyId: string) => {
+    const response = await apiClient.post(`/bounties/${bountyId}/claim`)
+    return response.data
+  },
+
+  // ==================== 管理员接口 ====================
+  getAllBountiesAdmin: async () => {
+    const response = await apiClient.get('/bounties/admin/all')
+    return response.data
+  },
+
+  getBountyAdmin: async (id: string) => {
+    const response = await apiClient.get(`/bounties/admin/${id}`)
+    return response.data
+  },
+
+  createBounty: async (data: Partial<Bounty>) => {
+    const response = await apiClient.post('/bounties/admin', data)
+    return response.data
+  },
+
+  updateBounty: async (id: string, data: Partial<Bounty>) => {
+    const response = await apiClient.put(`/bounties/admin/${id}`, data)
+    return response.data
+  },
+
+  deleteBounty: async (id: string) => {
+    const response = await apiClient.delete(`/bounties/admin/${id}`)
+    return response.data
+  },
+}
+
 // ==================== 平台商店 ====================
 export interface PlatformStoreItem {
   _id: string

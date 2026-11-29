@@ -20,7 +20,7 @@ const tradeListingSchema = new mongoose.Schema({
   items: [{
     item: { 
       type: mongoose.Schema.Types.ObjectId, 
-      ref: 'Inventory',
+      ref: 'InventoryItem',
       required: false,
       default: null
     },

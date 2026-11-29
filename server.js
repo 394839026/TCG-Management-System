@@ -80,6 +80,7 @@ app.use('/api/shop-messages', require('./routes/shopMessages'));
 app.use('/api/group-chats', require('./routes/groupChats'));
 app.use('/api/announcements', require('./routes/announcements'));
 app.use('/api/tasks', require('./routes/tasks'));
+app.use('/api/bounties', require('./routes/bounties'));
 app.use('/api/platform-store', require('./routes/platformStore'));
 app.use('/api/gacha', require('./routes/gacha'));
 app.use('/api/gacha-probability', require('./routes/gachaProbability'));
