@@ -226,7 +226,12 @@ inventoryItemSchema.pre('save', function() {
 // 创建索引优化查询性能
 inventoryItemSchema.index({ userId: 1 });
 inventoryItemSchema.index({ userId: 1, itemType: 1 });
-inventoryItemSchema.index({ itemName: 'text', itemNo: 1 });
+// 文本索引：显式指定 language_override，避免业务字段 language（如「简中」「日文」）
+// 被 MongoDB 当作分词语言解析而报 "language override unsupported"
+inventoryItemSchema.index(
+  { itemName: 'text', itemNo: 1 },
+  { default_language: 'none', language_override: 'textSearchLanguage' }
+);
 
 // 导出库存物品模型
 module.exports = mongoose.model('InventoryItem', inventoryItemSchema);
