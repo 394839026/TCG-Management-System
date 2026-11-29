@@ -46,14 +46,20 @@ async function main() {
           await coll.dropIndex(name);
           console.log(`  已删除旧索引: ${name}`);
         } catch (err) {
-          if (err.codeName === 'IndexNotFound') console.log(`  跳过（索引不存在）: ${name}`);
-          else console.log(`  ⚠ 删除失败 ${name}: ${err.message}`);
+          if (err.codeName === 'IndexNotFound' || err.code === 27 || /ns not found/i.test(err.message)) {
+            console.log(`  跳过（集合或索引不存在）: ${name}`);
+          } else {
+            console.log(`  ⚠ 删除失败 ${name}: ${err.message}`);
+          }
         }
       }
 
       for (const spec of config.ensure) {
         try {
-          await coll.createIndex(spec.key, { unique: spec.unique, name: spec.name });
+          // unique 为 undefined 时不能传入，否则 MongoDB 报 unique:null 类型错误
+          const options = { name: spec.name };
+          if (spec.unique === true) options.unique = true;
+          await coll.createIndex(spec.key, options);
           console.log(`  已创建索引: ${spec.name}`);
         } catch (err) {
           console.log(`  ⚠ 创建失败 ${spec.name}: ${err.message}`);

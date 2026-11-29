@@ -140,8 +140,7 @@ const userCollectionProgressSchema = new mongoose.Schema({
   timestamps: true,
 });
 
-// 创建索引
-userCollectionProgressSchema.index({ userId: 1 });
+// 注意：userId 已通过 unique:true 建立唯一索引，无需重复声明
 
 // 方法：添加收集物品
 userCollectionProgressSchema.methods.addCollectedItem = function(item) {

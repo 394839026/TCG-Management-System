@@ -29,9 +29,6 @@ const { GroupChat: GroupChatModel } = require('./models/GroupChat');
 
 const app = express();
 
-// 连接数据库
-connectDB();
-
 // 中间件
 app.use(cors());
 app.use(express.json());
@@ -103,7 +100,15 @@ const PORT = process.env.PORT || 8000;
 
 app.listen(PORT, '0.0.0.0', async () => {
   console.log(`✅ 服务器成功运行在端口 ${PORT}`);
-  
+
+  // 必须先完成数据库连接，再启动任何数据库操作（bufferCommands=false 下不能缓冲）
+  try {
+    await connectDB();
+  } catch (error) {
+    console.error('❌ 数据库连接失败，定时任务与索引创建已跳过:', error.message);
+    return;
+  }
+
   // 启动定时任务：每小时清理一次过期群聊
   startGroupChatCleanup();
   
@@ -119,40 +124,31 @@ app.listen(PORT, '0.0.0.0', async () => {
   }
 });
 
-// 确保所有关键索引存在
+// 确保所有关键索引存在（逐项容错，单个失败不影响其余）
 async function ensureIndexes() {
-  // 平台商店相关索引
-  await require('./models/PlatformStoreItem').createIndexes([
-    { isActive: 1, validFrom: 1, validUntil: 1 },
-    { sortOrder: 1, createdAt: -1 }
-  ]);
-  
-  await require('./models/PlatformStoreRedemption').createIndexes([
-    { userId: 1, storeItem: 1 },
-    { createdAt: -1 }
-  ]);
-  
-  // 抽卡相关索引
-  await require('./models/GachaSimulationRecord').createIndexes([
-    { userId: 1, createdAt: -1 },
-    { configId: 1 }
-  ]);
-  
-  await require('./models/GachaProbability').createIndexes([
-    { isActive: 1 }
-  ]);
-  
-  // 用户收集进度索引
-  await require('./models/UserCollectionProgress').createIndexes([
-    { userId: 1 },
-    { userId: 1, 'gachaStats.totalDraws': -1 }
-  ]);
-  
-  // 用户索引
-  await require('./models/User').createIndexes([
-    { role: 1 },
-    { lastGiftDate: 1 }
-  ]);
+  const specs = [
+    ['PlatformStoreItem', [{ isActive: 1, validFrom: 1, validUntil: 1 }, { sortOrder: 1, createdAt: -1 }]],
+    ['PlatformStoreRedemption', [{ userId: 1, storeItem: 1 }, { createdAt: -1 }]],
+    ['GachaSimulationRecord', [{ userId: 1, createdAt: -1 }, { configId: 1 }]],
+    ['GachaProbability', [{ isActive: 1 }]],
+    // userId 已有 schema 级 unique 索引，此处只补复合索引，避免重名冲突
+    ['UserCollectionProgress', [{ userId: 1, 'gachaStats.totalDraws': -1 }]],
+    ['User', [{ role: 1 }, { lastGiftDate: 1 }]]
+  ];
+
+  for (const [modelName, indexes] of specs) {
+    try {
+      await require(`./models/${modelName}`).createIndexes(indexes);
+      console.log(`  ✓ ${modelName} 索引就绪`);
+    } catch (error) {
+      // 索引已存在且定义一致时 MongoDB 会报 IndexKeySpecsConflict，属可忽略情况
+      if (error.code === 86 || error.codeName === 'IndexKeySpecsConflict') {
+        console.log(`  · ${modelName} 索引已存在，跳过`);
+      } else {
+        console.error(`  ✗ ${modelName} 索引创建失败: ${error.message}`);
+      }
+    }
+  }
 }
 
 // 定期清理过期群聊的函数
