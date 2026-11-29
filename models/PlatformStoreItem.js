@@ -1,3 +1,4 @@
+const { CURRENCY_TYPES } = require('../utils/constants');
 const mongoose = require('mongoose');
 
 const platformStoreItemSchema = new mongoose.Schema({
@@ -23,7 +24,7 @@ const platformStoreItemSchema = new mongoose.Schema({
   // 兑换方式
   currencyType: {
     type: String,
-    enum: ['points', 'coins'],
+    enum: CURRENCY_TYPES,
     default: 'points'
   },
   // 适用的兑换对象：personal 个人兑换，team 战队兑换，both 两者都可以

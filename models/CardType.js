@@ -1,21 +1,20 @@
+const { GAME_TYPES, CARD_PROPERTIES } = require('../utils/constants');
 const mongoose = require('mongoose');
 
 const cardTypeSchema = new mongoose.Schema({
   name: {
     type: String,
     required: [true, '类型名称是必填项'],
-    trim: true,
-    unique: true,
-    index: true
+    trim: true
   },
   gameType: {
     type: String,
-    enum: ['rune', 'digimon', 'pokemon', 'shadowverse-evolve'],
+    enum: GAME_TYPES,
     required: [true, '所属游戏是必填项']
   },
   cardProperty: {
     type: String,
-    enum: ['传奇', '英雄', '专属', '单位', '装备', '法术', '战场', '指示物', '符文'],
+    enum: CARD_PROPERTIES,
     // 只在 gameType 为 'rune' 时使用，且可以为空
     default: null
   },
@@ -38,6 +37,7 @@ cardTypeSchema.pre('save', function() {
   this.updatedAt = new Date();
 });
 
+// 同一游戏内名称唯一（允许不同游戏使用同名类型）
 cardTypeSchema.index({ name: 1, gameType: 1 }, { unique: true });
 
 module.exports = mongoose.model('CardType', cardTypeSchema);

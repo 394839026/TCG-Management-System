@@ -1,3 +1,4 @@
+const { TRADE_TYPES, SIGNING_STATES, SPONSORSHIP_TYPES } = require('../utils/constants');
 const mongoose = require('mongoose');
 
 const shopSchema = new mongoose.Schema({
@@ -112,7 +113,7 @@ const shopSchema = new mongoose.Schema({
     },
     saleType: { 
       type: String, 
-      enum: ['sell', 'buy', 'trade'],
+      enum: TRADE_TYPES,
       required: [true, '交易类型是必填项']
     },
     customerName: { type: String, default: '' },
@@ -228,7 +229,7 @@ const shopSchema = new mongoose.Schema({
     },
     sponsorshipType: {
       type: String,
-      enum: ['cash', 'product', 'service', 'mixed'],
+      enum: SPONSORSHIP_TYPES,
       default: 'cash'
     },
     contractStart: {
@@ -239,7 +240,7 @@ const shopSchema = new mongoose.Schema({
     },
     status: {
       type: String,
-      enum: ['active', 'expired', 'terminated'],
+      enum: SIGNING_STATES,
       default: 'active'
     },
     contractDocument: {
@@ -275,7 +276,7 @@ const shopSchema = new mongoose.Schema({
     },
     sponsorshipType: {
       type: String,
-      enum: ['cash', 'product', 'service', 'mixed'],
+      enum: SPONSORSHIP_TYPES,
       default: 'cash'
     },
     contractStart: {
@@ -286,7 +287,7 @@ const shopSchema = new mongoose.Schema({
     },
     status: {
       type: String,
-      enum: ['active', 'expired', 'terminated'],
+      enum: SIGNING_STATES,
       default: 'active'
     },
     contractDocument: {

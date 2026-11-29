@@ -1,3 +1,4 @@
+const { USER_ROLES } = require('../utils/constants');
 // 用户数据模型 - 定义TCG卡牌管理系统的用户结构
 // 包含认证信息、个人资料、等级系统、权限控制等
 
@@ -43,7 +44,7 @@ const userSchema = new mongoose.Schema({
   // 用户角色 - 普通用户、管理员、超级管理员
   role: {
     type: String,
-    enum: ['user', 'admin', 'superadmin'],
+    enum: USER_ROLES,
     default: 'user'
   },
   // 用户头像

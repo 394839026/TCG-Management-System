@@ -1,3 +1,4 @@
+const { CURRENCY_TYPES } = require('../utils/constants');
 const mongoose = require('mongoose');
 
 const platformStoreRedemptionSchema = new mongoose.Schema({
@@ -26,7 +27,7 @@ const platformStoreRedemptionSchema = new mongoose.Schema({
   },
   currencyType: {
     type: String,
-    enum: ['points', 'coins'],
+    enum: CURRENCY_TYPES,
     default: 'points'
   },
   price: {

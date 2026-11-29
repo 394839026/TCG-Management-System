@@ -1,3 +1,4 @@
+const { APPROVAL_STATES, SIGNING_STATES, SPONSORSHIP_TYPES } = require('../utils/constants');
 const mongoose = require('mongoose');
 
 const teamSchema = new mongoose.Schema({
@@ -125,7 +126,7 @@ const teamSchema = new mongoose.Schema({
     },
     status: {
       type: String,
-      enum: ['pending', 'approved', 'rejected'],
+      enum: APPROVAL_STATES,
       default: 'pending'
     },
     handledBy: {
@@ -190,7 +191,7 @@ const teamSchema = new mongoose.Schema({
     },
     status: {
       type: String,
-      enum: ['pending', 'approved', 'rejected'],
+      enum: APPROVAL_STATES,
       default: 'pending'
     },
     handledBy: {
@@ -223,7 +224,7 @@ const teamSchema = new mongoose.Schema({
     },
     status: {
       type: String,
-      enum: ['active', 'expired', 'terminated'],
+      enum: SIGNING_STATES,
       default: 'active'
     },
     contractDocument: {
@@ -275,7 +276,7 @@ const teamSchema = new mongoose.Schema({
     },
     sponsorshipType: {
       type: String,
-      enum: ['cash', 'product', 'service', 'mixed'],
+      enum: SPONSORSHIP_TYPES,
       default: 'cash'
     },
     contractStart: {
@@ -286,7 +287,7 @@ const teamSchema = new mongoose.Schema({
     },
     status: {
       type: String,
-      enum: ['active', 'expired', 'terminated'],
+      enum: SIGNING_STATES,
       default: 'active'
     },
     contractDocument: {
@@ -432,7 +433,7 @@ const teamSchema = new mongoose.Schema({
     },
     status: {
       type: String,
-      enum: ['pending', 'approved', 'rejected'],
+      enum: APPROVAL_STATES,
       default: 'pending'
     },
     handledBy: {

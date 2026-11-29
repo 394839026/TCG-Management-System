@@ -1,3 +1,4 @@
+const { GAME_TYPES } = require('../utils/constants');
 const mongoose = require('mongoose');
 
 const deckSchema = new mongoose.Schema({
@@ -10,7 +11,7 @@ const deckSchema = new mongoose.Schema({
   },
   game: { 
     type: String, 
-    enum: ['rune', 'digimon', 'pokemon', 'shadowverse-evolve'],
+    enum: GAME_TYPES,
     required: [true, '游戏类型是必填项']
   },
   type: {

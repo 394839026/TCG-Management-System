@@ -1,3 +1,4 @@
+const { GAME_TYPES, CARD_PROPERTIES, RARITIES, CARD_CONDITIONS } = require('../utils/constants');
 // 库存物品数据模型 - 定义TCG卡牌管理系统的库存物品结构
 // 支持个人库存、全局模板、商店库存等多种场景
 
@@ -38,13 +39,13 @@ const inventoryItemSchema = new mongoose.Schema({
   // 稀有度 - 支持多种稀有度标准
   rarity: {
     type: String,
-    enum: ['N', 'N_FOIL', 'U', 'U_FOIL', 'R', 'E', 'AA', 'AA_SIGN', 'AA_ULTIMATE', 'common', 'uncommon', 'rare', 'super_rare', 'ultra_rare', 'secret_rare', 'other'],
+    enum: RARITIES,
     default: 'N'
   },
   // 游戏类型 - 支持多种卡牌游戏
   gameType: {
     type: [String],
-    enum: ['rune', 'digimon', 'pokemon', 'shadowverse-evolve'],
+    enum: GAME_TYPES,
     default: []
   },
   // 物品类型 - 默认为卡牌
@@ -67,7 +68,7 @@ const inventoryItemSchema = new mongoose.Schema({
   // 物品品相
   condition: {
     type: String,
-    enum: ['mint', 'near_mint', 'excellent', 'good', 'fair', 'poor'],
+    enum: CARD_CONDITIONS,
     default: 'near_mint'
   },
   // 物品描述
@@ -183,7 +184,7 @@ const inventoryItemSchema = new mongoose.Schema({
   // 卡牌属性
   cardProperty: {
     type: String,
-    enum: ['传奇', '英雄', '专属', '单位', '装备', '法术', '战场', '指示物', '符文'],
+    enum: CARD_PROPERTIES,
     default: null
   },
   // 色组 - 支持红、蓝、黄、绿、紫、橙、无色，除无色外最多两种颜色
@@ -225,6 +226,7 @@ inventoryItemSchema.pre('save', function() {
 // 创建索引优化查询性能
 inventoryItemSchema.index({ userId: 1 });
 inventoryItemSchema.index({ userId: 1, itemType: 1 });
+inventoryItemSchema.index({ itemName: 'text', itemNo: 1 });
 
 // 导出库存物品模型
 module.exports = mongoose.model('InventoryItem', inventoryItemSchema);

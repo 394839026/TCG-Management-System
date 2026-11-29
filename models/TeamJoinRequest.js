@@ -34,6 +34,7 @@ const teamJoinRequestSchema = new mongoose.Schema({
   timestamps: true,
 })
 
-teamJoinRequestSchema.index({ team: 1, user: 1 }, { unique: true })
+// 非唯一索引：被拒绝的申请不应阻止重新申请（业务层检查 pending 状态）
+teamJoinRequestSchema.index({ team: 1, user: 1, status: 1 })
 
 module.exports = mongoose.model('TeamJoinRequest', teamJoinRequestSchema)

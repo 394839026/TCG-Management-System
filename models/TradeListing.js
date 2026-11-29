@@ -1,3 +1,4 @@
+const { RARITIES, RARITIES_COMMON, CARD_CONDITIONS, TRADE_TYPES } = require('../utils/constants');
 const mongoose = require('mongoose');
 
 const tradeListingSchema = new mongoose.Schema({
@@ -14,7 +15,7 @@ const tradeListingSchema = new mongoose.Schema({
   },
   type: { 
     type: String, 
-    enum: ['sell', 'buy', 'trade'], 
+    enum: TRADE_TYPES, 
     required: [true, '交易类型是必填项']
   },
   items: [{
@@ -35,7 +36,7 @@ const tradeListingSchema = new mongoose.Schema({
     },
     condition: { 
       type: String,
-      enum: ['mint', 'near_mint', 'excellent', 'good', 'fair', 'poor'],
+      enum: CARD_CONDITIONS,
       default: 'near_mint'
     }
   }],
@@ -46,7 +47,7 @@ const tradeListingSchema = new mongoose.Schema({
     },
     rarity: { 
       type: String,
-      enum: ['common', 'uncommon', 'rare', 'super_rare', 'ultra_rare', 'secret_rare', 'other'],
+      enum: RARITIES_COMMON,
       default: 'common'
     },
     quantity: { 

@@ -1,3 +1,4 @@
+const { INVITE_STATES } = require('../utils/constants');
 const mongoose = require('mongoose');
 
 const inventoryViewRequestSchema = new mongoose.Schema({
@@ -13,7 +14,7 @@ const inventoryViewRequestSchema = new mongoose.Schema({
   },
   status: { 
     type: String, 
-    enum: ['pending', 'accepted', 'rejected', 'expired'], 
+    enum: INVITE_STATES, 
     default: 'pending'
   },
   message: { 

@@ -1,3 +1,4 @@
+const { INVITE_STATES } = require('../utils/constants');
 const mongoose = require('mongoose')
 
 const teamInviteSchema = new mongoose.Schema({
@@ -20,7 +21,7 @@ const teamInviteSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['pending', 'accepted', 'rejected', 'expired'],
+    enum: INVITE_STATES,
     default: 'pending',
     index: true,
   },
@@ -36,6 +37,7 @@ const teamInviteSchema = new mongoose.Schema({
   timestamps: true,
 })
 
-teamInviteSchema.index({ team: 1, invitedUser: 1 }, { unique: true })
+// 非唯一索引：被拒绝/过期的邀请不应阻止重新邀请（业务层检查 pending 状态）
+teamInviteSchema.index({ team: 1, invitedUser: 1, status: 1 })
 
 module.exports = mongoose.model('TeamInvite', teamInviteSchema)
