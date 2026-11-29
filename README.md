@@ -1,139 +1,117 @@
-# TCG 卡牌综合管理系统 - 用户认证模块
+# TCG 卡牌综合管理系统
 
-一个基于 Node.js + Express + MongoDB 的现代化用户注册和登录系统。
-
-## 功能特性
-
-- 用户注册（含密码加密）
-- 用户登录（JWT 令牌认证）
-- 受保护的路由示例
-- 现代化响应式前端界面
-- 输入验证和错误处理
-- RESTful API 设计
+一个面向集换式卡牌（TCG）爱好者的全栈管理系统，覆盖个人库存、卡组构筑、战队运营、门店经营、交易市场、抽卡模拟、任务成长与社交消息等业务。
 
 ## 技术栈
 
-- **后端**: Node.js, Express.js
-- **数据库**: MongoDB, Mongoose
-- **认证**: JWT (JSON Web Tokens)
-- **密码加密**: bcryptjs
-- **验证**: express-validator
-- **前端**: HTML5, CSS3, JavaScript
+| 层 | 选型 |
+|---|---|
+| 后端 | Node.js + Express 5（CommonJS） |
+| 数据库 | MongoDB + Mongoose 9 |
+| 认证 | JWT（Bearer）+ bcryptjs + express-validator |
+| 文件 | multer（本地磁盘）+ xlsx（导入导出） |
+| 前端 | React 18 + TypeScript + Vite 6 + react-router-dom 7 |
+| 状态/请求 | @tanstack/react-query 5 + axios |
+| UI | Tailwind CSS 3 + Radix UI（shadcn/ui 模式）+ recharts |
 
-## 安装和运行
+## 功能概览
+
+- **认证与权限**：注册/登录/修改密码、角色（user/admin/superadmin）、资源级 ABAC 权限、前端三级路由守卫
+- **卡牌库存**：全局卡牌模板 + 个人库存、Excel 导入导出、图片上传、库存查看授权
+- **卡组**：6 个卡区的构筑、公开/点赞/收藏、战队共享卡组借用
+- **战队**：创建/邀请/申请、成员角色、共享库存、捐赠借用、资金池、签约选手/赞助商
+- **门店**：店铺 CRUD、员工权限、货架、销售看板、签约战队、合同 PDF 上传
+- **交易与订单**：挂单/求购/交换、交易私信、店铺订单状态机
+- **抽卡与收集**：概率配置、抽卡模拟、保底统计、收集进度、每日赠礼
+- **成长运营**：等级/经验/积分/星币、签到、任务、悬赏令、公告、活动日志
+- **兑换中心**：平台商品、个人/战队兑换、背包券码
+- **社交**：好友、私信、群聊（5 级配置）、店铺会话、通知
+- **工具**：符文对战计分器、背景音乐播放器
+
+## 快速开始
 
 ### 前置要求
 
-- Node.js (v14 或更高版本)
-- MongoDB (本地或云端)
+- Node.js 18+（推荐 20+）
+- MongoDB 4.4+（本地或 Atlas；使用事务需副本集，单机 Standalone 会自动降级）
 
-### 安装步骤
+### 1. 配置环境变量
 
-1. 安装依赖
+```bash
+cp .env.example .env
+```
+
+编辑 `.env`，至少配置 `MONGODB_URI` 和 `JWT_SECRET`（生产环境务必使用随机强密钥）。
+
+### 2. 安装依赖并启动后端
+
 ```bash
 npm install
+npm run dev        # nodemon 热重载，或 npm start
 ```
 
-2. 配置环境变量
-编辑 `.env` 文件，设置正确的 MongoDB 连接字符串：
-```
-MONGODB_URI=mongodb://localhost:27017/tcg-auth-system
-JWT_SECRET=your-super-secret-jwt-key-change-this-in-production
-```
+后端默认运行在 `http://localhost:8000`。
 
-3. 启动 MongoDB
-确保 MongoDB 服务正在运行
+### 3. 启动前端
 
-4. 启动服务器
-
-开发模式（自动重启）:
 ```bash
-npm run dev
+cd frontend
+npm install
+npm run dev        # http://localhost:3001
 ```
 
-生产模式:
+前端通过 Vite 代理将 `/api` 请求转发到后端 8000（见 `frontend/vite.config.ts`）。
+
+### 无数据库快速演示
+
 ```bash
-npm start
+npm run demo       # 内存版演示服务，端口 3000，数据重启即清空
 ```
 
-服务器将在 http://localhost:3000 运行
+## 常用命令
 
-## API 端点
+| 命令 | 说明 |
+|---|---|
+| `npm start` / `npm run dev` | 启动后端（8000） |
+| `npm run demo` | 启动内存演示服务（3000） |
+| `npm run quick` | 快速启动器（检测并拉起后端） |
+| `node diagnose.js` | 诊断后端（8000）与前端（3001）状态 |
+| `cd frontend && npm run build` | 前端生产构建 |
+| `cd frontend && npx tsc --noEmit -p tsconfig.app.json` | 前端类型检查 |
 
-### 用户注册
-```
-POST /api/auth/register
-Content-Type: application/json
+## API 概览
 
-{
-  "username": "testuser",
-  "email": "test@example.com",
-  "password": "password123"
-}
-```
+所有接口以 `/api` 为前缀，主要模块：
 
-### 用户登录
-```
-POST /api/auth/login
-Content-Type: application/json
+`/auth`、`/dashboard`、`/inventory`、`/user-inventory`、`/teams`、`/team-inventory`、`/team-decks`、`/shops`、`/orders`、`/decks`、`/trade`、`/analytics`、`/friends`、`/activity`、`/favorites`、`/level-system`、`/notifications`、`/card-types`、`/shop-messages`、`/group-chats`、`/announcements`、`/tasks`、`/bounties`、`/platform-store`、`/gacha`、`/gacha-probability`、`/gacha-user`、`/inventory-view-requests`、`/music`、`/backpack`
 
-{
-  "email": "test@example.com",
-  "password": "password123"
-}
-```
+受保护接口需在请求头携带 `Authorization: Bearer <token>`。详细接口定义可参考 `routes/` 目录下各文件。
 
-### 获取当前用户信息（需要认证）
-```
-GET /api/auth/me
-Authorization: Bearer <token>
-```
-
-### 访问仪表板（需要认证）
-```
-GET /api/dashboard
-Authorization: Bearer <token>
-```
-
-## 测试
-
-运行自动化测试：
-```bash
-node test-api.js
-```
-
-## 项目结构
+## 目录结构
 
 ```
-├── config/
-│   └── db.js              # 数据库配置
-├── models/
-│   └── User.js            # 用户模型
-├── routes/
-│   ├── auth.js            # 认证路由
-│   └── dashboard.js       # 仪表板路由
-├── middleware/
-│   └── auth.js            # JWT 认证中间件
-├── public/
-│   ├── css/
-│   │   └── style.css      # 样式文件
-│   ├── js/
-│   │   └── app.js         # 前端 JavaScript
-│   └── index.html         # 主页面
-├── .env                   # 环境变量
-├── .gitignore
-├── server.js              # 服务器入口
-├── package.json
-└── test-api.js            # API 测试脚本
+├── config/db.js          # 数据库连接与连接池配置
+├── middleware/           # auth(RBAC) / abac(资源级) / concurrencyControl / upload
+├── models/               # 34 个 Mongoose 模型
+├── routes/               # 31 个业务路由模块
+├── utils/security.js     # 字段白名单过滤
+├── scripts/              # 数据初始化与清理脚本
+├── public/               # 后端静态资源
+├── frontend/             # React + TypeScript 前端
+│   └── src/
+│       ├── pages/        # 42 个页面
+│       ├── components/   # 43 个组件（含 shadcn/ui 原语）
+│       ├── contexts/     # 认证上下文
+│       ├── hooks/        # 权限、响应式 hooks
+│       └── services/     # API 封装
+├── server.js             # 后端入口（:8000）
+├── server-memory.js      # 内存演示服务（:3000）
+└── DEPLOYMENT_GUIDE.md   # 服务器部署手册
 ```
 
-## 安全特性
+## 部署
 
-- 密码使用 bcrypt 加密存储
-- JWT 令牌认证
-- 输入验证和清理
-- CORS 支持
-- SQL 注入防护（通过 Mongoose）
+参见 [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md)（Nginx 反代 + 前端构建 + 环境变量配置）。
 
 ## 许可证
 

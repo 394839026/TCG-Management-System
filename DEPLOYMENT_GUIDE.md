@@ -54,7 +54,7 @@ cd /var/www
 
 # 克隆仓库（请替换为实际仓库地址）
 git clone <项目仓库地址>
-cd TCG-Card-Comprehensive-Management-System
+cd TCG-Management-System
 ```
 
 ### 步骤 2.2：安装后端依赖
@@ -224,7 +224,7 @@ server {
 
     # 前端静态文件服务
     location / {
-        root /var/www/TCG-Card-Comprehensive-Management-System/frontend/dist;
+        root /var/www/TCG-Management-System/frontend/dist;
         try_files $uri $uri/ /index.html;
         expires 1y;
         add_header Cache-Control "public, immutable";
