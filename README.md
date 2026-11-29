@@ -75,6 +75,8 @@ npm run demo       # 内存版演示服务，端口 3000，数据重启即清空
 | `npm start` / `npm run dev` | 启动后端（8000） |
 | `npm run demo` | 启动内存演示服务（3000） |
 | `npm run quick` | 快速启动器（检测并拉起后端） |
+| `npm run migrate-indexes` | 修复历史索引并创建新索引（部署到已有数据库时执行） |
+| `npm test` | 运行自动化测试（14 项，无需 MongoDB） |
 | `node diagnose.js` | 诊断后端（8000）与前端（3001）状态 |
 | `cd frontend && npm run build` | 前端生产构建 |
 | `cd frontend && npx tsc --noEmit -p tsconfig.app.json` | 前端类型检查 |
