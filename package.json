@@ -9,6 +9,7 @@
     "demo": "node server-memory.js",
     "quick": "node quick-start.js",
     "migrate-indexes": "node scripts/migrate-indexes.js",
+    "import-cards": "node scripts/import-riftbound-csv.js",
     "test": "node --test tests/*.test.js"
   },
   "keywords": [],

@@ -190,7 +190,7 @@ const inventoryItemSchema = new mongoose.Schema({
   runeCardInfo: {
     version: {
       type: String,
-      enum: ['OGN', 'SFD', 'UNL', 'P'],
+      enum: ['OGN', 'SFD', 'UNL', 'P', 'VEN', 'RAD', 'OGS', 'ARC', 'FND', 'KDA', 'T1A', 'T1S', 'W26', 'SGN'],
       default: 'OGN'
     },
     cardNumber: {
