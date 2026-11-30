@@ -1,0 +1,144 @@
+/**
+ * 将 sve-cn.csv（影之诗进化对决中文卡表）转换为系统标准格式并导入全局卡牌库。
+ * 用法：node scripts/import-sve-csv.js [csv路径]
+ * 默认路径：F:/瑶光的房间/卡表/sve-cn.csv
+ */
+const fs = require('fs');
+const mongoose = require('mongoose');
+const dotenv = require('dotenv');
+const InventoryItem = require('../models/Inventory');
+
+dotenv.config();
+
+const DEFAULT_CSV = 'F:/瑶光的房间/卡表/sve-cn.csv';
+
+// SVE 稀有度 → 系统通用稀有度枚举；_P 为闪卡/特别版后缀，按基础稀有度归类
+const RARITY_MAP = {
+  BR: 'common',
+  GR: 'uncommon',
+  SR: 'rare',
+  SL: 'super_rare',
+  LG: 'ultra_rare',
+  UR: 'secret_rare',
+  SP: 'AA',
+  PR: 'AA_SIGN',
+  SSP: 'AA_ULTIMATE',
+  '-': 'other',
+  '': 'other',
+};
+
+const TYPE_MAP = {
+  随从: '单位', FollowerEvo: '单位', FollowerToken: '单位', FollowerAdv: '单位',
+  法术: '法术', SpellToken: '法术', SpellEvo: '法术', SpellAdv: '法术',
+  护符: '战场', AmuletToken: '战场', AmuletEvo: '战场',
+  Leader: '英雄', Other: '',
+};
+
+function parseCSV(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i += 1; }
+        else inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field); field = '';
+    } else if (ch === '\n') {
+      row.push(field); rows.push(row); row = []; field = '';
+    } else if (ch !== '\r') {
+      field += ch;
+    }
+  }
+  if (field.length || row.length) { row.push(field); rows.push(row); }
+
+  const headers = (rows.shift() || []).map(h => h.replace(/^\uFEFF/, '').trim());
+  return rows
+    .filter(r => r.some(c => c && c.trim()))
+    .map(r => Object.fromEntries(headers.map((h, i) => [h, (r[i] || '').trim()])));
+}
+
+function extractKeywords(desc) {
+  const found = new Set();
+  for (const match of (desc || '').matchAll(/【([^】]+)】/g)) {
+    const keyword = match[1].trim();
+    if (/[\u4e00-\u9fa5]/.test(keyword) && keyword.length <= 10) found.add(keyword);
+  }
+  return [...found];
+}
+
+function toStandardCard(row) {
+  const rawRarity = (row.rarity || '').trim();
+  const baseRarity = rawRarity.replace(/_P$/, '');
+  const rarity = RARITY_MAP[baseRarity] || 'other';
+  const cost = Number(row.cost);
+  const atk = row.atk && row.atk !== '-' ? row.atk : '';
+  const hp = row.hp && row.hp !== '-' ? row.hp : '';
+  const statPrefix = atk || hp ? `【${atk}/${hp}】` : '';
+  const tags = [row.craft, row.race].filter(Boolean);
+
+  return {
+    itemName: row.name_cn || row.name_jp,
+    itemNo: row.cardno,
+    itemCode: row.name_jp || '',
+    rarity,
+    gameType: ['shadowverse-evolve'],
+    itemType: row.type || 'card',
+    cardProperty: TYPE_MAP[row.type] || '',
+    manaCost: Number.isFinite(cost) && cost > 0 ? cost : 0,
+    keywords: extractKeywords(row.desc_cn),
+    colorIdentity: [],
+    images: row.image ? [row.image] : [],
+    description: (statPrefix + (row.desc_cn || '')).slice(0, 500),
+    tags,
+    setName: row.set || '',
+    setNumber: (row.cardno || '').split('-')[1] || '',
+    language: '简中',
+    isTemplate: true,
+    userId: null,
+  };
+}
+
+(async () => {
+  const csvPath = process.argv[2] || DEFAULT_CSV;
+  if (!fs.existsSync(csvPath)) throw new Error(`CSV 文件不存在: ${csvPath}`);
+
+  const rows = parseCSV(fs.readFileSync(csvPath, 'utf8'));
+  console.log(`读取 CSV：${rows.length} 行`);
+
+  const cards = rows.map(toStandardCard).filter(c => c.itemName && c.itemNo);
+  console.log(`有效卡牌：${cards.length} 张`);
+
+  await mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/tcg_card_system_test');
+
+  const ops = cards.map(card => ({
+    updateOne: {
+      filter: { itemNo: card.itemNo, isTemplate: true },
+      update: {
+        $set: card,
+        $setOnInsert: { quantity: 0, value: 0 },
+      },
+      upsert: true,
+    },
+  }));
+
+  const result = await InventoryItem.bulkWrite(ops, { ordered: false });
+  console.log(`导入完成：新增 ${result.upsertedCount} 张，更新 ${result.modifiedCount} 张`);
+
+  const total = await InventoryItem.countDocuments({ isTemplate: true, gameType: 'shadowverse-evolve' });
+  console.log(`卡牌库现有影之诗进化对决模板：${total} 张`);
+
+  await mongoose.disconnect();
+})().catch(error => {
+  console.error('导入失败:', error);
+  process.exit(1);
+});
