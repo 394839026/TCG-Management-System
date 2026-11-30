@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { proxiedImageUrl } from '@/lib/image'
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -924,7 +925,7 @@ export function GachaPage() {
                         >
                           {draw.card.images && draw.card.images.length > 0 ? (
                             <img
-                              src={draw.card.images[0]}
+                              src={proxiedImageUrl(draw.card.images[0])}
                               alt={draw.card.name}
                               className="w-full h-full object-cover rounded-lg"
                             />
@@ -977,7 +978,7 @@ export function GachaPage() {
                         >
                           {draw.card.images && draw.card.images.length > 0 ? (
                             <img
-                              src={draw.card.images[0]}
+                              src={proxiedImageUrl(draw.card.images[0])}
                               alt={draw.card.name}
                               className="w-full h-full object-cover rounded-lg"
                             />
@@ -1075,7 +1076,7 @@ export function GachaPage() {
                   >
                     {draw.card.images && draw.card.images.length > 0 ? (
                       <img
-                        src={draw.card.images[0]}
+                        src={proxiedImageUrl(draw.card.images[0])}
                         alt={draw.card.name}
                         className="w-full h-full object-cover rounded-lg"
                       />

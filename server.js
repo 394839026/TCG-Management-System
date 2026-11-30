@@ -87,6 +87,7 @@ app.use('/api/gacha-user', require('./routes/gachaUser'));
 app.use('/api/inventory-view-requests', require('./routes/inventoryViewRequests'));
 app.use('/api/music', require('./routes/music'));
 app.use('/api/backpack', require('./routes/backpack').router);
+app.use('/api/image-proxy', require('./routes/imageProxy'));
 
 // 首页路由
 app.get('/', (req, res) => {

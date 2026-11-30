@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
+import { proxiedImageUrl } from '@/lib/image'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -491,7 +492,7 @@ export function InventoryPage() {
               <div className={`aspect-[3/4] bg-gradient-to-br ${getBackgroundGradient(item.gameType)} relative overflow-hidden`}>
                 {item.images && item.images.length > 0 ? (
                   <img
-                    src={item.images[0]}
+                    src={proxiedImageUrl(item.images[0])}
                     alt={item.itemName}
                     loading="lazy"
                     decoding="async"
