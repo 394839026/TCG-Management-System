@@ -84,6 +84,17 @@ const inventoryItemSchema = new mongoose.Schema({
     trim: true,
     maxlength: [500, '描述不能超过500个字符']
   },
+  // 法力费用（构筑筛选用）
+  manaCost: {
+    type: Number,
+    min: [0, '费用不能为负数'],
+    default: 0
+  },
+  // 关键词（构筑筛选用，旧数据可为空）
+  keywords: [{
+    type: String,
+    trim: true
+  }],
   // 标签列表
   tags: [{
     type: String,

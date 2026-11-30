@@ -1,0 +1,485 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { ChevronLeft, ChevronRight, Info, Minus, Plus, Save, Search, X } from 'lucide-react'
+import { inventoryService, PoolCard } from '@/services/inventory'
+import { deckService, Deck } from '@/services/api'
+import { cn } from '@/lib/utils'
+import { toast } from 'sonner'
+
+type SlotKey = 'legend' | 'hero' | 'mainDeck' | 'runes' | 'battlefield' | 'sideDeck'
+
+interface DeckEntry {
+  card: string
+  quantity: number
+  slot: string
+}
+
+interface Props {
+  deck?: Deck | null
+  onDone: () => void
+  onCancel: () => void
+}
+
+const STEPS: { key: SlotKey; label: string }[] = [
+  { key: 'legend', label: '传奇卡' },
+  { key: 'hero', label: '英雄卡' },
+  { key: 'mainDeck', label: '主卡组' },
+  { key: 'runes', label: '符文' },
+  { key: 'battlefield', label: '战场' },
+  { key: 'sideDeck', label: '备牌' },
+]
+
+const COLOR_OPTIONS = ['红', '橙', '黄', '绿', '蓝', '紫']
+const COLOR_ALIASES: Record<string, string[]> = {
+  红: ['red', 'r', '红', 'fire'],
+  橙: ['orange', 'o', '橙'],
+  黄: ['yellow', 'y', '黄', 'gold'],
+  绿: ['green', 'g', '绿', 'nature'],
+  蓝: ['blue', 'b', '蓝', 'water'],
+  紫: ['purple', 'p', '紫', 'shadow'],
+}
+const TYPE_OPTIONS = [
+  { label: '全部', value: '' },
+  { label: '单位', value: '单位' },
+  { label: '英雄单位', value: '英雄' },
+  { label: '法术', value: '法术' },
+  { label: '装备', value: '装备' },
+  { label: '专属', value: '专属' },
+]
+const COST_OPTIONS = ['全部', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9+']
+const KEYWORDS = [
+  '急速', '强攻', '壁垒', '后排', '法盾', '游走', '迅捷', '反应', '回响', '待命',
+  '百炼', '灵便', '预知', '伏击', '狩猎', '部署', '缴械', '流转', '强化',
+]
+const MAX_COPIES = 3
+
+function totalOf(entries: DeckEntry[]) {
+  return entries.reduce((sum, e) => sum + (e.quantity || 0), 0)
+}
+
+function matchesColor(card: PoolCard, color: string) {
+  if (!color) return true
+  const aliases = COLOR_ALIASES[color] || [color]
+  return (card.colorIdentity || []).some(c => aliases.includes(String(c).toLowerCase()) || aliases.includes(c))
+}
+
+export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
+  const [step, setStep] = useState(1)
+  const [name, setName] = useState(deck?.name || '')
+  const [format, setFormat] = useState(deck?.format || 'casual')
+  const [legendId, setLegendId] = useState('')
+  const [heroId, setHeroId] = useState('')
+  const [mainDeck, setMainDeck] = useState<DeckEntry[]>([])
+  const [runes, setRunes] = useState<DeckEntry[]>([])
+  const [battlefield, setBattlefield] = useState<DeckEntry[]>([])
+  const [sideDeck, setSideDeck] = useState<DeckEntry[]>([])
+  const [initialized, setInitialized] = useState(false)
+  const [detailCard, setDetailCard] = useState<PoolCard | null>(null)
+  const [search, setSearch] = useState('')
+  const [typeFilter, setTypeFilter] = useState('')
+  const [costFilter, setCostFilter] = useState('全部')
+  const [keywordFilter, setKeywordFilter] = useState<string[]>([])
+  const [colorFilter, setColorFilter] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const queryClient = useQueryClient()
+  const { data: poolData, isLoading } = useQuery({
+    queryKey: ['cardPool', 'rune'],
+    queryFn: () => inventoryService.getCardPool({ gameType: 'rune' }),
+  })
+
+  const cards: PoolCard[] = poolData?.data || []
+  const cardById = useMemo(() => new Map(cards.map(c => [c.id, c])), [cards])
+  const hasPropertyData = cards.some(c => c.cardProperty)
+
+  // 从已有卡组回填（等卡池加载后识别英雄位）
+  useEffect(() => {
+    if (!initialized && cards.length > 0) {
+      if (deck) {
+        setLegendId(String(deck.legend?.[0]?.card || ''))
+        const allMain = (deck.mainDeck || []).map(e => ({ card: String(e.card), quantity: e.quantity, slot: 'mainDeck' }))
+        const hero = allMain.find(e => cardById.get(e.card)?.cardProperty === '英雄')
+        if (hero) {
+          setHeroId(hero.card)
+          setMainDeck(allMain.filter(e => e.card !== hero.card))
+        } else {
+          setMainDeck(allMain)
+        }
+        setRunes((deck.runes || []).map(e => ({ card: String(e.card), quantity: e.quantity, slot: 'runes' })))
+        setBattlefield((deck.battlefield || []).map(e => ({ card: String(e.card), quantity: e.quantity, slot: 'battlefield' })))
+        setSideDeck((deck.sideDeck || []).map(e => ({ card: String(e.card), quantity: e.quantity, slot: 'sideDeck' })))
+      }
+      setInitialized(true)
+    }
+  }, [cards.length, cardById, deck, initialized])
+
+  const mainEntries: DeckEntry[] = useMemo(() => {
+    const hero = heroId ? [{ card: heroId, quantity: 1, slot: 'mainDeck' }] : []
+    return [...hero, ...mainDeck]
+  }, [heroId, mainDeck])
+
+  const counts = useMemo(() => {
+    const nameCounts = new Map<string, number>()
+    let exclusive = 0
+    for (const entry of [...mainEntries, ...sideDeck]) {
+      const card = cardById.get(entry.card)
+      const key = card?.itemName || entry.card
+      nameCounts.set(key, (nameCounts.get(key) || 0) + entry.quantity)
+      if (card?.cardProperty === '专属') exclusive += entry.quantity
+    }
+    return { nameCounts, exclusive, maxSameName: Math.max(0, ...nameCounts.values()) }
+  }, [mainEntries, sideDeck, cardById])
+
+  const errors = useMemo(() => {
+    const list: string[] = []
+    if (!legendId) list.push('请选择 1 张传奇卡')
+    if (!heroId) list.push('请选择 1 张英雄卡')
+    if (totalOf(mainEntries) !== 40) list.push(`主卡组需要 40 张（当前 ${totalOf(mainEntries)}）`)
+    if (totalOf(runes) !== 12) list.push(`符文需要 12 张（当前 ${totalOf(runes)}）`)
+    if (totalOf(battlefield) !== 3) list.push(`战场需要 3 张（当前 ${totalOf(battlefield)}）`)
+    if (totalOf(sideDeck) > 10) list.push('备牌最多 10 张')
+    if (counts.maxSameName > MAX_COPIES) list.push(`同名卡（主牌+备牌）最多 3 张，当前最多 ${counts.maxSameName} 张`)
+    if (counts.exclusive > 3) list.push(`专属卡全卡组合计最多 3 张（当前 ${counts.exclusive}）`)
+    if (!name.trim()) list.push('请填写卡组名称')
+    return list
+  }, [legendId, heroId, mainEntries, runes, battlefield, sideDeck, counts, name])
+
+  const currentStep = STEPS[step - 1]
+
+  const stepCards = useMemo(() => {
+    const allowedBySlot: Record<SlotKey, string[]> = {
+      legend: ['传奇'],
+      hero: ['英雄'],
+      mainDeck: ['单位', '英雄', '法术', '装备', '专属'],
+      sideDeck: ['单位', '英雄', '法术', '装备', '专属'],
+      runes: ['符文'],
+      battlefield: ['战场'],
+    }
+    return cards.filter(card => {
+      if (hasPropertyData && !allowedBySlot[currentStep.key].includes(card.cardProperty)) return false
+      if (!matchesColor(card, colorFilter)) return false
+      if (typeFilter && card.cardProperty !== typeFilter) return false
+      if (costFilter !== '全部') {
+        const cost = card.manaCost || 0
+        if (costFilter === '9+' ? cost < 9 : cost !== Number(costFilter)) return false
+      }
+      if (keywordFilter.length > 0 && !keywordFilter.every(k => (card.keywords || []).includes(k))) return false
+      if (search) {
+        const term = search.toLowerCase()
+        if (!card.itemName.toLowerCase().includes(term) && !card.itemNo.toLowerCase().includes(term)) return false
+      }
+      return true
+    })
+  }, [cards, hasPropertyData, currentStep.key, colorFilter, typeFilter, costFilter, keywordFilter, search])
+
+  const entriesFor = (slot: SlotKey): DeckEntry[] => {
+    if (slot === 'mainDeck') return mainDeck
+    if (slot === 'sideDeck') return sideDeck
+    if (slot === 'runes') return runes
+    if (slot === 'battlefield') return battlefield
+    return []
+  }
+
+  const setEntries = (slot: SlotKey, next: DeckEntry[]) => {
+    if (slot === 'mainDeck') setMainDeck(next)
+    else if (slot === 'sideDeck') setSideDeck(next)
+    else if (slot === 'runes') setRunes(next)
+    else if (slot === 'battlefield') setBattlefield(next)
+  }
+
+  const limitFor = (slot: SlotKey): number => {
+    if (slot === 'legend' || slot === 'hero') return 1
+    if (slot === 'mainDeck') return 39
+    if (slot === 'runes') return 12
+    if (slot === 'battlefield') return 3
+    return 10
+  }
+
+  const changeQuantity = (cardId: string, delta: number) => {
+    const slot = currentStep.key
+    if (slot === 'legend' || slot === 'hero') {
+      const target = delta > 0 ? cardId : ''
+      if (slot === 'legend') setLegendId(target)
+      else {
+        setHeroId(target)
+        setMainDeck(prev => prev.filter(e => e.card !== cardId))
+      }
+      return
+    }
+
+    const current = entriesFor(slot)
+    const existing = current.find(e => e.card === cardId)
+    const nextQty = (existing?.quantity || 0) + delta
+    const max = limitFor(slot)
+    const total = totalOf(current)
+
+    if (nextQty < 1) {
+      setEntries(slot, current.filter(e => e.card !== cardId))
+      return
+    }
+    if (total + delta > max) {
+      toast.warning(`该分区最多 ${max} 张`)
+      return
+    }
+    if (nextQty > MAX_COPIES && slot !== 'runes') {
+      toast.warning(`同名卡最多 ${MAX_COPIES} 张`)
+      return
+    }
+
+    setEntries(slot, existing
+      ? current.map(e => e.card === cardId ? { ...e, quantity: nextQty } : e)
+      : [...current, { card: cardId, quantity: 1, slot }])
+  }
+
+  const quantityOf = (cardId: string) => {
+    if (currentStep.key === 'legend') return legendId === cardId ? 1 : 0
+    if (currentStep.key === 'hero') return heroId === cardId ? 1 : 0
+    return entriesFor(currentStep.key).find(e => e.card === cardId)?.quantity || 0
+  }
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const payload: Partial<Deck> = {
+        name: name.trim(),
+        game: 'rune',
+        type: 'building',
+        format,
+        legend: legendId ? [{ card: legendId, quantity: 1, slot: 'legend' }] : [],
+        mainDeck: mainEntries,
+        runes,
+        battlefield,
+        sideDeck,
+        tokens: [],
+        isPublic: deck?.isPublic || false,
+      }
+      if (deck?._id) return deckService.update(deck._id, payload)
+      return deckService.create(payload)
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['decks'] })
+      queryClient.invalidateQueries({ queryKey: ['decks', 'building'] })
+      toast.success('卡组已保存')
+      onDone()
+    },
+    onError: (error: any) => {
+      const msg = error.response?.data?.errors?.[0]?.msg || error.response?.data?.message || '保存失败'
+      toast.error(msg)
+    },
+  })
+
+  const handleSave = () => {
+    if (errors.length > 0) {
+      toast.error(errors[0])
+      return
+    }
+    setSaving(true)
+    save.mutateAsync().finally(() => setSaving(false))
+  }
+
+  const resetFilters = () => {
+    setSearch('')
+    setTypeFilter('')
+    setCostFilter('全部')
+    setKeywordFilter([])
+    setColorFilter('')
+  }
+
+  const toggleKeyword = (keyword: string) => {
+    setKeywordFilter(prev => prev.includes(keyword) ? prev.filter(k => k !== keyword) : [...prev, keyword])
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="sm" onClick={onCancel}><ChevronLeft className="w-4 h-4 mr-1" />返回</Button>
+          <div>
+            <h2 className="text-xl font-bold">{deck ? '编辑卡组' : '新建构筑'}</h2>
+            <p className="text-sm text-muted-foreground">
+              传奇: {legendId ? cardById.get(legendId)?.itemName || '已选择' : '未选择'} | 英雄: {heroId ? cardById.get(heroId)?.itemName || '已选择' : '未选择'}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Input className="w-44" placeholder="卡组名称" value={name} onChange={e => setName(e.target.value)} />
+          <Button size="sm" onClick={handleSave} disabled={saving || errors.length > 0}>
+            <Save className="w-4 h-4 mr-1" />{saving ? '保存中...' : '保存卡组'}
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
+        {STEPS.map((item, index) => (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => { setStep(index + 1); resetFilters() }}
+            className={cn(
+              'rounded-lg border px-2 py-2 text-sm transition-colors',
+              step === index + 1 ? 'border-primary bg-primary/10 font-semibold' : 'border-border hover:bg-muted/50',
+            )}
+          >
+            <span className="text-muted-foreground mr-1">{index + 1}</span>{item.label}
+          </button>
+        ))}
+      </div>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle>{currentStep.label}</CardTitle>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              {currentStep.key === 'mainDeck' && <Badge variant={totalOf(mainEntries) === 40 ? 'default' : 'secondary'}>主卡组 {totalOf(mainEntries)}/40</Badge>}
+              {currentStep.key === 'runes' && <Badge variant={totalOf(runes) === 12 ? 'default' : 'secondary'}>符文 {totalOf(runes)}/12</Badge>}
+              {currentStep.key === 'battlefield' && <Badge variant={totalOf(battlefield) === 3 ? 'default' : 'secondary'}>战场 {totalOf(battlefield)}/3</Badge>}
+              {currentStep.key === 'sideDeck' && <Badge variant={totalOf(sideDeck) <= 10 ? 'default' : 'destructive'}>备牌 {totalOf(sideDeck)}/10</Badge>}
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {['legend', 'hero', 'battlefield'].includes(currentStep.key) && (
+            <p className="text-xs text-muted-foreground flex items-center gap-1">
+              <Info className="w-3 h-3" />右键 / 长按卡牌可查看详情
+            </p>
+          )}
+
+          {currentStep.key === 'mainDeck' && heroId && (
+            <div className="flex items-center justify-between rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2">
+              <div className="flex items-center gap-2">
+                <Badge variant="outline">英雄专用位</Badge>
+                <span className="font-medium">{cardById.get(heroId)?.itemName || '英雄卡'}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">×1（已锁定）</span>
+                <Button variant="ghost" size="icon" onClick={() => { setHeroId(''); setStep(2) }}><X className="w-4 h-4" /></Button>
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="w-4 h-4 absolute left-2 top-2.5 text-muted-foreground" />
+              <Input className="pl-8 w-52" placeholder="搜索卡牌 / 编号" value={search} onChange={e => setSearch(e.target.value)} />
+            </div>
+            <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="h-9 rounded-md border border-border bg-background px-2 text-sm">
+              {TYPE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+            <select value={costFilter} onChange={e => setCostFilter(e.target.value)} className="h-9 rounded-md border border-border bg-background px-2 text-sm">
+              {COST_OPTIONS.map(o => <option key={o} value={o}>费用 {o}</option>)}
+            </select>
+            {['legend', 'hero'].includes(currentStep.key) && (
+              <select value={colorFilter} onChange={e => setColorFilter(e.target.value)} className="h-9 rounded-md border border-border bg-background px-2 text-sm">
+                <option value="">全部颜色</option>
+                {COLOR_OPTIONS.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+            )}
+            <Button variant="ghost" size="sm" onClick={resetFilters}>重置</Button>
+          </div>
+
+          {['mainDeck', 'sideDeck'].includes(currentStep.key) && (
+            <div className="flex flex-wrap gap-1.5">
+              <span className="text-xs text-muted-foreground mr-1 self-center">关键词</span>
+              {KEYWORDS.map(k => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => toggleKeyword(k)}
+                  className={cn('rounded-full border px-2 py-0.5 text-xs', keywordFilter.includes(k) ? 'border-primary bg-primary/10' : 'border-border hover:bg-muted/50')}
+                >
+                  {k}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {isLoading ? (
+            <div className="py-10 text-center text-muted-foreground">加载卡牌库…</div>
+          ) : stepCards.length === 0 ? (
+            <div className="py-10 text-center text-muted-foreground">没有符合条件的卡牌</div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
+              {stepCards.map(card => {
+                const qty = quantityOf(card.id)
+                const isSelected = qty > 0
+                return (
+                  <div
+                    key={card.id}
+                    onContextMenu={e => { e.preventDefault(); setDetailCard(card) }}
+                    className={cn('flex items-center gap-3 rounded-lg border p-2', isSelected ? 'border-primary bg-primary/5' : 'border-border')}
+                  >
+                    <button type="button" onClick={() => setDetailCard(card)} className="w-12 h-16 shrink-0 overflow-hidden rounded bg-muted flex items-center justify-center">
+                      {card.images?.[0]
+                        ? <img src={card.images[0]} alt={card.itemName} className="object-cover w-full h-full" />
+                        : <span className="text-[10px] text-muted-foreground">无图</span>}
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1 flex-wrap">
+                        <Badge variant="outline" className="text-xs">{card.manaCost ?? 0}</Badge>
+                        <span className="font-medium truncate">{card.itemName}</span>
+                        {card.cardProperty && <Badge variant="secondary" className="text-[10px]">{card.cardProperty}</Badge>}
+                      </div>
+                      <div className="text-xs text-muted-foreground truncate">
+                        {card.itemNo} · {card.rarity} · 拥有 {card.ownedQuantity}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => changeQuantity(card.id, -1)} disabled={qty === 0}><Minus className="w-3 h-3" /></Button>
+                      <span className="w-6 text-center text-sm font-medium">{qty}</span>
+                      <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => changeQuantity(card.id, 1)}><Plus className="w-3 h-3" /></Button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {errors.length > 0 && (
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+          <div className="font-medium mb-1">完成以下项目后可保存：</div>
+          <ul className="list-disc pl-5 text-muted-foreground">
+            {errors.slice(0, 6).map(e => <li key={e}>{e}</li>)}
+          </ul>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between">
+        <Button variant="outline" onClick={() => setStep(s => Math.max(1, s - 1))} disabled={step === 1}>
+          <ChevronLeft className="w-4 h-4 mr-1" />上一步
+        </Button>
+        {step < STEPS.length
+          ? <Button onClick={() => { setStep(s => s + 1); resetFilters() }}>下一步<ChevronRight className="w-4 h-4 ml-1" /></Button>
+          : <Button onClick={handleSave} disabled={saving || errors.length > 0}>保存卡组</Button>}
+      </div>
+
+      <Dialog open={!!detailCard} onOpenChange={open => !open && setDetailCard(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{detailCard?.itemName}</DialogTitle>
+            <DialogDescription>{detailCard?.itemNo} · {detailCard?.rarity}</DialogDescription>
+          </DialogHeader>
+          {detailCard && (
+            <div className="space-y-3">
+              {detailCard.images?.[0] && <img src={detailCard.images[0]} alt={detailCard.itemName} className="mx-auto max-h-72 rounded-lg object-contain" />}
+              <div className="flex flex-wrap gap-2 text-sm">
+                <Badge variant="outline">费用 {detailCard.manaCost ?? 0}</Badge>
+                {detailCard.cardProperty && <Badge>{detailCard.cardProperty}</Badge>}
+                <Badge variant="secondary">拥有 {detailCard.ownedQuantity}</Badge>
+              </div>
+              {detailCard.keywords?.length > 0 && (
+                <div className="text-sm"><span className="text-muted-foreground">关键词：</span>{detailCard.keywords.join('、')}</div>
+              )}
+              {detailCard.description && <p className="text-sm text-muted-foreground">{detailCard.description}</p>}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

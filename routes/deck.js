@@ -165,11 +165,21 @@ const validateRuneDeck = (deck) => {
     errors.push('主卡组必须正好有40张');
   }
   
-  // 3. 备用卡组验证（必须正好8张）
+  // 3. 备用卡组验证（最多10张）
   const sideTotal = sideDeck.reduce((sum, c) => sum + c.quantity, 0);
-  if (sideTotal !== 8) {
-    errors.push('备用卡组必须正好有8张');
+  if (sideTotal > 10) {
+    errors.push('备用卡组最多10张');
   }
+
+  // 同名卡（主卡组 + 备牌合并）最多 3 张：以卡牌 ID 为准，异画/重印由前端按名称校验
+  const mainSideCounts = {};
+  [...mainDeck, ...sideDeck].forEach(card => {
+    const id = String(card.card);
+    mainSideCounts[id] = (mainSideCounts[id] || 0) + card.quantity;
+  });
+  Object.entries(mainSideCounts).forEach(([id, count]) => {
+    if (count > 3) errors.push(`卡牌 ${id} 在主卡组与备牌中合计超过3张`);
+  });
   
   // 4. 战场（必须正好3张）
   const battlefieldTotal = battlefield.reduce((sum, c) => sum + c.quantity, 0);

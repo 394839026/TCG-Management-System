@@ -36,6 +36,28 @@ export interface InventoryItem {
   acquisitionDate?: string
   colorIdentity?: string[]
   version?: string
+  manaCost?: number
+  keywords?: string[]
+}
+
+// 全局卡牌库条目（构筑选卡用）
+export interface PoolCard {
+  id: string
+  itemName: string
+  itemNo: string
+  itemCode: string
+  rarity: string
+  gameType: string[]
+  itemType: string
+  cardProperty: string
+  manaCost: number
+  keywords: string[]
+  colorIdentity: string[]
+  images: string[]
+  description: string
+  runeCardInfo?: RuneCardInfo | null
+  isTemplate: boolean
+  ownedQuantity: number
 }
 
 export interface InventoryStats {
@@ -90,6 +112,12 @@ export const inventoryService = {
   getById: async (id: string) => {
     const response = await apiClient.get(`/inventory/${id}`)
     return response.data
+  },
+
+  // 全局卡牌库（构筑选卡，带当前用户拥有量）
+  getCardPool: async (params?: { gameType?: string; search?: string }) => {
+    const response = await apiClient.get('/inventory/card-pool', { params })
+    return response.data as { success: boolean; data: PoolCard[] }
   },
 
   create: async (data: Partial<InventoryItem>) => {

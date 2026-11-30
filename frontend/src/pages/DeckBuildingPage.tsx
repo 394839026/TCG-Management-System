@@ -4,12 +4,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
-import { BookOpen, Plus, Eye, Trash2 } from 'lucide-react'
+import { BookOpen, Plus, Trash2, Wand2, Settings2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { deckService, Deck } from '@/services/api'
 import { inventoryService, InventoryItem } from '@/services/inventory'
 import { toast } from 'sonner'
 import { DeckFormDialog } from '@/components/decks/DeckFormDialog'
+import { DeckBuilderWizard } from '@/components/decks/DeckBuilderWizard'
 
 const GAME_TYPES: Record<string, string> = {
   'rune': '符文战场',
@@ -28,6 +29,8 @@ export function DeckBuildingPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deletingDeckId, setDeletingDeckId] = useState<string | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [wizardOpen, setWizardOpen] = useState(false)
+  const [wizardDeck, setWizardDeck] = useState<Deck | null>(null)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
 
@@ -117,10 +120,16 @@ export function DeckBuildingPage() {
           <h1 className="text-3xl font-bold">卡组构筑</h1>
           <p className="text-muted-foreground mt-1">使用你的个人库存构筑卡组</p>
         </div>
-        <Button variant="premium" onClick={() => { setEditingDeck(null); setFormOpen(true) }}>
-          <Plus className="w-4 h-4 mr-2" />
-          新建构筑
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => { setEditingDeck(null); setFormOpen(true) }}>
+            <Settings2 className="w-4 h-4 mr-2" />
+            高级新建
+          </Button>
+          <Button variant="premium" onClick={() => { setWizardDeck(null); setWizardOpen(true) }}>
+            <Wand2 className="w-4 h-4 mr-2" />
+            新建构筑（向导）
+          </Button>
+        </div>
       </div>
 
       {/* Decks grid */}
@@ -162,8 +171,11 @@ export function DeckBuildingPage() {
 
 
 
-                  <div className="flex gap-2 pt-2">
-                    <Button variant="outline" size="sm" className="flex-1" onClick={() => { setEditingDeck(deck); setFormOpen(true) }}>编辑</Button>
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    <Button variant="outline" size="sm" className="flex-1" onClick={() => { setWizardDeck(deck); setWizardOpen(true) }}>
+                      <Wand2 className="w-3 h-3 mr-1" />编辑
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => { setEditingDeck(deck); setFormOpen(true) }}>高级</Button>
                     <Button size="sm" className="flex-1" onClick={() => navigate(`/decks/${deck._id}`)}>查看</Button>
                     <Button 
                       variant="destructive" 
@@ -222,6 +234,23 @@ export function DeckBuildingPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {wizardOpen && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-background p-4 md:p-8">
+          <div className="mx-auto max-w-6xl">
+            <DeckBuilderWizard
+              deck={wizardDeck}
+              onCancel={() => { setWizardOpen(false); setWizardDeck(null) }}
+              onDone={() => {
+                setWizardOpen(false)
+                setWizardDeck(null)
+                queryClient.invalidateQueries({ queryKey: ['decks'] })
+                queryClient.invalidateQueries({ queryKey: ['decks', 'building'] })
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

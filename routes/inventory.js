@@ -746,6 +746,71 @@ router.post('/import',
   }
 );
 
+// @route   GET /api/inventory/card-pool
+// @desc    全局卡牌库：按 itemNo/itemName 去重，返回当前用户拥有量，供卡组构筑选卡
+// @access  Private
+router.get('/card-pool', protect, async (req, res) => {
+  try {
+    const { gameType, search } = req.query;
+    const query = {};
+    if (gameType && gameType !== 'all') query.gameType = gameType;
+
+    const items = await InventoryItem.find(query).lean();
+    const map = new Map();
+
+    for (const item of items) {
+      const key = `${item.itemNo || ''}|${item.itemName || ''}`.trim() || String(item._id);
+      if (!map.has(key)) {
+        map.set(key, {
+          id: String(item._id),
+          itemName: item.itemName,
+          itemNo: item.itemNo || '',
+          itemCode: item.itemCode || '',
+          rarity: item.rarity || 'N',
+          gameType: item.gameType || [],
+          itemType: item.itemType || 'card',
+          cardProperty: item.cardProperty || '',
+          manaCost: item.manaCost || 0,
+          keywords: item.keywords || [],
+          colorIdentity: item.colorIdentity || [],
+          images: item.images || [],
+          description: item.description || '',
+          runeCardInfo: item.runeCardInfo || null,
+          isTemplate: Boolean(item.isTemplate),
+          ownedQuantity: 0
+        });
+      }
+
+      const card = map.get(key);
+      if (item.isTemplate) card.isTemplate = true;
+      if (item.userId && item.userId.toString() === req.user._id.toString()) {
+        card.ownedQuantity += item.quantity || 0;
+      }
+      if (card.images.length === 0 && item.images?.length) card.images = item.images;
+      if (card.keywords.length === 0 && item.keywords?.length) card.keywords = item.keywords;
+      if (card.manaCost === 0 && item.manaCost) card.manaCost = item.manaCost;
+      if (card.cardProperty === '' && item.cardProperty) card.cardProperty = item.cardProperty;
+    }
+
+    let cards = [...map.values()];
+    if (search) {
+      const term = String(search).toLowerCase();
+      cards = cards.filter(card =>
+        card.itemName.toLowerCase().includes(term) ||
+        card.itemNo.toLowerCase().includes(term) ||
+        card.runeCardInfo?.cardNumber?.toLowerCase().includes(term)
+      );
+    }
+
+    cards.sort((a, b) => (a.manaCost - b.manaCost) || a.itemName.localeCompare(b.itemName, 'zh-CN'));
+
+    res.json({ success: true, data: cards });
+  } catch (error) {
+    console.error('获取全局卡牌库失败:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
 router.get('/:id', protect, async (req, res) => {
   try {
     const item = await InventoryItem.findById(req.params.id);
