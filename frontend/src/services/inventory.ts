@@ -16,6 +16,7 @@ export interface InventoryItem {
   gameType?: string | string[]
   itemType: string
   rarity?: string
+  originalRarity?: string
   quantity: number
   value: number
   condition?: string
@@ -47,6 +48,7 @@ export interface PoolCard {
   itemNo: string
   itemCode: string
   rarity: string
+  originalRarity: string
   gameType: string[]
   itemType: string
   cardProperty: string

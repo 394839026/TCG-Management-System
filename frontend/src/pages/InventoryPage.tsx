@@ -74,6 +74,11 @@ const COLOR_IDENTITY_MAP: Record<string, { name: string; color: string }> = {
 }
 
 const getRarityDisplay = (rarity: string) => RARITY_MAP[rarity] || rarity
+const getRarityDisplayForItem = (item: InventoryItem) => {
+  const types = getGameTypes(item.gameType)
+  if (types.includes('shadowverse-evolve') && item.originalRarity) return item.originalRarity
+  return getRarityDisplay(item.rarity || '')
+}
 const getItemTypeDisplay = (type: string) => ITEM_TYPE_MAP[type] || type
 
 // 辅助函数：获取游戏类型数组（支持新旧数据格式）
@@ -510,7 +515,7 @@ export function InventoryPage() {
                 {item.rarity && (
                   <div className="absolute top-2 right-2">
                     <Badge variant={item.rarity === 'UR' ? 'default' : item.rarity === 'SR' ? 'secondary' : 'outline'}>
-                      {getRarityDisplay(item.rarity)}
+                      {getRarityDisplayForItem(item)}
                     </Badge>
                   </div>
                 )}
@@ -616,7 +621,7 @@ export function InventoryPage() {
                       </div>
                     </td>
                     <td className="p-4 text-center text-muted-foreground">{gameTypes.includes('rune') ? item.runeCardInfo?.cardNumber || '-' : '-'}</td>
-                    <td className="p-4 text-center">{item.rarity ? <Badge variant="outline">{getRarityDisplay(item.rarity)}</Badge> : '-'}</td>
+                    <td className="p-4 text-center">{item.rarity ? <Badge variant="outline">{getRarityDisplayForItem(item)}</Badge> : '-'}</td>
                     <td className="p-4 text-center text-muted-foreground">{gameTypes.includes('rune') ? (item.cardProperty && item.cardProperty !== '无' ? item.cardProperty : '-') : '-'}</td>
                     <td className="p-4 text-center">
                       {item.colorIdentity && item.colorIdentity.length > 0 ? (

@@ -49,6 +49,12 @@ const inventoryItemSchema = new mongoose.Schema({
     enum: RARITIES,
     default: 'N'
   },
+  // 原始稀有度代号（如 SVE 的 BR/GR/SR/LG/UR），展示时优先使用
+  originalRarity: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   // 游戏类型 - 支持多种卡牌游戏
   gameType: {
     type: [String],

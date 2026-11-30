@@ -767,6 +767,7 @@ router.get('/card-pool', protect, async (req, res) => {
           itemNo: item.itemNo || '',
           itemCode: item.itemCode || '',
           rarity: item.rarity || 'N',
+          originalRarity: item.originalRarity || '',
           gameType: item.gameType || [],
           itemType: item.itemType || 'card',
           cardProperty: item.cardProperty || '',

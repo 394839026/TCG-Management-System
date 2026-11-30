@@ -91,6 +91,7 @@ function toStandardCard(row) {
     itemNo: row.cardno,
     itemCode: row.name_jp || '',
     rarity,
+    originalRarity: rawRarity,
     gameType: ['shadowverse-evolve'],
     itemType: row.type || 'card',
     cardProperty: TYPE_MAP[row.type] || '',

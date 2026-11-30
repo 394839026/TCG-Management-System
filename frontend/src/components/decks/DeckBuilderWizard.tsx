@@ -427,7 +427,7 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
                         {card.cardProperty && <Badge variant="secondary" className="text-[10px]">{card.cardProperty}</Badge>}
                       </div>
                       <div className="text-xs text-muted-foreground truncate">
-                        {card.itemNo} · {card.rarity} · 拥有 {card.ownedQuantity}
+                        {card.itemNo} · {card.originalRarity || card.rarity} · 拥有 {card.ownedQuantity}
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
@@ -465,7 +465,7 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{detailCard?.itemName}</DialogTitle>
-            <DialogDescription>{detailCard?.itemNo} · {detailCard?.rarity}</DialogDescription>
+            <DialogDescription>{detailCard?.itemNo} · {detailCard?.originalRarity || detailCard?.rarity}</DialogDescription>
           </DialogHeader>
           {detailCard && (
             <div className="space-y-3">
