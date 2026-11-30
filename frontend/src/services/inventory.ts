@@ -88,6 +88,8 @@ export const inventoryService = {
     itemType?: string;
     cardProperty?: string;
     colorIdentity?: string;
+    setName?: string;
+    rarityCode?: string;
   }) => {
     const response = await apiClient.get('/user-inventory', { params })
     return response.data
@@ -117,6 +119,11 @@ export const inventoryService = {
   },
 
   // 全局卡牌库（构筑选卡，带当前用户拥有量）
+  getSets: async (params?: { gameType?: string }) => {
+    const response = await apiClient.get('/inventory/sets', { params })
+    return response.data as { success: boolean; data: string[] }
+  },
+
   getCardPool: async (params?: { gameType?: string; search?: string }) => {
     const response = await apiClient.get('/inventory/card-pool', { params })
     return response.data as { success: boolean; data: PoolCard[] }

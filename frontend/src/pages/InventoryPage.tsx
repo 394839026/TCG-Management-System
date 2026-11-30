@@ -17,6 +17,7 @@ import { UserInventoryEditDialog } from '@/components/inventory/UserInventoryEdi
 import { InventoryViewRequestDialog } from '@/components/inventory/InventoryViewRequestDialog'
 
 interface FilterState {
+  gameType: string;
   rarity: string[];
   itemType: string[];
   priceMin: string;
@@ -24,6 +25,8 @@ interface FilterState {
   version: string;
   cardProperty: string[];
   colorIdentity: string[];
+  setName: string;
+  rarityCode: string[];
 }
 
 const GAME_TYPES = [
@@ -110,13 +113,16 @@ export function InventoryPage() {
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null)
   const [selectedGame, setSelectedGame] = useState<string>('')
   const [filters, setFilters] = useState<FilterState>({
+    gameType: '',
     rarity: [],
+    rarityCode: [],
     itemType: [],
     priceMin: '',
     priceMax: '',
     version: '',
     cardProperty: [],
     colorIdentity: [],
+    setName: '',
   })
   const [page, setPage] = useState(1)
   const [sortBy, setSortBy] = useState<'userQuantity' | 'userValue' | 'runeCardInfo.cardNumber' | 'createdAt'>('createdAt')
@@ -139,13 +145,16 @@ export function InventoryPage() {
   useEffect(() => {
     if (!selectedGame) {
       setFilters({
+        gameType: '',
         rarity: [],
+        rarityCode: [],
         itemType: [],
         priceMin: '',
         priceMax: '',
         version: '',
         cardProperty: [],
         colorIdentity: [],
+        setName: '',
       })
     }
   }, [selectedGame])
@@ -165,6 +174,9 @@ export function InventoryPage() {
     page,
     selectedGame,
     JSON.stringify(filters.rarity),
+    JSON.stringify(filters.rarityCode),
+    filters.gameType,
+    filters.setName,
     JSON.stringify(filters.itemType),
     filters.priceMin,
     filters.priceMax,
@@ -183,8 +195,10 @@ export function InventoryPage() {
       search: debouncedSearch,
       page,
       limit: 50,
-      gameType: selectedGame || undefined,
+      gameType: filters.gameType || selectedGame || undefined,
       rarity: filters.rarity.length > 0 ? filters.rarity.join(',') : undefined,
+      rarityCode: filters.rarityCode.length > 0 ? filters.rarityCode.join(',') : undefined,
+      setName: filters.setName || undefined,
       itemType: filters.itemType.length > 0 ? filters.itemType.join(',') : undefined,
       priceMin: filters.priceMin || undefined,
       priceMax: filters.priceMax || undefined,
@@ -452,7 +466,7 @@ export function InventoryPage() {
           </div>
 
           {/* Active filters */}
-          {(filters.rarity.length > 0 || filters.itemType.length > 0 || filters.priceMin || filters.priceMax) && (
+          {(filters.rarity.length > 0 || filters.rarityCode.length > 0 || filters.setName || filters.itemType.length > 0 || filters.priceMin || filters.priceMax) && (
             <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t">
               <Badge variant="outline" className="flex items-center gap-1">
                 <SlidersHorizontal className="w-3 h-3" />
@@ -461,6 +475,15 @@ export function InventoryPage() {
               {filters.rarity.map(r => (
                 <Badge key={r} variant="secondary">稀有度: {getRarityDisplay(r)}</Badge>
               ))}
+              {filters.rarityCode.map(r => (
+                <Badge key={r} variant="secondary">稀有度: {r}</Badge>
+              ))}
+              {filters.setName && (
+                <Badge key="setName" variant="secondary">卡盒: {filters.setName}</Badge>
+              )}
+              {!selectedGame && filters.gameType && (
+                <Badge key="gameType" variant="secondary">IP: {GAME_TYPES.find(g => g.id === filters.gameType)?.name || filters.gameType}</Badge>
+              )}
               {filters.itemType.map(t => (
                 <Badge key={t} variant="secondary">类型: {getItemTypeDisplay(t)}</Badge>
               ))}

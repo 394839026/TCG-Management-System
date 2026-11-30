@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { inventoryService } from '@/services/inventory';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Filter, X } from 'lucide-react';
 
-interface FilterState {
+export interface FilterState {
+  gameType: string;
   rarity: string[];
   itemType: string[];
   priceMin: string;
@@ -13,6 +16,8 @@ interface FilterState {
   version: string;
   cardProperty: string[];
   colorIdentity: string[];
+  setName: string;
+  rarityCode: string[];
 }
 
 interface InventoryFilterDialogProps {
@@ -44,10 +49,25 @@ const universalRarityOptions = [
   { value: 'secret_rare', label: '秘稀有' },
 ];
 
+// 影之诗进化对决稀有度（保留原始英文代号）
+const sveRarityOptions = [
+  { value: 'BR', label: 'BR' }, { value: 'SR', label: 'SR' }, { value: 'GR', label: 'GR' },
+  { value: 'LG', label: 'LG' }, { value: 'UR', label: 'UR' }, { value: 'SL', label: 'SL' },
+  { value: 'SP', label: 'SP' }, { value: 'PR', label: 'PR' }, { value: 'SSP', label: 'SSP' },
+];
+
 // 其他稀有度
 const otherRarityOptions = [
   { value: 'other', label: '其他' },
 ];
+const gameOptions = [
+  { value: '', label: '全部 IP' },
+  { value: 'rune', label: '符文战场' },
+  { value: 'shadowverse-evolve', label: '影之诗进化对决' },
+  { value: 'digimon', label: '数码宝贝' },
+  { value: 'pokemon', label: '宝可梦' },
+];
+
 // 符文战场的版本选项
 const versionOptions = [
   { value: 'OGN', label: 'OGN' },
@@ -86,33 +106,24 @@ const colorIdentityOptions = [
 
 export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }: InventoryFilterDialogProps) {
   const [filters, setFilters] = useState<FilterState>(currentFilters);
+  const activeGame = selectedGame || filters.gameType || '';
+
+  const { data: setsData } = useQuery({
+    queryKey: ['inventorySets', activeGame],
+    queryFn: () => inventoryService.getSets({ gameType: activeGame }),
+    enabled: activeGame === 'shadowverse-evolve',
+  });
+  const setOptions = setsData?.data || [];
 
   // 当选择的游戏改变时，清除不相关的筛选
   useEffect(() => {
-    setFilters(prev => {
-      // 如果选择的是全部游戏，清除所有筛选条件
-      if (!selectedGame) {
-        return {
-          rarity: [],
-          itemType: [],
-          priceMin: '',
-          priceMax: '',
-          version: '',
-          cardProperty: [],
-          colorIdentity: [],
-        };
-      }
-      
-      // 获取当前游戏的有效稀有度
-      const validRarities = getRarityOptionsForGame(selectedGame);
-      // 过滤掉不在有效列表中的稀有度
-      const filteredRarities = prev.rarity.filter(r => validRarities.includes(r));
-      
-      return {
-        ...prev,
-        rarity: filteredRarities,
-      };
-    });
+    setFilters(prev => ({
+      ...prev,
+      gameType: selectedGame || '',
+      setName: '',
+      rarityCode: [],
+      rarity: prev.rarity.filter(r => getRarityOptionsForGame(selectedGame || '').includes(r)),
+    }));
   }, [selectedGame]);
 
   // 根据选择的游戏获取对应的稀有度值列表
@@ -120,25 +131,25 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
     if (game === 'rune') {
       return runeRarityOptions.map(r => r.value).concat(otherRarityOptions.map(r => r.value));
     } else if (game === 'shadowverse-evolve') {
-      return universalRarityOptions.map(r => r.value).concat(otherRarityOptions.map(r => r.value));
+      return sveRarityOptions.map(r => r.value).concat(otherRarityOptions.map(r => r.value));
     } else {
-      return [...runeRarityOptions, ...universalRarityOptions, ...otherRarityOptions].map(r => r.value);
+      return [...runeRarityOptions, ...sveRarityOptions, ...universalRarityOptions, ...otherRarityOptions].map(r => r.value);
     }
   };
 
   // 根据选择的游戏获取对应的稀有度选项
   const getRarityOptions = () => {
-    if (selectedGame === 'rune') {
+    if (activeGame === 'rune') {
       return [...runeRarityOptions, ...otherRarityOptions];
-    } else if (selectedGame === 'shadowverse-evolve') {
-      return [...universalRarityOptions, ...otherRarityOptions];
+    } else if (activeGame === 'shadowverse-evolve') {
+      return [...sveRarityOptions, ...otherRarityOptions];
     } else {
-      // 没有选择游戏时显示所有选项
-      return [...runeRarityOptions, ...universalRarityOptions, ...otherRarityOptions];
+      // 没有选择 IP 时显示所有选项
+      return [...runeRarityOptions, ...sveRarityOptions, ...universalRarityOptions, ...otherRarityOptions];
     }
   };
 
-  const toggleOption = (category: 'rarity' | 'itemType' | 'cardProperty' | 'colorIdentity', value: string) => {
+  const toggleOption = (category: 'rarity' | 'rarityCode' | 'itemType' | 'cardProperty' | 'colorIdentity', value: string) => {
     setFilters(prev => ({
       ...prev,
       [category]: prev[category].includes(value)
@@ -149,6 +160,7 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
 
   const handleReset = () => {
     const emptyFilters = {
+      gameType: selectedGame || '',
       rarity: [],
       itemType: [],
       priceMin: '',
@@ -156,6 +168,8 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
       version: '',
       cardProperty: [],
       colorIdentity: [],
+      setName: '',
+      rarityCode: [],
     };
     setFilters(emptyFilters);
     onFilter(emptyFilters);
@@ -179,27 +193,53 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
         </DialogHeader>
 
         <div className="space-y-6 py-4">
+          {/* IP 选择：全部页签下可指定具体 IP */}
+          {!selectedGame && (
+            <div>
+              <h4 className="font-medium mb-3">IP / 游戏</h4>
+              <div className="flex flex-wrap gap-2">
+                {gameOptions.map((game) => (
+                  <label
+                    key={game.value || 'all'}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
+                      activeGame === game.value ? 'bg-primary text-white' : 'bg-muted hover:bg-muted/80'
+                    }`}
+                  >
+                    <Checkbox
+                      checked={activeGame === game.value}
+                      onChange={() => setFilters(prev => ({ ...prev, gameType: game.value, setName: '', rarity: [], rarityCode: [], colorIdentity: [] }))}
+                      className="sr-only"
+                    />
+                    {game.label}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* 稀有度 */}
           <div>
-            <h4 className="font-medium mb-3">稀有度 {selectedGame && `- ${selectedGame === 'rune' ? '符文战场' : '影之诗进化对决'}`}</h4>
+            <h4 className="font-medium mb-3">稀有度 {activeGame && `- ${activeGame === 'rune' ? '符文战场' : activeGame === 'shadowverse-evolve' ? '影之诗进化对决' : activeGame}`}</h4>
             <div className="flex flex-wrap gap-2">
-              {getRarityOptions().map((rarity) => (
-                <label
-                  key={rarity.value}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
-                    filters.rarity.includes(rarity.value)
-                      ? 'bg-primary text-white'
-                      : 'bg-muted hover:bg-muted/80'
-                  }`}
-                >
-                  <Checkbox
-                    checked={filters.rarity.includes(rarity.value)}
-                    onChange={() => toggleOption('rarity', rarity.value)}
-                    className="sr-only"
-                  />
-                  {rarity.label}
-                </label>
-              ))}
+              {getRarityOptions().map((rarity) => {
+                const isSve = activeGame === 'shadowverse-evolve' && sveRarityOptions.some(r => r.value === rarity.value);
+                const active = isSve ? filters.rarityCode.includes(rarity.value) : filters.rarity.includes(rarity.value);
+                return (
+                  <label
+                    key={rarity.value}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
+                      active ? 'bg-primary text-white' : 'bg-muted hover:bg-muted/80'
+                    }`}
+                  >
+                    <Checkbox
+                      checked={active}
+                      onChange={() => toggleOption(isSve ? 'rarityCode' : 'rarity', rarity.value)}
+                      className="sr-only"
+                    />
+                    {rarity.label}
+                  </label>
+                );
+              })}
             </div>
           </div>
 
@@ -228,7 +268,7 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
           </div>
 
           {/* 版本筛选（仅符文战场） */}
-          {selectedGame === 'rune' && (
+          {activeGame === 'rune' && (
             <div>
               <h4 className="font-medium mb-3">版本</h4>
               <div className="flex flex-wrap gap-2">
@@ -268,8 +308,44 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
             </div>
           )}
 
+          {/* 卡盒筛选（仅影之诗进化对决） */}
+          {activeGame === 'shadowverse-evolve' && (
+            <div>
+              <h4 className="font-medium mb-3">卡盒 / 系列</h4>
+              <div className="flex flex-wrap gap-2">
+                <label
+                  className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
+                    !filters.setName ? 'bg-primary text-white' : 'bg-muted hover:bg-muted/80'
+                  }`}
+                >
+                  <Checkbox
+                    checked={!filters.setName}
+                    onChange={() => setFilters(prev => ({ ...prev, setName: '' }))}
+                    className="sr-only"
+                  />
+                  全部卡盒
+                </label>
+                {setOptions.map((set) => (
+                  <label
+                    key={set}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
+                      filters.setName === set ? 'bg-primary text-white' : 'bg-muted hover:bg-muted/80'
+                    }`}
+                  >
+                    <Checkbox
+                      checked={filters.setName === set}
+                      onChange={() => setFilters(prev => ({ ...prev, setName: prev.setName === set ? '' : set }))}
+                      className="sr-only"
+                    />
+                    {set}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* 卡牌属性筛选（仅符文战场） */}
-          {selectedGame === 'rune' && (
+          {activeGame === 'rune' && (
             <div>
               <h4 className="font-medium mb-3">卡牌属性</h4>
               <div className="flex flex-wrap gap-2">
@@ -295,7 +371,7 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
           )}
 
           {/* 色组筛选（所有卡牌类型） */}
-          {selectedGame && (
+          {activeGame && (
             <div>
               <h4 className="font-medium mb-3">色组</h4>
               <div className="flex flex-wrap gap-2">

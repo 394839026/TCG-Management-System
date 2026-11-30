@@ -140,7 +140,7 @@ const updateTaskProgress = async (userId, action, count = 1) => {
 
 router.get('/', protect, async (req, res) => {
   try {
-    const { itemType, search, sort = 'createdAt', order = 'desc', page = 1, limit, rarity, gameType, priceMin, priceMax, showZeroQuantity, version, cardProperty, colorIdentity } = req.query;
+    const { itemType, search, sort = 'createdAt', order = 'desc', page = 1, limit, rarity, gameType, priceMin, priceMax, showZeroQuantity, version, cardProperty, colorIdentity, setName, rarityCode } = req.query;
     console.log('=== 用户库存查询 ===');
     console.log('搜索词:', search);
     console.log('稀有度:', rarity);
@@ -233,6 +233,18 @@ router.get('/', protect, async (req, res) => {
       } else {
         query.colorIdentity = colorIdentity;
       }
+    }
+
+    // 影之诗卡盒（setName）
+    if (setName && setName !== 'all') {
+      query.setName = setName;
+    }
+
+    // 原始稀有度代号（BR/GR/SR 等）
+    if (rarityCode && rarityCode !== 'all') {
+      query.originalRarity = rarityCode.includes(',')
+        ? { $in: rarityCode.split(',') }
+        : rarityCode;
     }
 
     if (priceMin) {

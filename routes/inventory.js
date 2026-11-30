@@ -746,6 +746,26 @@ router.post('/import',
   }
 );
 
+// @route   GET /api/inventory/sets
+// @desc    获取卡牌库中的卡盒/系列列表，供筛选使用
+// @access  Private
+router.get('/sets', protect, async (req, res) => {
+  try {
+    const { gameType } = req.query;
+    const query = { isTemplate: true };
+    if (gameType && gameType !== 'all') query.gameType = gameType;
+
+    const sets = await InventoryItem.distinct('setName', query);
+    res.json({
+      success: true,
+      data: sets.filter(Boolean).sort((a, b) => String(a).localeCompare(String(b), 'zh-CN')),
+    });
+  } catch (error) {
+    console.error('获取卡盒列表失败:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
 // @route   GET /api/inventory/card-pool
 // @desc    全局卡牌库：按 itemNo/itemName 去重，返回当前用户拥有量，供卡组构筑选卡
 // @access  Private
