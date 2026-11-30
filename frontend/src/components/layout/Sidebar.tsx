@@ -169,7 +169,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
         <MobileOverlay />
         <aside
           className={cn(
-            'fixed left-0 top-0 z-50 h-screen w-64 bg-sidebar border-r border-sidebar-border transition-transform duration-300 ease-in-out',
+            'fixed left-0 top-0 z-50 flex h-screen w-64 flex-col bg-sidebar border-r border-sidebar-border transition-transform duration-300 ease-in-out',
             isOpen ? 'translate-x-0' : '-translate-x-full',
             className
           )}
@@ -234,7 +234,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
           )}
 
           {/* Navigation */}
-          <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto scrollbar-thin">
+          <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4 scrollbar-thin">
             {currentNavigation.map((item) => {
               const isActive = location.pathname === item.href
               return (
@@ -288,7 +288,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
   return (
     <aside
       className={cn(
-        'fixed left-0 top-0 z-40 h-screen bg-sidebar border-r border-sidebar-border transition-all duration-300 ease-in-out',
+        'fixed left-0 top-0 z-40 flex h-screen flex-col bg-sidebar border-r border-sidebar-border transition-all duration-300 ease-in-out',
         collapsed ? 'w-16' : 'w-64',
         className
       )}
@@ -359,7 +359,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
       )}
 
       {/* Navigation */}
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto scrollbar-thin">
+      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4 scrollbar-thin">
         {currentNavigation.map((item) => {
           const isActive = location.pathname === item.href
           return (
