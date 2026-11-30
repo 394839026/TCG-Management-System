@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="336" viewBox="0 0 240 336">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#eef2f7"/>
+      <stop offset="100%" stop-color="#dbe3ee"/>
+    </linearGradient>
+  </defs>
+  <rect width="240" height="336" rx="16" fill="url(#bg)" stroke="#b8c5d6" stroke-width="3"/>
+  <rect x="18" y="18" width="204" height="300" rx="10" fill="none" stroke="#c5d0de" stroke-width="2" stroke-dasharray="6 6"/>
+  <path d="M120 108 l16 33 36 5 -26 25 6 36 -32 -17 -32 17 6 -36 -26 -25 36 -5z" fill="#a9b8cc"/>
+  <text x="120" y="248" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#8293a9">卡图暂不可用</text>
+</svg>

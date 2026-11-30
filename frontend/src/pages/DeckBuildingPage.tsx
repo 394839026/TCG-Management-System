@@ -7,7 +7,6 @@ import { Badge } from '@/components/ui/badge'
 import { BookOpen, Plus, Trash2, Wand2, Settings2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { deckService, Deck } from '@/services/api'
-import { inventoryService, InventoryItem } from '@/services/inventory'
 import { toast } from 'sonner'
 import { DeckFormDialog } from '@/components/decks/DeckFormDialog'
 import { DeckBuilderWizard } from '@/components/decks/DeckBuilderWizard'
@@ -39,12 +38,6 @@ export function DeckBuildingPage() {
     queryFn: () => deckService.getAll(),
   })
 
-  const { data: inventoryData } = useQuery({
-    queryKey: ['inventory'],
-    queryFn: () => inventoryService.getAll({ limit: 2000 }),
-  })
-
-  const inventory: InventoryItem[] = inventoryData?.data || []
   const decks: Deck[] = (decksData?.data || []).filter((deck: Deck) => deck.type === 'building')
 
   const handleDelete = async () => {
@@ -53,56 +46,12 @@ export function DeckBuildingPage() {
     setIsDeleting(true)
     
     try {
-      // 找到要删除的构筑
-      const deck = decks.find(d => d._id === deletingDeckId)
-      
-      if (deck) {
-        // 获取所有卡牌
-        const allCards = [
-          ...(deck.legend || []),
-          ...(deck.mainDeck || []),
-          ...(deck.sideDeck || []),
-          ...(deck.battlefield || []),
-          ...(deck.runes || []),
-          ...(deck.tokens || []),
-        ]
-        
-        // 聚合相同卡牌的数量
-        const cardQuantityMap = new Map<string, number>()
-        for (const card of allCards) {
-          const cardId = card.card
-          const currentAmount = cardQuantityMap.get(cardId) || 0
-          cardQuantityMap.set(cardId, currentAmount + card.quantity)
-        }
-        
-        // 返还所有卡牌到库存
-        const inventoryUpdates: Promise<any>[] = []
-        
-        for (const [cardId, quantity] of cardQuantityMap) {
-          const inventoryItem = inventory.find(item => String(item._id) === String(cardId) || String(item.id) === String(cardId))
-          if (inventoryItem) {
-            const currentQuantity = inventoryItem.userQuantity ?? inventoryItem.quantity ?? 0
-            inventoryUpdates.push(
-              inventoryService.updateUserInventory(String(inventoryItem._id), {
-                quantity: currentQuantity + quantity
-              })
-            )
-          }
-        }
-        
-        // 执行库存更新
-        await Promise.all(inventoryUpdates)
-      }
-      
-      // 删除构筑
       await deckService.delete(deletingDeckId)
-      
-      // 刷新数据
+
       queryClient.invalidateQueries({ queryKey: ['decks'] })
       queryClient.invalidateQueries({ queryKey: ['decks', 'building'] })
-      queryClient.invalidateQueries({ queryKey: ['inventory'] })
-      
-      toast.success('构筑已删除，库存已返还')
+
+      toast.success('构筑已删除')
       setDeleteDialogOpen(false)
       setDeletingDeckId(null)
     } catch (error: any) {
@@ -210,7 +159,7 @@ export function DeckBuildingPage() {
           <DialogHeader>
             <DialogTitle>确认删除</DialogTitle>
             <DialogDescription>
-              您确定要删除这个构筑吗？此操作无法撤销。删除后卡牌将返还到您的库存。
+              您确定要删除这个构筑吗？此操作无法撤销。卡组中的卡牌来自全局卡牌库，删除不会影响您的个人库存。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

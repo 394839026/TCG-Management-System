@@ -416,7 +416,7 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
                   >
                     <button type="button" onClick={() => setDetailCard(card)} className="w-12 h-16 shrink-0 overflow-hidden rounded bg-muted flex items-center justify-center">
                       {card.images?.[0]
-                        ? <img src={card.images[0]} alt={card.itemName} className="object-cover w-full h-full" />
+                        ? <img src={card.images[0]} alt={card.itemName} loading="lazy" decoding="async" onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }} className="object-cover w-full h-full" />
                         : <span className="text-[10px] text-muted-foreground">无图</span>}
                     </button>
                     <div className="min-w-0 flex-1">
@@ -468,7 +468,7 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
           </DialogHeader>
           {detailCard && (
             <div className="space-y-3">
-              {detailCard.images?.[0] && <img src={detailCard.images[0]} alt={detailCard.itemName} className="mx-auto max-h-72 rounded-lg object-contain" />}
+              {detailCard.images?.[0] && <img src={detailCard.images[0]} alt={detailCard.itemName} loading="lazy" decoding="async" onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }} className="mx-auto max-h-72 rounded-lg object-contain" />}
               <div className="flex flex-wrap gap-2 text-sm">
                 <Badge variant="outline">费用 {detailCard.manaCost ?? 0}</Badge>
                 {detailCard.cardProperty && <Badge>{detailCard.cardProperty}</Badge>}

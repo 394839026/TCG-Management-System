@@ -251,16 +251,37 @@ router.get('/', protect, async (req, res) => {
       sortOptions = {};
     }
 
-    const items = await InventoryItem.find(query).sort(sortOptions);
-    console.log('数据库物品总数:', items.length);
+    // 只展示已拥有卡牌时，先用用户库存记录缩小范围，避免把整张卡表读进内存
+    const onlyOwned = showZeroQuantity === 'false';
+    const userInventory = await UserInventory.find({
+      userId: req.user._id,
+      ...(onlyOwned ? { quantity: { $gt: 0 } } : {}),
+    });
 
-    const userInventory = await UserInventory.find({ userId: req.user._id });
-    console.log('用户拥有的库存记录数:', userInventory.length);
-    
     const userInventoryMap = new Map();
     userInventory.forEach(ui => {
       userInventoryMap.set(ui.inventoryItemId.toString(), ui);
     });
+
+    let items;
+    let total;
+
+    if (onlyOwned) {
+      // 个人资产通常很小，全部取出后在内存排序即可
+      query._id = { $in: userInventory.map(ui => ui.inventoryItemId) };
+      items = await InventoryItem.find(query).sort(sortOptions);
+      total = items.length;
+    } else {
+      // 浏览全部卡牌时分页下沉到数据库，避免读取 8000+ 文档后再切片
+      total = await InventoryItem.countDocuments(query);
+      let itemsQuery = InventoryItem.find(query).sort(sortOptions);
+      if (limit) {
+        const pageSize = parseInt(limit, 10);
+        const skip = (parseInt(page, 10) - 1) * pageSize;
+        itemsQuery = itemsQuery.skip(skip).limit(pageSize);
+      }
+      items = await itemsQuery;
+    }
 
     let itemsWithUserInfo = items.map(item => {
       const userItem = userInventoryMap.get(item._id.toString());
@@ -274,10 +295,6 @@ router.get('/', protect, async (req, res) => {
       };
     });
 
-    if (showZeroQuantity === 'false') {
-      itemsWithUserInfo = itemsWithUserInfo.filter(item => item.userQuantity > 0);
-    }
-
     if (sort === 'userQuantity') {
       itemsWithUserInfo.sort((a, b) => {
         return sortOrder * (a.userQuantity - b.userQuantity);
@@ -288,14 +305,11 @@ router.get('/', protect, async (req, res) => {
       });
     }
 
-    // 计算总数
-    const total = itemsWithUserInfo.length;
-    
-    // 分页
+    // 数据库层已完成分页；已拥有分支数据量小，这里仍需切片
     let paginatedItems = itemsWithUserInfo;
-    if (limit) {
-      const startIndex = (parseInt(page) - 1) * parseInt(limit);
-      const endIndex = startIndex + parseInt(limit);
+    if (onlyOwned && limit) {
+      const startIndex = (parseInt(page, 10) - 1) * parseInt(limit, 10);
+      const endIndex = startIndex + parseInt(limit, 10);
       paginatedItems = itemsWithUserInfo.slice(startIndex, endIndex);
     }
 

@@ -174,8 +174,9 @@ export function InventoryPage() {
   const { data: inventoryData, isLoading } = useQuery({
     queryKey,
     queryFn: () => inventoryService.getAll({ 
-      search: debouncedSearch, 
+      search: debouncedSearch,
       page,
+      limit: 50,
       gameType: selectedGame || undefined,
       rarity: filters.rarity.length > 0 ? filters.rarity.join(',') : undefined,
       itemType: filters.itemType.length > 0 ? filters.itemType.join(',') : undefined,
@@ -492,6 +493,12 @@ export function InventoryPage() {
                   <img
                     src={item.images[0]}
                     alt={item.itemName}
+                    loading="lazy"
+                    decoding="async"
+                    onError={(e) => {
+                      const img = e.currentTarget
+                      if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg'
+                    }}
                     className="w-full h-full object-contain"
                   />
                 ) : (
