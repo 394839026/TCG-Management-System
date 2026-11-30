@@ -3,7 +3,90 @@ const router = express.Router();
 const Bounty = require('../models/Bounty');
 const UserBounty = require('../models/UserBounty');
 const User = require('../models/User');
+const InventoryItem = require('../models/Inventory');
+const Notification = require('../models/Notification');
 const { protect, authorize } = require('../middleware/auth');
+
+// 发放悬赏令的自定义奖励（道具入库存，徽章/称号入用户档案）
+// 单项失败不影响其他奖励与奖励领取主流程，失败原因随响应返回便于排查
+async function grantCustomRewards(userId, customRewards = []) {
+  const results = [];
+
+  for (const reward of customRewards) {
+    const name = reward.name || '未命名奖励';
+    const quantity = Math.max(1, Number(reward.quantity) || 1);
+
+    try {
+      if (reward.type === 'item' && reward.itemId) {
+        const template = await InventoryItem.findById(reward.itemId);
+        if (!template) {
+          results.push({ type: 'item', name, status: 'failed', reason: '物品模板不存在' });
+          continue;
+        }
+
+        const created = await InventoryItem.create({
+          userId,
+          isTemplate: false,
+          sourceTemplateId: template._id,
+          acquisitionSource: 'bounty',
+          acquisitionDate: new Date(),
+          itemName: template.itemName || name,
+          itemNo: template.itemNo,
+          itemCode: template.itemCode,
+          rarity: template.rarity,
+          gameType: template.gameType,
+          itemType: template.itemType || 'card',
+          quantity,
+          value: template.value || 0,
+          condition: template.condition,
+          description: reward.description || template.description || '',
+          tags: template.tags || [],
+          images: template.images || [],
+          runeCardInfo: template.runeCardInfo,
+          cardProperty: template.cardProperty,
+          colorIdentity: template.colorIdentity
+        });
+
+        results.push({ type: 'item', name: created.itemName, quantity, status: 'granted', itemId: created._id });
+      } else if (['badge', 'title', 'other'].includes(reward.type)) {
+        await User.findByIdAndUpdate(userId, {
+          $push: {
+            customRewards: {
+              type: reward.type,
+              name,
+              description: reward.description || '',
+              quantity,
+              awardedAt: new Date(),
+              source: 'bounty'
+            }
+          }
+        });
+        results.push({ type: reward.type, name, quantity, status: 'granted' });
+      } else {
+        results.push({ type: reward.type || 'unknown', name, status: 'skipped', reason: '奖励类型不支持或缺少物品 ID' });
+      }
+    } catch (error) {
+      results.push({ type: reward.type || 'unknown', name, status: 'failed', reason: error.message });
+    }
+  }
+
+  const granted = results.filter(r => r.status === 'granted');
+  if (granted.length > 0) {
+    try {
+      await Notification.create({
+        recipient: userId,
+        type: 'system',
+        title: '悬赏奖励已发放',
+        content: `获得自定义奖励：${granted.map(r => `${r.name} ×${r.quantity || 1}`).join('、')}`,
+        data: { source: 'bounty', rewards: granted }
+      });
+    } catch (error) {
+      console.error('悬赏奖励通知发送失败:', error.message);
+    }
+  }
+
+  return results;
+}
 
 // 检查用户是否符合悬赏令接取条件
 async function checkEligibility(user, bounty) {
@@ -324,7 +407,11 @@ router.post('/:bountyId/claim', protect, async (req, res) => {
       await user.addCoins(bounty.rewards.coins);
     }
     
-    // TODO: 处理自定义奖励
+    // 发放自定义奖励（道具/徽章/称号/其他）
+    const customRewardResults = await grantCustomRewards(
+      req.user._id,
+      Array.isArray(bounty.rewards?.customRewards) ? bounty.rewards.customRewards : []
+    );
     
     // 更新状态
     userBounty.status = 'claimed';
@@ -337,6 +424,7 @@ router.post('/:bountyId/claim', protect, async (req, res) => {
       message: '奖励领取成功',
       data: {
         rewards: bounty.rewards,
+        customRewardsGranted: customRewardResults,
         levelUp: levelUpResult?.levelUp || false,
         newLevel: levelUpResult?.newLevel || user.level
       }

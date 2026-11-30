@@ -18,6 +18,13 @@ const inventoryItemSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  // 来源模板 ID（用于抽卡/悬赏奖励去重，旧数据为空）
+  sourceTemplateId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'InventoryItem',
+    default: null,
+    index: true
+  },
   // 物品编号
   itemNo: {
     type: String,

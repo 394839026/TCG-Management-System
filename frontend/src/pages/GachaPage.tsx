@@ -113,6 +113,8 @@ export function GachaPage() {
   const [showGiftDialog, setShowGiftDialog] = useState(false);
   const [giftPosition, setGiftPosition] = useState({ x: 0, y: 0 });
   const [isClaimingGift, setIsClaimingGift] = useState(false);
+  const [claimedCards, setClaimedCards] = useState<Set<string>>(new Set());
+  const [isClaimingInventory, setIsClaimingInventory] = useState(false);
 
   const { user, setUser } = useAuth();
   const coins = user?.coins || 0;
@@ -571,6 +573,44 @@ export function GachaPage() {
     setDrawHistory([]);
   };
 
+  // 将本次抽卡结果领取到个人库存；同一卡牌模板只允许领取一次（服务端再次校验）
+  const claimDrawsToInventory = async () => {
+    const draws = showResult ? currentDraws : drawHistory;
+    const cardIds = [...new Set(draws.map(d => d.card.id).filter(id => !claimedCards.has(id)))];
+
+    if (cardIds.length === 0) {
+      toast.info('当前结果已全部领取');
+      return;
+    }
+
+    setIsClaimingInventory(true);
+    try {
+      const response = await gachaService.claimInventory(cardIds);
+      if (!response.success) {
+        toast.error(response.message || '领取失败，请稍后重试');
+        return;
+      }
+
+      const data = response.data || {};
+      const claimedIds: string[] = [
+        ...(data.created || []).map((item: { cardId: string }) => item.cardId),
+        ...(data.skipped || [])
+          .filter((item: { reason?: string }) => item.reason === '已领取过')
+          .map((item: { cardId: string }) => item.cardId)
+      ];
+      if (claimedIds.length > 0) {
+        setClaimedCards(prev => new Set([...prev, ...claimedIds]));
+      }
+      queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      toast.success(response.message || '领取成功');
+    } catch (error) {
+      console.error('领取抽卡结果失败:', error);
+      toast.error('领取失败，请稍后重试');
+    } finally {
+      setIsClaimingInventory(false);
+    }
+  };
+
   const refreshCardPool = () => {
     refetch();
   };
@@ -580,6 +620,8 @@ export function GachaPage() {
 
   const rareCardsCount = currentDraws.filter(r => ['R', 'E', 'AA', 'AA_SIGN', 'AA_ULTIMATE', 'rare', 'super_rare', 'ultra_rare', 'secret_rare'].includes(r.card.rarity)).length;
   const newCardsCount = currentDraws.filter(r => r.isNew).length;
+  const visibleDraws = showResult ? currentDraws : drawHistory;
+  const unclaimedCount = [...new Set(visibleDraws.map(d => d.card.id))].filter(id => !claimedCards.has(id)).length;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-black via-purple-950 to-black p-6 relative overflow-hidden">
@@ -827,6 +869,16 @@ export function GachaPage() {
                   )}
                 </CardTitle>
                 <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={claimDrawsToInventory}
+                    disabled={isClaimingInventory || unclaimedCount === 0}
+                    className="border-purple-500/60 text-purple-200 hover:bg-purple-500/20"
+                  >
+                    <Package className="w-4 h-4 mr-1" />
+                    {isClaimingInventory ? '领取中...' : unclaimedCount > 0 ? `领取到库存 (${unclaimedCount})` : '已领取'}
+                  </Button>
                   <Button
                     variant="outline"
                     size="sm"

@@ -156,6 +156,15 @@ const userSchema = new mongoose.Schema({
   },
   // 每日礼物领取记录
   lastGiftDate: Date,
+  // 任务/悬赏发放的非卡牌类奖励（徽章、称号等）
+  customRewards: [{
+    type: { type: String, enum: ['badge', 'title', 'other'], default: 'other' },
+    name: String,
+    description: String,
+    quantity: { type: Number, default: 1, min: 1 },
+    awardedAt: { type: Date, default: Date.now },
+    source: { type: String, default: 'bounty' }
+  }],
   createdAt: {
     type: Date,
     default: Date.now

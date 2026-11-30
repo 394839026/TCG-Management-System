@@ -4,6 +4,8 @@ const { protect } = require('../middleware/auth');
 const GachaSimulationRecord = require('../models/GachaSimulationRecord');
 const UserCollectionProgress = require('../models/UserCollectionProgress');
 const GachaProbability = require('../models/GachaProbability');
+const InventoryItem = require('../models/Inventory');
+const mongoose = require('mongoose');
 
 // ==================== 模拟抽卡记录相关 ====================
 
@@ -435,6 +437,93 @@ router.get('/stats', protect, async (req, res) => {
       success: false,
       message: '服务器错误'
     });
+  }
+});
+
+// @route   POST /api/gacha-user/claim-inventory
+// @desc    将抽卡结果领取到个人库存（按模板去重，同一模板仅领取一次）
+// @access  Private
+router.post('/claim-inventory', protect, async (req, res) => {
+  try {
+    const { cardIds } = req.body;
+
+    if (!Array.isArray(cardIds) || cardIds.length === 0) {
+      return res.status(400).json({ success: false, message: '请选择要领取的卡牌' });
+    }
+
+    // 单次最多 50 张，避免一次请求写入过多文档；非法 ID 直接跳过而不是抛 CastError
+    const ids = [...new Set(cardIds.map(String))]
+      .filter(id => mongoose.Types.ObjectId.isValid(id))
+      .slice(0, 50);
+
+    if (ids.length === 0) {
+      return res.status(400).json({ success: false, message: '卡牌 ID 无效' });
+    }
+
+    const templates = await InventoryItem.find({ _id: { $in: ids }, isTemplate: true });
+    const templateMap = new Map(templates.map(t => [String(t._id), t]));
+
+    const alreadyClaimed = await InventoryItem.find({
+      userId: req.user._id,
+      acquisitionSource: 'gacha',
+      sourceTemplateId: { $in: templates.map(t => t._id) }
+    }).select('sourceTemplateId');
+    const claimedSet = new Set(alreadyClaimed.map(item => String(item.sourceTemplateId)));
+
+    const created = [];
+    const skipped = [];
+
+    for (const id of ids) {
+      const template = templateMap.get(id);
+      if (!template) {
+        skipped.push({ cardId: id, reason: '卡牌模板不存在' });
+        continue;
+      }
+      if (claimedSet.has(id)) {
+        skipped.push({ cardId: id, name: template.itemName, reason: '已领取过' });
+        continue;
+      }
+
+      const item = await InventoryItem.create({
+        userId: req.user._id,
+        isTemplate: false,
+        sourceTemplateId: template._id,
+        acquisitionSource: 'gacha',
+        acquisitionDate: new Date(),
+        itemName: template.itemName,
+        itemNo: template.itemNo,
+        itemCode: template.itemCode,
+        rarity: template.rarity,
+        gameType: template.gameType,
+        itemType: template.itemType || 'card',
+        quantity: 1,
+        value: template.value || 0,
+        condition: template.condition,
+        description: template.description || '',
+        tags: template.tags || [],
+        images: template.images || [],
+        runeCardInfo: template.runeCardInfo,
+        cardProperty: template.cardProperty,
+        colorIdentity: template.colorIdentity
+      });
+
+      created.push({ cardId: id, itemId: item._id, name: item.itemName });
+      claimedSet.add(id);
+    }
+
+    res.json({
+      success: true,
+      data: {
+        createdCount: created.length,
+        skippedCount: skipped.length,
+        created,
+        skipped
+      },
+      message: `成功领取 ${created.length} 张卡牌${skipped.length ? `，跳过 ${skipped.length} 张` : ''}`
+    });
+  } catch (error) {
+    console.error('领取抽卡结果失败:', error);
+    res.status(500).json({ success: false, message: '领取失败，请稍后重试' });
   }
 });
 

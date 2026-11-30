@@ -1751,6 +1751,12 @@ export const gachaService = {
     const response = await apiClient.post('/gacha/gift/claim')
     return response.data
   },
+
+  // 将抽卡结果领取到个人库存（按卡牌模板去重）
+  claimInventory: async (cardIds: string[]) => {
+    const response = await apiClient.post('/gacha-user/claim-inventory', { cardIds })
+    return response.data
+  },
 }
 
 // ==================== 抽卡概率管理 ====================

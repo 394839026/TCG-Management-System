@@ -1,52 +1,55 @@
 // TCG卡牌综合管理系统 - 根组件
 // 负责整个应用的路由配置、认证上下文和权限控制
 
+import { Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { SuperAdminProtectedRoute } from './components/SuperAdminProtectedRoute'
 import { MainLayout } from './components/layout/MainLayout'
 import { ResponsiveProvider } from './components/layout/ResponsiveLayout'
-import { LoginPage } from './pages/LoginPage'
-import { DashboardPage } from './pages/DashboardPage'
-import { InventoryPage } from './pages/InventoryPage'
-import { TeamsPage } from './pages/TeamsPage'
-import { TeamDetailPage } from './pages/TeamDetailPage'
-import { TeamInventoryPage } from './pages/TeamInventoryPage'
-import { TeamDecksPage } from './pages/TeamDecksPage'
-import { ShopsPage } from './pages/ShopsPage'
-import { ShopDashboardPage } from './pages/ShopDashboardPage'
-import { ShopManagementPage } from './pages/ShopManagementPage'
-import { DeckBuildingPage } from './pages/DeckBuildingPage'
-import { DeckCollectionPage } from './pages/DeckCollectionPage'
-import { DeckDetailPage } from './pages/DeckDetailPage'
-import { MarketplacePage } from './pages/MarketplacePage'
-import { TradeHistoryPage } from './pages/TradeHistoryPage'
-import { MessagesPage } from './pages/MessagesPage'
-import { TeamInvitesPage } from './pages/TeamInvitesPage'
-import { FriendsPage } from './pages/FriendsPage'
 
-import { SettingsPage } from './pages/SettingsPage'
-import { PermissionManagementPage } from './pages/PermissionManagementPage'
-import { GachaPage } from './pages/GachaPage'
-import { InventoryDataManagementPage } from './pages/InventoryDataManagementPage'
-import { OrdersAndFavoritesPage } from './pages/OrdersAndFavoritesPage'
-import { AnalyticsPage } from './pages/AnalyticsPage'
-import { GroupChatManagementPage } from './pages/GroupChatManagementPage'
-import { TasksPage } from './pages/TasksPage'
-import { TaskManagementPage } from './pages/TaskManagementPage'
-import { BountiesPage } from './pages/BountiesPage'
-import { BountyManagementPage } from './pages/BountyManagementPage'
-import { AnnouncementsPage } from './pages/AnnouncementsPage'
-import { PlatformStorePage } from './pages/PlatformStorePage'
-import { PlatformStoreManagementPage } from './pages/PlatformStoreManagementPage'
-import { GachaProbabilityManager } from './pages/GachaProbabilityManager'
-import { CardTypeManagementPage } from './pages/CardTypeManagementPage'
-import { UserInventoryViewPage } from './pages/UserInventoryViewPage'
-import { RuneBattleCalculatorPage } from './pages/RuneBattleCalculatorPage'
-import { MusicManagementPage } from './pages/MusicManagementPage'
-import { BackpackPage } from './pages/BackpackPage'
 import { useAuth } from './contexts/AuthContext'
+
+const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })))
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage })))
+const InventoryPage = lazy(() => import('./pages/InventoryPage').then(m => ({ default: m.InventoryPage })))
+const TeamsPage = lazy(() => import('./pages/TeamsPage').then(m => ({ default: m.TeamsPage })))
+const TeamDetailPage = lazy(() => import('./pages/TeamDetailPage').then(m => ({ default: m.TeamDetailPage })))
+const TeamInventoryPage = lazy(() => import('./pages/TeamInventoryPage').then(m => ({ default: m.TeamInventoryPage })))
+const TeamDecksPage = lazy(() => import('./pages/TeamDecksPage').then(m => ({ default: m.TeamDecksPage })))
+const ShopsPage = lazy(() => import('./pages/ShopsPage').then(m => ({ default: m.ShopsPage })))
+const ShopDashboardPage = lazy(() => import('./pages/ShopDashboardPage').then(m => ({ default: m.ShopDashboardPage })))
+const ShopManagementPage = lazy(() => import('./pages/ShopManagementPage').then(m => ({ default: m.ShopManagementPage })))
+const DeckBuildingPage = lazy(() => import('./pages/DeckBuildingPage').then(m => ({ default: m.DeckBuildingPage })))
+const DeckCollectionPage = lazy(() => import('./pages/DeckCollectionPage').then(m => ({ default: m.DeckCollectionPage })))
+const DeckDetailPage = lazy(() => import('./pages/DeckDetailPage').then(m => ({ default: m.DeckDetailPage })))
+const MarketplacePage = lazy(() => import('./pages/MarketplacePage').then(m => ({ default: m.MarketplacePage })))
+const TradeHistoryPage = lazy(() => import('./pages/TradeHistoryPage').then(m => ({ default: m.TradeHistoryPage })))
+const MessagesPage = lazy(() => import('./pages/MessagesPage').then(m => ({ default: m.MessagesPage })))
+const TeamInvitesPage = lazy(() => import('./pages/TeamInvitesPage').then(m => ({ default: m.TeamInvitesPage })))
+const FriendsPage = lazy(() => import('./pages/FriendsPage').then(m => ({ default: m.FriendsPage })))
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then(m => ({ default: m.SettingsPage })))
+const PermissionManagementPage = lazy(() => import('./pages/PermissionManagementPage').then(m => ({ default: m.PermissionManagementPage })))
+const GachaPage = lazy(() => import('./pages/GachaPage').then(m => ({ default: m.GachaPage })))
+const InventoryDataManagementPage = lazy(() => import('./pages/InventoryDataManagementPage').then(m => ({ default: m.InventoryDataManagementPage })))
+const OrdersAndFavoritesPage = lazy(() => import('./pages/OrdersAndFavoritesPage').then(m => ({ default: m.OrdersAndFavoritesPage })))
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then(m => ({ default: m.AnalyticsPage })))
+const GroupChatManagementPage = lazy(() => import('./pages/GroupChatManagementPage').then(m => ({ default: m.GroupChatManagementPage })))
+const TasksPage = lazy(() => import('./pages/TasksPage').then(m => ({ default: m.TasksPage })))
+const TaskManagementPage = lazy(() => import('./pages/TaskManagementPage').then(m => ({ default: m.TaskManagementPage })))
+const BountiesPage = lazy(() => import('./pages/BountiesPage').then(m => ({ default: m.BountiesPage })))
+const BountyManagementPage = lazy(() => import('./pages/BountyManagementPage').then(m => ({ default: m.BountyManagementPage })))
+const AnnouncementsPage = lazy(() => import('./pages/AnnouncementsPage').then(m => ({ default: m.AnnouncementsPage })))
+const PlatformStorePage = lazy(() => import('./pages/PlatformStorePage').then(m => ({ default: m.PlatformStorePage })))
+const PlatformStoreManagementPage = lazy(() => import('./pages/PlatformStoreManagementPage').then(m => ({ default: m.PlatformStoreManagementPage })))
+const GachaProbabilityManager = lazy(() => import('./pages/GachaProbabilityManager').then(m => ({ default: m.GachaProbabilityManager })))
+const CardTypeManagementPage = lazy(() => import('./pages/CardTypeManagementPage').then(m => ({ default: m.CardTypeManagementPage })))
+const UserInventoryViewPage = lazy(() => import('./pages/UserInventoryViewPage').then(m => ({ default: m.UserInventoryViewPage })))
+const RuneBattleCalculatorPage = lazy(() => import('./pages/RuneBattleCalculatorPage').then(m => ({ default: m.RuneBattleCalculatorPage })))
+const MusicManagementPage = lazy(() => import('./pages/MusicManagementPage').then(m => ({ default: m.MusicManagementPage })))
+const BackpackPage = lazy(() => import('./pages/BackpackPage').then(m => ({ default: m.BackpackPage })))
+
 
 // 数据分析页面的保护组件 - 仅管理员和超级管理员可访问
 function AnalyticsProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -97,6 +100,7 @@ function App() {
         {/* 浏览器路由 - 使用HTML5 History API */}
         <BrowserRouter>
           {/* 路由配置 */}
+          <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary" /></div>}>
           <Routes>
             {/* 认证路由 - 无需登录即可访问 */}
             <Route path="/login" element={<LoginPage />} />
@@ -257,6 +261,7 @@ function App() {
               />
             </Route>
           </Routes>
+          </Suspense>
         </BrowserRouter>
       </ResponsiveProvider>
     </AuthProvider>

@@ -1,10 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const mongoose = require('mongoose');
 
 // 不连接 MongoDB，仅用 mongoose 的文档校验验证 schema 约束
 const Bounty = require('../models/Bounty');
 const TradeListing = require('../models/TradeListing');
 const CardType = require('../models/CardType');
+const User = require('../models/User');
+const InventoryItem = require('../models/Inventory');
 const constants = require('../utils/constants');
 
 test('Bounty 模型的 inventoryItemId 引用 InventoryItem 而非 Inventory', () => {
@@ -41,4 +44,26 @@ test('Bounty schema 校验：非法难度被拒绝', () => {
   const err = bounty.validateSync();
   assert.ok(err);
   assert.ok(err.errors['difficulty']);
+});
+
+test('User schema 支持发放徽章/称号类自定义奖励', () => {
+  const user = new User({
+    username: 'reward_user',
+    email: 'reward@example.com',
+    password: '123456',
+    customRewards: [{ type: 'badge', name: '收藏家', quantity: 1, source: 'bounty' }]
+  });
+  assert.equal(user.validateSync(), undefined);
+  assert.equal(user.customRewards[0].type, 'badge');
+});
+
+test('InventoryItem 支持来源模板标记（抽卡领取去重）', () => {
+  const item = new InventoryItem({
+    itemName: '测试卡牌',
+    quantity: 1,
+    acquisitionSource: 'gacha',
+    sourceTemplateId: new mongoose.Types.ObjectId()
+  });
+  assert.equal(item.validateSync(), undefined);
+  assert.equal(item.acquisitionSource, 'gacha');
 });
