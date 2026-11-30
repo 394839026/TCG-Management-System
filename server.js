@@ -1,6 +1,7 @@
 const express = require('express');
 const dotenv = require('dotenv');
 const cors = require('cors');
+const compression = require('compression');
 const path = require('path');
 const connectDB = require('./config/db');
 
@@ -31,6 +32,8 @@ const app = express();
 
 // 中间件
 app.use(cors());
+// 对 JSON 等文本响应启用 gzip，显著降低卡牌库等大数据接口的传输体积
+app.use(compression());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
