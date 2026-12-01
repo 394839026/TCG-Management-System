@@ -82,6 +82,16 @@ function heroMatchesKeys(hero: PoolCard, keys: string[]): boolean {
   return keys.some(key => heroKeys.includes(key) || codeFirst === key)
 }
 
+// 无色/无标记卡牌视为通用卡，可加入任意色组构筑
+function cardColorsAllowed(card: PoolCard, allowedColors: Set<string>): boolean {
+  const colors = card.colorIdentity || []
+  return colors.length === 0 || colors.every(color => allowedColors.has(color))
+}
+
+const COLOR_LABELS: Record<string, string> = {
+  red: '红', orange: '橙', yellow: '黄', green: '绿', blue: '蓝', purple: '紫', colorless: '无色',
+}
+
 function totalOf(entries: DeckEntry[]) {
   return entries.reduce((sum, e) => sum + (e.quantity || 0), 0)
 }
@@ -134,6 +144,12 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
     return [...new Set(related.flatMap(championKeys))]
   }, [legendId, cardById, cards])
 
+  // 主卡组/符文按传奇卡色组锁定（无色卡始终可用）
+  const legendColorSet = useMemo(() => {
+    const legend = cardById.get(legendId)
+    return new Set([...(legend?.colorIdentity || []), 'colorless'])
+  }, [legendId, cardById])
+
   // 从已有卡组回填（等卡池加载后识别英雄位）
   useEffect(() => {
     if (!initialized && cards.length > 0) {
@@ -166,6 +182,23 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
     const hero = cardById.get(heroId)
     if (legend && hero && !heroMatchesKeys(hero, legendKeys)) setHeroId('')
   }, [initialized, legendId, heroId, cardById, legendKeys])
+
+  // 更换传奇卡时移除主卡组/符文中不属于该色组的卡牌
+  useEffect(() => {
+    if (!initialized || !legendId) return
+    const isAllowed = (cardId: string) => {
+      const card = cardById.get(cardId)
+      return card ? cardColorsAllowed(card, legendColorSet) : false
+    }
+    setMainDeck(prev => {
+      const next = prev.filter(entry => isAllowed(entry.card))
+      return next.length === prev.length ? prev : next
+    })
+    setRunes(prev => {
+      const next = prev.filter(entry => isAllowed(entry.card))
+      return next.length === prev.length ? prev : next
+    })
+  }, [initialized, legendId, legendColorSet, cardById])
 
   const mainEntries: DeckEntry[] = useMemo(() => {
     const hero = heroId ? [{ card: heroId, quantity: 1, slot: 'mainDeck' }] : []
@@ -229,6 +262,9 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
       if (currentStep.key === 'hero' && legendId) {
         if (!heroMatchesKeys(card, legendKeys)) return false
       }
+      if ((currentStep.key === 'mainDeck' || currentStep.key === 'runes') && legendId) {
+        if (!cardColorsAllowed(card, legendColorSet)) return false
+      }
       if (useInventory && (card.ownedQuantity || 0) <= 0) return false
       if (hasPropertyData && !allowedBySlot[currentStep.key].includes(card.cardProperty)) return false
       if (!matchesColor(card, colorFilter)) return false
@@ -244,7 +280,7 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
       }
       return true
     })
-  }, [cards, hasPropertyData, currentStep.key, legendId, legendKeys, colorFilter, typeFilter, costFilter, keywordFilter, search, useInventory])
+  }, [cards, hasPropertyData, currentStep.key, legendId, legendKeys, legendColorSet, colorFilter, typeFilter, costFilter, keywordFilter, search, useInventory])
 
   const entriesFor = (slot: SlotKey): DeckEntry[] => {
     if (slot === 'mainDeck') return mainDeck
@@ -435,6 +471,17 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
           {currentStep.key === 'hero' && legendId && (
             <p className="text-xs text-primary flex items-center gap-1">
               <Info className="w-3 h-3" />仅显示与传奇卡「{cardById.get(legendId)?.itemName || ''}」匹配的英雄卡
+            </p>
+          )}
+
+          {(currentStep.key === 'mainDeck' || currentStep.key === 'runes') && legendId && legendColorSet.size > 1 && (
+            <p className="text-xs text-primary flex items-center gap-1">
+              <Info className="w-3 h-3" />色组已由传奇卡锁定：
+              {[...legendColorSet]
+                .filter(color => color !== 'colorless')
+                .map(color => COLOR_LABELS[color] || color)
+                .join(' / ')}
+              （无色卡仍可使用）
             </p>
           )}
 
