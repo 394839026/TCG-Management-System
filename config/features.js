@@ -2,7 +2,7 @@
 // 本模块可能在 server.js 的 dotenv.config() 之前被 require，这里确保环境变量先加载
 require('dotenv').config();
 
-function envFlag(name, defaultValue = true) {
+function envFlag(name, defaultValue = false) {
   const value = process.env[name];
   if (value === undefined || value === '') return defaultValue;
   return !['false', '0', 'off', 'no'].includes(String(value).toLowerCase());
