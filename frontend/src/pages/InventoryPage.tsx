@@ -16,6 +16,7 @@ import { toast } from 'sonner'
 import { InventoryFilterDialog } from '@/components/inventory/InventoryFilterDialog'
 import { UserInventoryEditDialog } from '@/components/inventory/UserInventoryEditDialog'
 import { InventoryViewRequestDialog } from '@/components/inventory/InventoryViewRequestDialog'
+import { hasMightToken, isRiftbound, renderCardDescription } from '@/components/inventory/CardDescription'
 
 interface FilterState {
   gameType: string;
@@ -861,8 +862,13 @@ export function InventoryPage() {
                 <div>
                   <h4 className="mb-2 text-sm font-semibold">卡牌效果 / 描述</h4>
                   <div className="whitespace-pre-wrap rounded-lg border bg-muted/30 p-4 text-sm leading-relaxed">
-                    {detailItem.description || '暂无效果描述'}
+                    {detailItem.description
+                      ? renderCardDescription(detailItem.description, detailItem.gameType)
+                      : '暂无效果描述'}
                   </div>
+                  {isRiftbound(detailItem.gameType) && hasMightToken(detailItem.description) && (
+                    <p className="mt-2 text-xs text-muted-foreground">图标 ⚔ 表示战力（Might）</p>
+                  )}
                 </div>
               </div>
             </div>
