@@ -46,7 +46,7 @@ const PlatformStoreManagementPage = lazy(() => import('./pages/PlatformStoreMana
 const GachaProbabilityManager = lazy(() => import('./pages/GachaProbabilityManager').then(m => ({ default: m.GachaProbabilityManager })))
 const CardTypeManagementPage = lazy(() => import('./pages/CardTypeManagementPage').then(m => ({ default: m.CardTypeManagementPage })))
 const UserInventoryViewPage = lazy(() => import('./pages/UserInventoryViewPage').then(m => ({ default: m.UserInventoryViewPage })))
-const RuneBattleCalculatorPage = lazy(() => import('./pages/RuneBattleCalculatorPage').then(m => ({ default: m.RuneBattleCalculatorPage })))
+const BattleToolsPage = lazy(() => import('./pages/BattleToolsPage').then(m => ({ default: m.BattleToolsPage })))
 const MusicManagementPage = lazy(() => import('./pages/MusicManagementPage').then(m => ({ default: m.MusicManagementPage })))
 const BackpackPage = lazy(() => import('./pages/BackpackPage').then(m => ({ default: m.BackpackPage })))
 
@@ -153,7 +153,8 @@ function App() {
               {/* 抽卡页面 */}
               <Route path="/gacha" element={<GachaPage />} />
               {/* 对战工具 */}
-              <Route path="/rune-battle-calculator" element={<RuneBattleCalculatorPage />} />
+              <Route path="/battle-tools" element={<BattleToolsPage />} />
+              <Route path="/rune-battle-calculator" element={<BattleToolsPage />} />
               {/* 交易市场页面 */}
               <Route path="marketplace" element={<MarketplacePage />} />
               {/* 交易历史页面 */}

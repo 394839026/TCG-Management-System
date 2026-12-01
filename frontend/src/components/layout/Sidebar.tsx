@@ -58,7 +58,7 @@ const userNavigation = [
   { name: '好友系统', href: '/friends', icon: Users2 },
   { name: '消息中心', href: '/messages', icon: MessageCircle },
   { name: '抽卡模拟器（测试）', href: '/gacha', icon: Sparkles },
-  { name: '对战工具', href: '/rune-battle-calculator', icon: Swords },
+  { name: '对战工具', href: '/battle-tools', icon: Swords },
 ]
 
 const adminNavigation = [
