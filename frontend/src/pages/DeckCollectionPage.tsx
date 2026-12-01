@@ -7,10 +7,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { BookOpen, Heart, Eye, Trash2, Copy, Wand2 } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { deckService, Deck } from '@/services/api'
+import { inventoryService } from '@/services/inventory'
 import { toast } from 'sonner'
 import { DeckFormDialog } from '@/components/decks/DeckFormDialog'
 import { DeckBuilderWizard } from '@/components/decks/DeckBuilderWizard'
 import { useAuth } from '@/contexts/AuthContext'
+import { proxiedImageUrl } from '@/lib/image'
 
 const GAME_TYPES: Record<string, string> = {
   'rune': '符文战场',
@@ -67,10 +69,29 @@ export function DeckCollectionPage() {
   })
 
   const decks: Deck[] = useMemo(() => {
-    const all = decksData?.data || []
-    if (activeTab === 'my') return all
-    return all
-  }, [decksData, activeTab])
+    return decksData?.data || []
+  }, [decksData])
+
+  // 符文战场卡组封面：取卡组内所选传奇卡的卡图
+  const { data: runePoolData } = useQuery({
+    queryKey: ['deckCoverRunePool'],
+    queryFn: () => inventoryService.getCardPool({ gameType: 'rune' }),
+  })
+  const runePool = runePoolData?.data || []
+  const findLegendImage = (deck: Deck): string => {
+    const legend = (deck as any).legend?.[0]
+    if (!legend) return ''
+    const cardRef = legend.card
+    let card: any
+    if (cardRef && typeof cardRef === 'object') {
+      card = runePool.find(c => c.itemName === (cardRef.itemName || cardRef.name))
+    } else {
+      const id = String(cardRef ?? '')
+      card = runePool.find(c => String(c.id) === id)
+        || runePool.find(c => c.itemName === (deck as any).legend?.[0]?.itemName)
+    }
+    return card?.images?.[0] || ''
+  }
 
   const likeMutation = useMutation({
     mutationFn: ({ id, liked }: { id: string; liked: boolean }) =>
@@ -222,12 +243,24 @@ export function DeckCollectionPage() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  <div className={`aspect-video rounded-lg flex items-center justify-center ${
+                  <div className={`aspect-video rounded-lg flex items-center justify-center overflow-hidden ${
                     deck.type === 'building'
                       ? 'bg-gradient-to-br from-purple-500/10 to-blue-500/10'
                       : 'bg-gradient-to-br from-blue-500/10 to-green-500/10'
                   }`}>
-                    <BookOpen className={`w-12 h-12 ${deck.type === 'building' ? 'text-purple-500/40' : 'text-blue-500/40'}`} />
+                    {deck.game === 'rune' && findLegendImage(deck) ? (
+                      <img
+                        src={proxiedImageUrl(findLegendImage(deck))}
+                        alt={`${deck.name} 传奇卡`}
+                        className="h-full w-auto max-w-full object-contain"
+                        onError={(e) => {
+                          const img = e.currentTarget
+                          if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg'
+                        }}
+                      />
+                    ) : (
+                      <BookOpen className={`w-12 h-12 ${deck.type === 'building' ? 'text-purple-500/40' : 'text-blue-500/40'}`} />
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between text-sm">
