@@ -95,8 +95,9 @@ function toStandardCard(row) {
   const baseRarity = rawRarity.replace(/_P$/, '');
   const rarity = RARITY_MAP[baseRarity] || 'other';
   const cost = Number(row.cost);
-  const atk = row.atk && row.atk !== '-' ? row.atk : '';
-  const hp = row.hp && row.hp !== '-' ? row.hp : '';
+  // 法术/护符等无战力卡在 CSV 里用 -1/-1 表示，不应作为属性展示
+  const atk = ['', '-', '-1'].includes(String(row.atk || '').trim()) ? '' : String(row.atk).trim();
+  const hp = ['', '-', '-1'].includes(String(row.hp || '').trim()) ? '' : String(row.hp).trim();
   const statPrefix = atk || hp ? `【${atk}/${hp}】` : '';
   const tags = [row.craft, row.race].filter(Boolean);
   const profession = String(row.craft || '').trim();
