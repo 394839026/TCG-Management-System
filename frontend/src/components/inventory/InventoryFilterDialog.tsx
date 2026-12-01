@@ -84,7 +84,7 @@ const VERSION_LABELS: Record<string, string> = {
   T1A: 'T1玩家礼盒',
   T1S: 'T1签名礼盒',
   SGN: '花园礼盒',
-  W26: '26年城市赛奖励',
+  W26: '26年冠军礼盒',
 };
 
 const baseTypeOptions = [
