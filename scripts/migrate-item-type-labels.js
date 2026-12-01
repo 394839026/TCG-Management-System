@@ -10,6 +10,10 @@ const LABELS = {
   Leader: '主战者',
   Other: '其他',
   AmuletToken: '护符·代币',
+  FollowerAdv: '随从·上级',
+  SpellEvo: '进化点',
+  SpellAdv: '法术·上级',
+  AmuletEvo: '护符·进化',
 };
 
 async function main() {

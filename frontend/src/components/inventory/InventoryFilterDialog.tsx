@@ -86,6 +86,10 @@ const typeOptions = [
   { value: '主战者', label: '主战者' },
   { value: '其他', label: '其他' },
   { value: '护符·代币', label: '护符·代币' },
+  { value: '随从·上级', label: '随从·上级' },
+  { value: '进化点', label: '进化点' },
+  { value: '法术·上级', label: '法术·上级' },
+  { value: '护符·进化', label: '护符·进化' },
 ];
 
 const cardPropertyOptions = [
