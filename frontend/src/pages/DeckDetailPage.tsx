@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { Heart, Eye, Share2, Copy, Check, ArrowLeft, BookOpen, Users, Edit3, Trash2, Crown, Sparkles, Shield, Sword, Gem, BookOpen as BookIcon, LayoutGrid, List } from 'lucide-react';
-import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip } from 'recharts';
+import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import { deckService, Deck } from '@/services/api';
 import { toast } from 'sonner';
 import { DeckFormDialog } from '@/components/decks/DeckFormDialog';
@@ -233,6 +233,19 @@ const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
  value,
  color: CARD_PROPERTY_COLORS[name] || CARD_PROPERTY_COLORS['其他'],
  }));
+ }, [deck, inventory]);
+
+ // 主卡组费用曲线：0-6 与 7+ 分桶
+ const manaCurveData = useMemo(() => {
+ const counts = Array(8).fill(0);
+ const mainDeck = (deck as any).mainDeck || [];
+ mainDeck.forEach((cardItem: any) => {
+   const { info: cardInfo } = resolveCard(cardItem.card);
+   const raw = Number(cardInfo?.manaCost ?? 0);
+   const bucket = Number.isFinite(raw) && raw >= 0 ? Math.min(Math.floor(raw), 7) : 0;
+   counts[bucket] += cardItem.quantity || 0;
+ });
+ return counts.map((count, i) => ({ cost: i === 7 ? '7+' : String(i), count }));
  }, [deck, inventory]);
  
  const likeMutation = useMutation({
@@ -625,6 +638,23 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
  </div>
  </div>
  </div>
+ </CardContent>
+ </Card>
+ )}
+
+ {deck.game === 'rune' && (
+ <Card className="lg:col-span-2">
+ <CardContent className="p-6">
+ <h3 className="text-lg font-semibold mb-4 text-center">主卡组费用曲线</h3>
+ <ResponsiveContainer width="100%" height={220}>
+ <BarChart data={manaCurveData} margin={{ top: 8, right: 12, left: -20, bottom: 0 }}>
+ <CartesianGrid strokeDasharray="3 3" vertical={false} />
+ <XAxis dataKey="cost" label={{ value: '费用', position: 'insideBottomRight', offset: -4 }} />
+ <YAxis allowDecimals={false} label={{ value: '张数', angle: -90, position: 'insideLeft' }} />
+ <Tooltip formatter={(value: number) => [`${value} 张`, '数量']} />
+ <Bar dataKey="count" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
+ </BarChart>
+ </ResponsiveContainer>
  </CardContent>
  </Card>
  )}
