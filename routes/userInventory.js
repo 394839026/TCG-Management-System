@@ -236,8 +236,10 @@ router.get('/stats', protect, async (req, res) => {
     const itemsWithQuantity = userInventory.filter(ui => ui.quantity > 0);
     const totalItems = itemsWithQuantity.length;
     
-    // 计算物品种类数（按inventoryItemId去重）
-    const uniqueItemIds = new Set(userInventory.filter(ui => ui.inventoryItemId).map(ui => ui.inventoryItemId._id.toString()));
+    // 计算物品种类数（按 inventoryItemId 去重，仅统计仍有数量的卡）
+    const uniqueItemIds = new Set(userInventory
+      .filter(ui => ui.quantity > 0 && ui.inventoryItemId)
+      .map(ui => ui.inventoryItemId._id.toString()));
     const itemTypes = uniqueItemIds.size;
     
     // 辅助函数：检查物品是否属于某个游戏类型
