@@ -32,6 +32,7 @@ import {
   Wrench,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Settings as SettingsIcon,
   History,
   Layers,
@@ -42,25 +43,48 @@ import {
   X,
 } from 'lucide-react'
 
-const userNavigation = [
-  { name: '公告中心', href: '/announcements', icon: Bell },
-  { name: '个人中心', href: '/dashboard', icon: LayoutDashboard },
-  { name: '任务中心', href: '/tasks', icon: Trophy },
-  { name: '悬赏令', href: '/bounties', icon: ScrollText },
-  { name: '电子卡册', href: '/inventory', icon: CreditCard },
-  { name: '我的背包', href: '/backpack', icon: Backpack },
-  { name: '智库兑换中心', href: '/platform-store', icon: ShoppingCart },
-  { name: '卡组构筑', href: '/deck-building', icon: Crown },
-  { name: '卡组管理', href: '/decks', icon: BookOpen },
-  { name: '战队', href: '/teams', icon: Users },
-  { name: '店铺列表', href: '/shops', icon: Store },
-  { name: '星网订单', href: '/marketplace', icon: Repeat },
-  { name: '我的订单与收藏', href: '/favorites', icon: Heart },
-  { name: '好友系统', href: '/friends', icon: Users2 },
-  { name: '消息中心', href: '/messages', icon: MessageCircle },
-  { name: '抽卡模拟器（测试）', href: '/gacha', icon: Sparkles },
-  { name: '对战工具', href: '/battle-tools', icon: Swords },
+const navigationGroups = [
+  {
+    id: 'cards',
+    label: '我的卡牌',
+    icon: CreditCard,
+    items: [
+      { name: '电子卡册', href: '/inventory', icon: CreditCard },
+      { name: '我的背包', href: '/backpack', icon: Backpack },
+      { name: '卡组构筑', href: '/deck-building', icon: Crown },
+      { name: '卡组管理', href: '/decks', icon: BookOpen },
+      { name: '任务中心', href: '/tasks', icon: Trophy },
+      { name: '悬赏令', href: '/bounties', icon: ScrollText },
+      { name: '对战工具', href: '/battle-tools', icon: Swords },
+      { name: '抽卡模拟器（测试）', href: '/gacha', icon: Sparkles },
+    ],
+  },
+  {
+    id: 'social',
+    label: '社交与交易',
+    icon: UsersRound,
+    items: [
+      { name: '好友系统', href: '/friends', icon: Users2 },
+      { name: '消息中心', href: '/messages', icon: MessageCircle },
+      { name: '战队', href: '/teams', icon: Users },
+      { name: '店铺列表', href: '/shops', icon: Store },
+      { name: '星网订单', href: '/marketplace', icon: Repeat },
+      { name: '我的订单与收藏', href: '/favorites', icon: Heart },
+      { name: '智库兑换中心', href: '/platform-store', icon: ShoppingCart },
+    ],
+  },
+  {
+    id: 'system',
+    label: '系统',
+    icon: Settings,
+    items: [
+      { name: '公告中心', href: '/announcements', icon: Bell },
+      { name: '个人中心', href: '/dashboard', icon: LayoutDashboard },
+    ],
+  },
 ]
+
+const userNavigation = navigationGroups.flatMap(group => group.items)
 
 const adminNavigation = [
   { name: '数据分析', href: '/analytics', icon: History },
@@ -91,6 +115,11 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
   const { isMobile } = useResponsive()
   const [activeTab, setActiveTab] = useState(0) // 0: 用户页, 1: 管理页
   const [isOpen, setIsOpen] = useState(false) // 用于移动端侧边栏开关
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    cards: true,
+    social: true,
+    system: false,
+  })
 
   const isAdmin = user?.role === 'admin' || user?.role === 'superadmin'
   const isSuperadmin = user?.role === 'superadmin'
@@ -141,6 +170,16 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
     }
   }, [location.pathname, lastPath, isAdmin, isOnAdminPage])
 
+  // 当前路由所在分组自动展开，保证深链接进入时菜单可见
+  useEffect(() => {
+    const activeGroup = navigationGroups.find(group =>
+      group.items.some(item => location.pathname.startsWith(item.href))
+    )
+    if (activeGroup) {
+      setOpenGroups(prev => prev[activeGroup.id] ? prev : { ...prev, [activeGroup.id]: true })
+    }
+  }, [location.pathname])
+
   // 移动端点击导航项后关闭侧边栏
   const handleNavClick = () => {
     if (isMobile) {
@@ -153,6 +192,67 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
     ? userNavigation
     : [...adminNavigation, ...(isSuperadmin ? superadminNavigation : [])])
     .filter(item => featureFlags.gacha || !['/gacha', '/gacha-probability'].includes(item.href))
+
+  const toggleGroup = (id: string) => {
+    setOpenGroups(prev => ({ ...prev, [id]: !prev[id] }))
+  }
+
+  const renderNavItem = (item: { name: string; href: string; icon: React.ElementType }) => {
+    const isActive = location.pathname.startsWith(item.href)
+    return (
+      <Link
+        key={item.name}
+        to={item.href}
+        onClick={handleNavClick}
+        className={cn(
+          'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200',
+          isActive
+            ? (activeTab === 1
+                ? 'bg-red-500/20 text-red-500 shadow-sm'
+                : 'bg-primary/20 text-primary shadow-sm')
+            : 'text-sidebar-foreground/70 hover:bg-sidebar-border/30 hover:text-sidebar-foreground',
+          collapsed && 'justify-center'
+        )}
+        title={collapsed ? item.name : undefined}
+      >
+        <item.icon className={cn('w-5 h-5', collapsed && 'mx-auto')} />
+        {!collapsed && <span>{item.name}</span>}
+      </Link>
+    )
+  }
+
+  const renderNavigation = () => {
+    if (activeTab === 1 || collapsed) {
+      return currentNavigation.map(renderNavItem)
+    }
+
+    return navigationGroups.map(group => {
+      const items = group.items.filter(item =>
+        featureFlags.gacha || !['/gacha', '/gacha-probability'].includes(item.href)
+      )
+      if (items.length === 0) return null
+      const isOpen = openGroups[group.id] ?? true
+      const hasActive = items.some(item => location.pathname.startsWith(item.href))
+      return (
+        <div key={group.id} className="space-y-1">
+          <button
+            onClick={() => toggleGroup(group.id)}
+            className={cn(
+              'w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold uppercase tracking-wide transition-colors',
+              hasActive
+                ? 'text-primary'
+                : 'text-sidebar-foreground/50 hover:text-sidebar-foreground/80 hover:bg-sidebar-border/20'
+            )}
+          >
+            <group.icon className="w-4 h-4" />
+            <span className="flex-1 text-left">{group.label}</span>
+            <ChevronDown className={cn('w-4 h-4 transition-transform', !isOpen && '-rotate-90')} />
+          </button>
+          {isOpen && <div className="space-y-1 pl-2">{items.map(renderNavItem)}</div>}
+        </div>
+      )
+    })
+  }
 
   // 移动端遮罩层
   const MobileOverlay = () => (
@@ -237,27 +337,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
 
           {/* Navigation */}
           <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4 scrollbar-thin">
-            {currentNavigation.map((item) => {
-              const isActive = location.pathname.startsWith(item.href)
-              return (
-                <Link
-                  key={item.name}
-                  to={item.href}
-                  onClick={handleNavClick}
-                  className={cn(
-                    'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200',
-                    isActive
-                      ? (activeTab === 1
-                          ? 'bg-red-500/20 text-red-500 shadow-sm'
-                          : 'bg-primary/20 text-primary shadow-sm')
-                      : 'text-sidebar-foreground/70 hover:bg-sidebar-border/30 hover:text-sidebar-foreground'
-                  )}
-                >
-                  <item.icon className="w-5 h-5" />
-                  <span>{item.name}</span>
-                </Link>
-              )
-            })}
+            {renderNavigation()}
           </nav>
 
           {/* Bottom actions */}
@@ -362,28 +442,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
 
       {/* Navigation */}
       <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4 scrollbar-thin">
-        {currentNavigation.map((item) => {
-          const isActive = location.pathname.startsWith(item.href)
-          return (
-            <Link
-              key={item.name}
-              to={item.href}
-              className={cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200',
-                isActive
-                  ? (activeTab === 1
-                      ? 'bg-red-500/20 text-red-500 shadow-sm'
-                      : 'bg-primary/20 text-primary shadow-sm')
-                  : 'text-sidebar-foreground/70 hover:bg-sidebar-border/30 hover:text-sidebar-foreground',
-                collapsed && 'justify-center'
-              )}
-              title={collapsed ? item.name : undefined}
-            >
-              <item.icon className={cn('w-5 h-5', collapsed && 'mx-auto')} />
-              {!collapsed && <span>{item.name}</span>}
-            </Link>
-          )
-        })}
+        {renderNavigation()}
       </nav>
 
       {/* Bottom actions */}
