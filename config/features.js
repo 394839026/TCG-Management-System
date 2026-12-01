@@ -9,7 +9,7 @@ function envFlag(name, defaultValue = false) {
 }
 
 const featureFlags = {
-  gacha: envFlag('FEATURE_GACHA_ENABLED', true),
+  gacha: envFlag('FEATURE_GACHA_ENABLED'),
 };
 
 // 暂停中的功能统一提示
