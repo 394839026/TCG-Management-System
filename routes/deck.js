@@ -332,6 +332,27 @@ router.get('/public', async (req, res) => {
   }
 });
 
+// @route   GET /api/decks/usage
+// @desc    当前用户被库存构筑卡组占用的卡牌数量
+// @access  Private
+router.get('/usage', protect, async (req, res) => {
+  try {
+    const decks = await Deck.find({ owner: req.user._id, builtFromInventory: true }).lean();
+    const usage = {};
+    let totalUsed = 0;
+    for (const deck of decks) {
+      for (const [cardId, quantity] of cardTotalsFromDeck(deck)) {
+        usage[cardId] = (usage[cardId] || 0) + quantity;
+        totalUsed += quantity;
+      }
+    }
+    res.json({ success: true, data: { usage, totalUsed } });
+  } catch (error) {
+    console.error('获取卡组库存占用失败:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
 // @route   GET /api/decks/:id
 // @desc    获取卡组详情
 // @access  Private (或Public如果卡组公开)

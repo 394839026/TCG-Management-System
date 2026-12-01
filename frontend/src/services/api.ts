@@ -754,6 +754,11 @@ export const deckService = {
     return response.data
   },
 
+  getUsage: async () => {
+    const response = await apiClient.get('/decks/usage')
+    return response.data as { success: boolean; data: { usage: Record<string, number>; totalUsed: number } }
+  },
+
   getById: async (id: string) => {
     const response = await apiClient.get(`/decks/${id}`)
     return response.data

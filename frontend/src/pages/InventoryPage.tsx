@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { Search, Grid3X3, List, Edit, SlidersHorizontal, Eye, EyeOff, Trash2, AlertTriangle } from 'lucide-react'
 import { inventoryService, InventoryItem } from '@/services/inventory'
+import { deckService } from '@/services/api'
 import { formatCurrency } from '@/lib/utils'
 import { toast } from 'sonner'
 import { InventoryFilterDialog } from '@/components/inventory/InventoryFilterDialog'
@@ -227,6 +228,12 @@ export function InventoryPage() {
     queryFn: () => inventoryService.getStats(),
   })
 
+  // 当前被库存构筑卡组占用的卡牌数量
+  const { data: deckUsageData } = useQuery({
+    queryKey: ['deckUsage'],
+    queryFn: () => deckService.getUsage(),
+  })
+
   // 清空用户库存 mutation
   const clearUserInventoryMutation = useMutation({
     mutationFn: () => inventoryService.clearAll(),
@@ -234,6 +241,7 @@ export function InventoryPage() {
       toast.success(data?.message || '电子卡册已清空')
       queryClient.invalidateQueries({ queryKey: ['inventory'], exact: false })
       queryClient.invalidateQueries({ queryKey: ['inventoryStats'] })
+      queryClient.invalidateQueries({ queryKey: ['deckUsage'] })
       setClearConfirmOpen(false)
     },
     onError: (error) => {
@@ -273,6 +281,7 @@ export function InventoryPage() {
       setTimeout(() => {
         queryClient.invalidateQueries({ queryKey: ['inventory'] })
         queryClient.invalidateQueries({ queryKey: ['inventoryStats'] })
+        queryClient.invalidateQueries({ queryKey: ['deckUsage'] })
       }, 1000)
     },
   })
@@ -289,6 +298,11 @@ export function InventoryPage() {
     const itemId = item._id?.toString() || String(item.id)
     return pendingUpdates[itemId] ?? item.userQuantity ?? item.quantity ?? 0
   }
+
+  const deckUsage = deckUsageData?.data?.usage || {}
+  const getItemId = (item: InventoryItem) => item._id?.toString() || String(item.id)
+  const getUsedQuantity = (item: InventoryItem) => deckUsage[getItemId(item)] || 0
+  const getAvailableQuantity = (item: InventoryItem) => Math.max(0, getDisplayQuantity(item) - getUsedQuantity(item))
 
   const items: InventoryItem[] = inventoryData?.data || []
   const stats = statsData?.data
@@ -316,7 +330,7 @@ export function InventoryPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid gap-4 md:grid-cols-6">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-7">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">种类总数</CardTitle>
@@ -327,10 +341,18 @@ export function InventoryPage() {
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">物品总数</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">总库存</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{isLoading ? '...' : stats?.totalQuantity || 0}</div>
+          </CardContent>
+        </Card>
+        <Card className="border-amber-500/30 hover:border-amber-400">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-amber-600">使用中（卡组构筑）</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{deckUsageData?.data?.totalUsed || 0}</div>
           </CardContent>
         </Card>
         <Card>
@@ -606,6 +628,9 @@ export function InventoryPage() {
                     </Button>
                   </div>
                 </div>
+                <div className="mt-1 text-right text-[10px] text-amber-600">
+                  使用中 {getUsedQuantity(item)} · 可用 {getAvailableQuantity(item)}
+                </div>
                 <div className="flex items-center justify-end mt-3">
                   <span className="font-bold text-primary">{formatCurrency(item.userValue ?? item.value)}</span>
                 </div>
@@ -630,7 +655,7 @@ export function InventoryPage() {
                   <th className="text-center p-4 font-medium">稀有度</th>
                   <th className="text-center p-4 font-medium">属性</th>
                   <th className="text-center p-4 font-medium">色组</th>
-                  <th className="text-center p-4 font-medium">数量</th>
+                  <th className="text-center p-4 font-medium">总库存 / 使用中</th>
                   <th className="text-center p-4 font-medium">单价</th>
                   <th className="text-right p-4 font-medium">操作</th>
                 </tr>
@@ -691,6 +716,9 @@ export function InventoryPage() {
                         >
                           <span className="text-sm leading-none">+</span>
                         </Button>
+                      </div>
+                      <div className="mt-1 text-[10px] text-amber-600 whitespace-nowrap">
+                        用 {getUsedQuantity(item)} / 余 {getAvailableQuantity(item)}
                       </div>
                     </td>
                     <td className="p-4 text-center font-medium">{formatCurrency(item.userValue ?? item.value)}</td>

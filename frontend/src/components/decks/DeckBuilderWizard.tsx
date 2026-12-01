@@ -298,6 +298,7 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
       queryClient.invalidateQueries({ queryKey: ['decks', 'building'] })
       queryClient.invalidateQueries({ queryKey: ['inventory'], exact: false })
       queryClient.invalidateQueries({ queryKey: ['inventoryStats'] })
+      queryClient.invalidateQueries({ queryKey: ['deckUsage'] })
       toast.success(useInventory ? '卡组已保存，已从电子卡册扣除卡牌' : '卡组已保存')
       onDone()
     },
