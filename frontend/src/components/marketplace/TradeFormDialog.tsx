@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { tradeService, TradeListing } from '@/services/api'
 import { inventoryService, InventoryItem } from '@/services/inventory'
 import { toast } from 'sonner'
+import { CardNameAutocomplete } from '@/components/common/CardNameAutocomplete'
 import { Plus, Minus, X, Package, Clock, FileText, Search } from 'lucide-react'
 
 interface TradeFormDialogProps {
@@ -507,11 +508,11 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
                   <div className="space-y-2">
                     {formData.requestedItems.map((item, index) => (
                       <div key={index} className="flex items-center gap-2 p-3 border rounded-lg">
-                        <Input
+                        <CardNameAutocomplete
                           value={item.itemName}
-                          onChange={(e) => updateItemName(index, e.target.value)}
-                          placeholder="输入物品名称"
+                          placeholder="输入卡牌名称，自动匹配…"
                           className="flex-1"
+                          onChange={(v) => updateItemName(index, v)}
                         />
                         <div className="flex items-center gap-1">
                           <Button

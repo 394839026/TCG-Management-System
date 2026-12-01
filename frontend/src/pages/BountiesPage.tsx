@@ -12,6 +12,7 @@ import { bountyService, type Bounty } from '@/services/api'
 import { authService } from '@/services/auth'
 import { useAuth } from '@/contexts/AuthContext'
 import { toast } from 'sonner'
+import { CardNameAutocomplete, type CardMatch } from '@/components/common/CardNameAutocomplete'
 
 const getStatusLabel = (status: string) => {
   switch (status) {
@@ -559,7 +560,18 @@ export function BountiesPage() {
             {publishMode === 'single' ? (
               <>
                 <div className="grid grid-cols-2 gap-3">
-                  {field('cardName', '卡牌名称')}
+                  <div className="space-y-1">
+                    <label className="text-sm font-medium">卡牌名称</label>
+                    <CardNameAutocomplete
+                      value={form.cardName}
+                      gameType={form.gameType}
+                      onChange={v => setForm(prev => ({ ...prev, cardName: v }))}
+                      onSelect={(card: CardMatch) => setForm(prev => ({
+                        ...prev, cardName: card.itemName, cardNo: card.itemNo,
+                        gameType: card.gameType || prev.gameType,
+                      }))}
+                    />
+                  </div>
                   {field('cardNo', '卡牌编号')}
                   {field('gameType', '游戏', 'rune')}
                   {field('condition', '品相要求', '近 mint')}
@@ -591,7 +603,16 @@ export function BountiesPage() {
                       )}
                     </div>
                     <div className="grid grid-cols-2 gap-2">
-                      <Input placeholder="卡牌名称" value={item.cardName} onChange={e => updateBatchItem(index, 'cardName', e.target.value)} />
+                      <CardNameAutocomplete
+                        placeholder="卡牌名称（自动匹配）"
+                        value={item.cardName}
+                        gameType={item.gameType}
+                        onChange={v => updateBatchItem(index, 'cardName', v)}
+                        onSelect={(card: CardMatch) => setBatchItems(prev => prev.map((it, i) => i === index ? {
+                          ...it, cardName: card.itemName, cardNo: card.itemNo,
+                          gameType: card.gameType || it.gameType,
+                        } : it))}
+                      />
                       <Input placeholder="卡牌编号" value={item.cardNo} onChange={e => updateBatchItem(index, 'cardNo', e.target.value)} />
                       <Input placeholder="游戏，如 rune" value={item.gameType} onChange={e => updateBatchItem(index, 'gameType', e.target.value)} />
                       <Input placeholder="品相要求" value={item.condition} onChange={e => updateBatchItem(index, 'condition', e.target.value)} />
