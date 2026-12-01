@@ -12,6 +12,7 @@ import { deckService, Deck } from '@/services/api';
 import { toast } from 'sonner';
 import { DeckFormDialog } from '@/components/decks/DeckFormDialog';
 import { inventoryService, InventoryItem } from '@/services/inventory';
+import { proxiedImageUrl } from '@/lib/image';
 
 const GAME_TYPES: Record<string, string> = {
  'rune': '符文战场',
@@ -159,7 +160,7 @@ const inventory: InventoryItem[] = (() => {
  for (const card of (poolData?.data || []) as any[]) {
    if (card?.id) byId.set(String(card.id), {
      _id: card.id, id: card.id, itemName: card.itemName, rarity: card.rarity,
-     cardProperty: card.cardProperty, value: 0, itemType: card.itemType,
+     cardProperty: card.cardProperty, value: 0, itemType: card.itemType, images: card.images || [],
    });
  }
  for (const card of (inventoryData?.data || []) as InventoryItem[]) {
@@ -384,8 +385,20 @@ const { name: cardName, info: cardInfo } = resolveCard(cardItem.card);
 return (
 <div key={`${cardItem.card}-${index}`} className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
 <div className="flex items-center gap-3">
-<div className="w-10 h-10 rounded-lg bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center">
-<span className="text-lg">🎴</span>
+<div className="w-12 h-16 rounded overflow-hidden bg-muted flex items-center justify-center shrink-0">
+{cardInfo?.images?.[0] ? (
+<img
+src={proxiedImageUrl(cardInfo.images[0])}
+alt={cardName}
+loading="lazy"
+decoding="async"
+className="h-full w-full object-contain"
+onError={(e) => {
+const img = e.currentTarget
+if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg'
+}}
+/>
+) : <span className="text-lg">🎴</span>}
 </div>
 <div>
 <p className="font-medium">{cardName}</p>
@@ -429,6 +442,8 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
 <table className="w-full text-sm">
 <thead>
 <tr className="border-b border-muted">
+<th className="text-left py-3 px-4 font-semibold">卡图</th>
+<th className="text-left py-3 px-4 font-semibold">卡图</th>
 <th className="text-left py-3 px-4 font-semibold">卡牌名称</th>
 <th className="text-left py-3 px-4 font-semibold">稀有度</th>
 <th className="text-left py-3 px-4 font-semibold">属性</th>
@@ -444,6 +459,20 @@ return cards.map((cardItem: any, index: number) => {
 const { name: cardName, info: cardInfo } = resolveCard(cardItem.card);
 return (
 <tr key={`${slot}-${cardItem.card}-${index}`} className="border-b border-muted/50 hover:bg-muted/30">
+<td className="py-2 px-2">
+{cardInfo?.images?.[0] ? (
+<img src={proxiedImageUrl(cardInfo.images[0])} alt={cardName} loading="lazy" decoding="async"
+className="h-14 w-10 rounded object-contain"
+onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }} />
+) : <span className="text-lg">🎴</span>}
+</td>
+<td className="py-2 px-2">
+{cardInfo?.images?.[0] ? (
+<img src={proxiedImageUrl(cardInfo.images[0])} alt={cardName} loading="lazy" decoding="async"
+className="h-14 w-10 rounded object-contain"
+onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }} />
+) : <span className="text-lg">🎴</span>}
+</td>
 <td className="py-3 px-4 font-medium">{cardName}</td>
 <td className="py-3 px-4">
 {cardInfo?.rarity ? (
@@ -495,8 +524,20 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
  return (
  <div key={index} className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
  <div className="flex items-center gap-3">
- <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center">
- <span className="text-lg">🎴</span>
+ <div className="w-12 h-16 rounded overflow-hidden bg-muted flex items-center justify-center shrink-0">
+ {cardInfo?.images?.[0] ? (
+ <img
+ src={proxiedImageUrl(cardInfo.images[0])}
+ alt={cardName}
+ loading="lazy"
+ decoding="async"
+ className="h-full w-full object-contain"
+ onError={(e) => {
+ const img = e.currentTarget
+ if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg'
+ }}
+ />
+ ) : <span className="text-lg">🎴</span>}
  </div>
  <div>
  <p className="font-medium">{cardName}</p>
