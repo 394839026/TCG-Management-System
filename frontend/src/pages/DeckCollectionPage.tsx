@@ -243,24 +243,32 @@ export function DeckCollectionPage() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  <div className={`aspect-video rounded-lg flex items-center justify-center overflow-hidden ${
-                    deck.type === 'building'
-                      ? 'bg-gradient-to-br from-purple-500/10 to-blue-500/10'
-                      : 'bg-gradient-to-br from-blue-500/10 to-green-500/10'
-                  }`}>
-                    {deck.game === 'rune' && findLegendImage(deck) ? (
-                      <img
-                        src={proxiedImageUrl(findLegendImage(deck))}
-                        alt={`${deck.name} 传奇卡`}
-                        className="h-full w-auto max-w-full object-contain"
-                        onError={(e) => {
-                          const img = e.currentTarget
-                          if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg'
-                        }}
-                      />
-                    ) : (
-                      <BookOpen className={`w-12 h-12 ${deck.type === 'building' ? 'text-purple-500/40' : 'text-blue-500/40'}`} />
-                    )}
+                  <div className="flex justify-center">
+                    <div className={`inline-flex rounded-lg p-1.5 items-center justify-center ${
+                      deck.type === 'building'
+                        ? 'bg-gradient-to-br from-purple-500/10 to-blue-500/10'
+                        : 'bg-gradient-to-br from-blue-500/10 to-green-500/10'
+                    }`}>
+                      {deck.game === 'rune' && findLegendImage(deck) ? (
+                        <img
+                          src={proxiedImageUrl(findLegendImage(deck))}
+                          alt={`${deck.name} 传奇卡`}
+                          className="h-56 w-auto max-w-full rounded-md object-contain"
+                          onError={(e) => {
+                            const img = e.currentTarget
+                            if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg'
+                          }}
+                        />
+                      ) : (
+                        <div className={`aspect-video w-full flex items-center justify-center ${
+                          deck.type === 'building'
+                            ? 'bg-gradient-to-br from-purple-500/10 to-blue-500/10'
+                            : 'bg-gradient-to-br from-blue-500/10 to-green-500/10'
+                        }`}>
+                          <BookOpen className={`w-12 h-12 ${deck.type === 'building' ? 'text-purple-500/40' : 'text-blue-500/40'}`} />
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-between text-sm">
