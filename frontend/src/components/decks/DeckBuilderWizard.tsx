@@ -61,6 +61,27 @@ const KEYWORDS = [
 ]
 const MAX_COPIES = 3
 
+// 从传奇卡的角色标签提取英雄匹配键（如 Rengar / Jinx）
+function championKeys(card?: PoolCard | null): string[] {
+  if (!card) return []
+  const keys = new Set<string>()
+  for (const tag of card.tags || []) {
+    for (const part of String(tag).split('|')) {
+      const value = part.trim().toLowerCase()
+      if (value) keys.add(value)
+    }
+  }
+  return [...keys]
+}
+
+// 英雄卡的角色可能写在 tag 或 itemCode 前缀（如 Rengar, Pouncing）
+function heroMatchesKeys(hero: PoolCard, keys: string[]): boolean {
+  if (keys.length === 0) return true
+  const heroKeys = championKeys(hero)
+  const codeFirst = String(hero.itemCode || '').split(/[,|]/)[0].trim().toLowerCase()
+  return keys.some(key => heroKeys.includes(key) || codeFirst === key)
+}
+
 function totalOf(entries: DeckEntry[]) {
   return entries.reduce((sum, e) => sum + (e.quantity || 0), 0)
 }
@@ -101,6 +122,18 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
   const cardById = useMemo(() => new Map(cards.map(c => [c.id, c])), [cards])
   const hasPropertyData = cards.some(c => c.cardProperty)
 
+  // 部分特殊版本传奇卡缺少 tags，用同名卡补全角色键
+  const legendKeys = useMemo(() => {
+    const legend = cardById.get(legendId)
+    const own = championKeys(legend)
+    if (own.length > 0 || !legend) return own
+    const related = cards.filter(card =>
+      card.itemName === legend.itemName ||
+      (legend.itemCode && card.itemCode === legend.itemCode)
+    )
+    return [...new Set(related.flatMap(championKeys))]
+  }, [legendId, cardById, cards])
+
   // 从已有卡组回填（等卡池加载后识别英雄位）
   useEffect(() => {
     if (!initialized && cards.length > 0) {
@@ -121,6 +154,18 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
       setInitialized(true)
     }
   }, [cards.length, cardById, deck, initialized])
+
+  // 更换传奇卡后，清除不再匹配的英雄
+  useEffect(() => {
+    if (!initialized) return
+    if (!legendId) {
+      if (heroId) setHeroId('')
+      return
+    }
+    const legend = cardById.get(legendId)
+    const hero = cardById.get(heroId)
+    if (legend && hero && !heroMatchesKeys(hero, legendKeys)) setHeroId('')
+  }, [initialized, legendId, heroId, cardById, legendKeys])
 
   const mainEntries: DeckEntry[] = useMemo(() => {
     const hero = heroId ? [{ card: heroId, quantity: 1, slot: 'mainDeck' }] : []
@@ -181,6 +226,9 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
       battlefield: ['战场'],
     }
     return cards.filter(card => {
+      if (currentStep.key === 'hero' && legendId) {
+        if (!heroMatchesKeys(card, legendKeys)) return false
+      }
       if (useInventory && (card.ownedQuantity || 0) <= 0) return false
       if (hasPropertyData && !allowedBySlot[currentStep.key].includes(card.cardProperty)) return false
       if (!matchesColor(card, colorFilter)) return false
@@ -196,7 +244,7 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
       }
       return true
     })
-  }, [cards, hasPropertyData, currentStep.key, colorFilter, typeFilter, costFilter, keywordFilter, search, useInventory])
+  }, [cards, hasPropertyData, currentStep.key, legendId, legendKeys, colorFilter, typeFilter, costFilter, keywordFilter, search, useInventory])
 
   const entriesFor = (slot: SlotKey): DeckEntry[] => {
     if (slot === 'mainDeck') return mainDeck
@@ -381,6 +429,12 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
           {['legend', 'hero', 'battlefield'].includes(currentStep.key) && (
             <p className="text-xs text-muted-foreground flex items-center gap-1">
               <Info className="w-3 h-3" />右键 / 长按卡牌可查看详情
+            </p>
+          )}
+
+          {currentStep.key === 'hero' && legendId && (
+            <p className="text-xs text-primary flex items-center gap-1">
+              <Info className="w-3 h-3" />仅显示与传奇卡「{cardById.get(legendId)?.itemName || ''}」匹配的英雄卡
             </p>
           )}
 

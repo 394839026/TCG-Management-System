@@ -56,6 +56,7 @@ export interface PoolCard {
   manaCost: number
   keywords: string[]
   colorIdentity: string[]
+  tags?: string[]
   images: string[]
   description: string
   runeCardInfo?: RuneCardInfo | null

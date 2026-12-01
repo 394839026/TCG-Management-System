@@ -821,6 +821,7 @@ router.get('/card-pool', protect, async (req, res) => {
           manaCost: item.manaCost || 0,
           keywords: item.keywords || [],
           colorIdentity: item.colorIdentity || [],
+          tags: item.tags || [],
           images: item.images || [],
           description: item.description || '',
           runeCardInfo: item.runeCardInfo || null,
