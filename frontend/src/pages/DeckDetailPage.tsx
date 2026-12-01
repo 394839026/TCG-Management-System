@@ -84,14 +84,14 @@ const DeckPieChart = ({ data, title }: { data: { name: string; value: number; co
   return (
     <div className="w-full">
       <h4 className="text-sm font-semibold mb-3 text-center">{title}</h4>
-      <ResponsiveContainer width="100%" height={200}>
-        <PieChart>
+      <ResponsiveContainer width="100%" height={260}>
+        <PieChart margin={{ top: 16, right: 8, left: 8, bottom: 4 }}>
           <Pie
             data={data}
             cx="50%"
-            cy="50%"
-            innerRadius={40}
-            outerRadius={80}
+            cy="46%"
+            innerRadius={38}
+            outerRadius={66}
             paddingAngle={3}
             dataKey="value"
             label={({ percent }) => `${(percent * 100).toFixed(0)}%`}
@@ -111,12 +111,12 @@ const DeckPieChart = ({ data, title }: { data: { name: string; value: number; co
             }}
           />
           <Legend 
-            layout="vertical"
-            align="right"
-            verticalAlign="middle"
+            layout="horizontal"
+            align="center"
+            verticalAlign="bottom"
             iconType="circle"
-            iconSize={12}
-            wrapperStyle={{ paddingLeft: '10px' }}
+            iconSize={10}
+            wrapperStyle={{ fontSize: '12px' }}
           />
         </PieChart>
       </ResponsiveContainer>
