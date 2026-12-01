@@ -14,8 +14,10 @@ import { DeckFormDialog } from '@/components/decks/DeckFormDialog';
 import { inventoryService, InventoryItem } from '@/services/inventory';
 
 const GAME_TYPES: Record<string, string> = {
-  'rune': '符文战场',
-  'shadowverse-evolve': '影之诗进化对决',
+ 'rune': '符文战场',
+ 'shadowverse-evolve': '影之诗进化对决',
+ 'digimon': '数码宝贝',
+ 'pokemon': '宝可梦',
 };
 
 const FORMAT_TYPES: Record<string, string> = {
@@ -147,8 +149,17 @@ const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
  
  const inventory: InventoryItem[] = inventoryData?.data || [];
  
- const getCardInfo = (cardId: string) => {
- return inventory.find(i => String(i._id) === cardId);
+ // 兼容两种卡组数据：字符串 ID（新格式）与对象 { name }（旧格式/API 直接创建）
+ const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
+   if (cardRef && typeof cardRef === 'object') {
+     const name = cardRef.itemName || cardRef.name || '';
+     const info = inventory.find(i =>
+       String(i._id) === String(cardRef._id || cardRef.id || '') || i.itemName === name);
+     return { name: info?.itemName || name || '未知卡牌', info };
+   }
+   const id = String(cardRef ?? '');
+   const info = inventory.find(i => String(i._id) === id);
+   return { name: info?.itemName || (id ? `卡牌 #${id.slice(0, 8)}` : '未知卡牌'), info };
  };
  
  const deck: Deck = deckData?.data || {} as Deck;
@@ -159,7 +170,7 @@ const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
  const mainDeck = (deck as any).mainDeck || [];
  
  mainDeck.forEach((cardItem: any) => {
- const cardInfo = getCardInfo(cardItem.card);
+ const { info: cardInfo } = resolveCard(cardItem.card);
  const property = cardInfo?.cardProperty || '其他';
  typeCounts[property] = (typeCounts[property] || 0) + cardItem.quantity;
  });
@@ -176,7 +187,7 @@ const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
  const sideDeck = (deck as any).sideDeck || [];
  
  sideDeck.forEach((cardItem: any) => {
- const cardInfo = getCardInfo(cardItem.card);
+ const { info: cardInfo } = resolveCard(cardItem.card);
  const property = cardInfo?.cardProperty || '其他';
  typeCounts[property] = (typeCounts[property] || 0) + cardItem.quantity;
  });
@@ -218,7 +229,7 @@ const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
  });
  const isLiked = deck.likes?.includes('current-user-id') || false;
  const handleCopyDeck = () => {
- const deckText = `${deck.name} (${GAME_TYPES[deck.game] || deck.game} - ${deck.format ? FORMAT_TYPES[deck.format] || deck.format : '无定位'})\n\n卡牌列表:\n${deck.cards?.map((c: any) => `${c.quantity}x ${typeof c.card === 'string' ? c.card : '未知卡牌'}`).join('\n') || '暂无卡牌'}`;
+ const deckText = `${deck.name} (${GAME_TYPES[deck.game] || deck.game} - ${deck.format ? FORMAT_TYPES[deck.format] || deck.format : '无定位'})\n\n卡牌列表:\n${deck.cards?.map((c: any) => `${c.quantity}x ${resolveCard(c.card).name}`).join('\n') || '暂无卡牌'}`;
  navigator.clipboard.writeText(deckText);
  setCopied(true);
  setTimeout(() => setCopied(false), 2000);
@@ -239,7 +250,12 @@ const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
  </Button>
  </div>);
  }
- const totalCards = deck.cards?.reduce((sum: number, card: any) => sum + card.quantity, 0) || 0;
+ // 统一统计：兼容 cards（旧格式）与分区（新格式）
+ const allCardEntries = (deck.cards?.length
+   ? deck.cards
+   : (['legend', 'mainDeck', 'sideDeck', 'battlefield', 'runes', 'tokens'] as const)
+       .flatMap(slot => (deck as any)[slot] || [])) as any[];
+ const totalCards = allCardEntries.reduce((sum: number, card: any) => sum + (card.quantity || 0), 0);
  return (<>
  <div className="space-y-6">
  <Button variant="outline" onClick={() => navigate('/decks')}>
@@ -337,8 +353,7 @@ return (
 </div>
 <div className="space-y-2 pl-8">
 {cards.map((cardItem: any, index: number) => {
-const cardInfo = getCardInfo(cardItem.card);
-const cardName = cardInfo?.itemName || `卡牌 #${cardItem.card.slice(0, 8)}`;
+const { name: cardName, info: cardInfo } = resolveCard(cardItem.card);
 return (
 <div key={`${cardItem.card}-${index}`} className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
 <div className="flex items-center gap-3">
@@ -399,8 +414,7 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
 {(['legend', 'mainDeck', 'sideDeck', 'battlefield', 'runes', 'tokens'] as const).flatMap((slot) => {
 const cards = (deck as any)[slot] || [];
 return cards.map((cardItem: any, index: number) => {
-const cardInfo = getCardInfo(cardItem.card);
-const cardName = cardInfo?.itemName || `卡牌 #${cardItem.card.slice(0, 8)}`;
+const { name: cardName, info: cardInfo } = resolveCard(cardItem.card);
 return (
 <tr key={`${slot}-${cardItem.card}-${index}`} className="border-b border-muted/50 hover:bg-muted/30">
 <td className="py-3 px-4 font-medium">{cardName}</td>
@@ -438,12 +452,19 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
 </div>
 )
 ) : (
- // 其他游戏显示旧格式
- deck.cards && deck.cards.length > 0 ? (
+ // 其他游戏显示旧格式：优先 deck.cards，其次按分区汇总
+ (deck.cards?.length
+   ? deck.cards
+   : (['legend', 'mainDeck', 'sideDeck', 'battlefield', 'runes', 'tokens'] as const)
+       .flatMap(slot => (deck as any)[slot] || [])
+ ).length > 0 ? (
  <div className="space-y-2">
- {deck.cards.map((card: any, index: number) => {
- const cardInfo = typeof card.card === 'string' ? getCardInfo(card.card) : card.card;
- const cardName = cardInfo?.itemName || (typeof card.card === 'string' ? `卡牌 #${card.card.slice(0, 8)}` : '未知卡牌');
+ {(deck.cards?.length
+   ? deck.cards
+   : (['legend', 'mainDeck', 'sideDeck', 'battlefield', 'runes', 'tokens'] as const)
+       .flatMap(slot => (deck as any)[slot] || [])
+ ).map((card: any, index: number) => {
+ const { name: cardName, info: cardInfo } = resolveCard(card.card);
  return (
  <div key={index} className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
  <div className="flex items-center gap-3">
@@ -504,7 +525,7 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
  </div>
  <div className="p-4 rounded-lg bg-muted/50">
  <p className="text-sm text-muted-foreground mb-1">卡牌种类</p>
- <p className="text-2xl font-bold">{deck.cards?.length || 0} 种</p>
+ <p className="text-2xl font-bold">{allCardEntries.length} 种</p>
  </div>
  </div>
  )}
