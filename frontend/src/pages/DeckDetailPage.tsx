@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import { DeckFormDialog } from '@/components/decks/DeckFormDialog';
 import { inventoryService, InventoryItem } from '@/services/inventory';
 import { proxiedImageUrl } from '@/lib/image';
+import { useAuth } from '@/contexts/AuthContext';
 
 const GAME_TYPES: Record<string, string> = {
  'rune': '符文战场',
@@ -130,6 +131,7 @@ const DeckPieChart = ({ data, title }: { data: { name: string; value: number; co
 
 export function DeckDetailPage() {
  const { id } = useParams<{ id: string }>();
+ const { user } = useAuth();
  const navigate = useNavigate();
  const [copied, setCopied] = useState(false);
 const [formOpen, setFormOpen] = useState(false);
@@ -228,10 +230,11 @@ const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
  }, [deck, inventory]);
  
  const likeMutation = useMutation({
- mutationFn: () => deckService.like(id!),
- onSuccess: () => {
+ mutationFn: (liked: boolean) => liked ? deckService.unlike(id!) : deckService.like(id!),
+ onSuccess: (_, liked) => {
  queryClient.invalidateQueries({ queryKey: ['deck', id] });
- toast.success('点赞成功');
+ queryClient.invalidateQueries({ queryKey: ['decks'] });
+ toast.success(liked ? '已取消点赞' : '点赞成功');
  },
  });
  const deleteMutation = useMutation({
@@ -255,7 +258,11 @@ const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
  toast.error('更新失败');
  },
  });
- const isLiked = deck.likes?.includes('current-user-id') || false;
+ const currentUserId = user?._id || user?.id;
+ const isLiked = (deck.likes || []).some((like: any) => {
+   const likeId = typeof like === 'string' ? like : (like?._id || like?.id);
+   return likeId && String(likeId) === String(currentUserId);
+ });
  const handleCopyDeck = () => {
  const deckText = `${deck.name} (${GAME_TYPES[deck.game] || deck.game} - ${deck.format ? FORMAT_TYPES[deck.format] || deck.format : '无定位'})\n\n卡牌列表:\n${deck.cards?.map((c: any) => `${c.quantity}x ${resolveCard(c.card).name}`).join('\n') || '暂无卡牌'}`;
  navigator.clipboard.writeText(deckText);
@@ -307,7 +314,7 @@ const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
  <CardDescription>{deck.description || '暂无描述'}</CardDescription>
  </div>
  <div className="flex items-center gap-3">
- <button className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${isLiked ? 'bg-red-50 text-red-500' : 'bg-muted hover:bg-muted/80'}`} onClick={() => likeMutation.mutate()}>
+ <button className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${isLiked ? 'bg-red-50 text-red-500' : 'bg-muted hover:bg-muted/80'}`} onClick={() => likeMutation.mutate(isLiked)}>
  <Heart className={`w-5 h-5 ${isLiked ? 'fill-current' : ''}`}/>
  <span className="font-medium">{deck.likes?.length || 0}</span>
  </button>

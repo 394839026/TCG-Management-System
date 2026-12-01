@@ -10,6 +10,7 @@ import { deckService, Deck } from '@/services/api'
 import { toast } from 'sonner'
 import { DeckFormDialog } from '@/components/decks/DeckFormDialog'
 import { DeckBuilderWizard } from '@/components/decks/DeckBuilderWizard'
+import { useAuth } from '@/contexts/AuthContext'
 
 const GAME_TYPES: Record<string, string> = {
   'rune': '符文战场',
@@ -54,6 +55,7 @@ export function DeckCollectionPage() {
   const [wizardDeck, setWizardDeck] = useState<Deck | null>(null)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const { user } = useAuth()
 
   const setActiveTab = (tab: DeckTab) => {
     setSearchParams(tab === 'my' ? {} : { tab })
@@ -72,10 +74,11 @@ export function DeckCollectionPage() {
   }, [decksData, activeTab])
 
   const likeMutation = useMutation({
-    mutationFn: (id: string) => deckService.like(id),
-    onSuccess: () => {
+    mutationFn: ({ id, liked }: { id: string; liked: boolean }) =>
+      liked ? deckService.unlike(id) : deckService.like(id),
+    onSuccess: (_, { liked }) => {
       queryClient.invalidateQueries({ queryKey: ['decks'] })
-      toast.success('点赞成功')
+      toast.success(liked ? '已取消点赞' : '点赞成功')
     },
   })
 
@@ -126,6 +129,12 @@ export function DeckCollectionPage() {
     setWizardDeck(deck)
     setWizardOpen(true)
   }
+
+  const currentUserId = user?._id || user?.id
+  const isLiked = (deck: Deck) => (deck.likes || []).some((like: any) => {
+    const likeId = typeof like === 'string' ? like : (like?._id || like?.id)
+    return likeId && String(likeId) === String(currentUserId)
+  })
 
   const isOwn = activeTab === 'building' || activeTab === 'my'
 
@@ -248,10 +257,11 @@ export function DeckCollectionPage() {
 
                   <div className="flex items-center gap-4 text-sm text-muted-foreground">
                     <button
-                      className="flex items-center gap-1 hover:text-primary transition-colors"
-                      onClick={() => likeMutation.mutate(deck._id)}
+                      className={`flex items-center gap-1 transition-colors ${isLiked(deck) ? 'text-red-500' : 'hover:text-primary'}`}
+                      onClick={() => likeMutation.mutate({ id: deck._id, liked: isLiked(deck) })}
+                      title={isLiked(deck) ? '取消点赞' : '点赞'}
                     >
-                      <Heart className="w-4 h-4" />
+                      <Heart className={`w-4 h-4 ${isLiked(deck) ? 'fill-current' : ''}`} />
                       {deck.likes?.length || 0}
                     </button>
                     <span className="flex items-center gap-1">
