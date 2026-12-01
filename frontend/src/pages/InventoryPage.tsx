@@ -542,7 +542,10 @@ export function InventoryPage() {
           </CardContent>
         </Card>
       ) : viewMode === 'grid' ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div
+          className="grid gap-4"
+          style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}
+        >
           {filteredItems.map((item: InventoryItem) => {
             const gameTypes = getGameTypes(item.gameType)
             const displayGameTypes = gameTypes.map(type => GAME_TYPE_MAP[type]).filter(Boolean)

@@ -197,12 +197,12 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
           筛选
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>高级筛选</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-6 py-4">
+        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto py-4 pr-1">
           {/* IP 选择：全部页签下可指定具体 IP */}
           {!selectedGame && (
             <div>
@@ -433,7 +433,7 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
           </div>
         </div>
 
-        <div className="flex gap-3">
+        <div className="flex gap-3 border-t pt-4">
           <Button variant="outline" className="flex-1" onClick={handleReset}>
             重置
           </Button>
