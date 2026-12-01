@@ -14,6 +14,7 @@ import { DeckFormDialog } from '@/components/decks/DeckFormDialog';
 import { inventoryService, InventoryItem } from '@/services/inventory';
 import { proxiedImageUrl } from '@/lib/image';
 import { useAuth } from '@/contexts/AuthContext';
+import { renderCardDescription } from '@/components/inventory/CardDescription';
 
 const GAME_TYPES: Record<string, string> = {
  'rune': '符文战场',
@@ -138,6 +139,7 @@ const [formOpen, setFormOpen] = useState(false);
 const [editingDeck, setEditingDeck] = useState<Deck | null>(null);
 const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
+const [detailCard, setDetailCard] = useState<InventoryItem | null>(null);
  const queryClient = useQueryClient();
  
  const { data: deckData, isLoading, error } = useQuery({
@@ -163,6 +165,10 @@ const inventory: InventoryItem[] = (() => {
    if (card?.id) byId.set(String(card.id), {
      _id: card.id, id: card.id, itemName: card.itemName, rarity: card.rarity,
      cardProperty: card.cardProperty, value: 0, itemType: card.itemType, images: card.images || [],
+     rarity: card.rarity, originalRarity: card.originalRarity, itemNo: card.itemNo,
+     manaCost: card.manaCost, keywords: card.keywords || [], colorIdentity: card.colorIdentity || [],
+     tags: card.tags || [], description: card.description || '', runeCardInfo: card.runeCardInfo,
+     profession: (card as any).profession, setName: card.setName, version: (card as any).version,
    });
  }
  for (const card of (inventoryData?.data || []) as InventoryItem[]) {
@@ -392,7 +398,7 @@ const { name: cardName, info: cardInfo } = resolveCard(cardItem.card);
 return (
 <div key={`${cardItem.card}-${index}`} className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
 <div className="flex items-center gap-3">
-<div className="w-12 h-16 rounded overflow-hidden bg-muted flex items-center justify-center shrink-0">
+<button type="button" title="查看卡牌详情" onClick={() => cardInfo && setDetailCard(cardInfo)} className="w-12 h-16 rounded overflow-hidden bg-muted flex items-center justify-center shrink-0 hover:ring-2 hover:ring-primary">
 {cardInfo?.images?.[0] ? (
 <img
 src={proxiedImageUrl(cardInfo.images[0])}
@@ -406,7 +412,7 @@ if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg
 }}
 />
 ) : <span className="text-lg">🎴</span>}
-</div>
+</button>
 <div>
 <p className="font-medium">{cardName}</p>
 <div className="flex items-center gap-2 mt-1">
@@ -466,11 +472,13 @@ const { name: cardName, info: cardInfo } = resolveCard(cardItem.card);
 return (
 <tr key={`${slot}-${cardItem.card}-${index}`} className="border-b border-muted/50 hover:bg-muted/30">
 <td className="py-2 px-2">
+<button type="button" title="查看卡牌详情" onClick={() => cardInfo && setDetailCard(cardInfo)} className="block hover:opacity-80">
 {cardInfo?.images?.[0] ? (
 <img src={proxiedImageUrl(cardInfo.images[0])} alt={cardName} loading="lazy" decoding="async"
 className="h-14 w-10 rounded object-contain"
 onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }} />
 ) : <span className="text-lg">🎴</span>}
+</button>
 </td>
 <td className="py-3 px-4 font-medium">{cardName}</td>
 <td className="py-3 px-4">
@@ -523,7 +531,7 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
  return (
  <div key={index} className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
  <div className="flex items-center gap-3">
- <div className="w-12 h-16 rounded overflow-hidden bg-muted flex items-center justify-center shrink-0">
+ <button type="button" title="查看卡牌详情" onClick={() => cardInfo && setDetailCard(cardInfo)} className="w-12 h-16 rounded overflow-hidden bg-muted flex items-center justify-center shrink-0 hover:ring-2 hover:ring-primary">
  {cardInfo?.images?.[0] ? (
  <img
  src={proxiedImageUrl(cardInfo.images[0])}
@@ -537,7 +545,7 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
  }}
  />
  ) : <span className="text-lg">🎴</span>}
- </div>
+ </button>
  <div>
  <p className="font-medium">{cardName}</p>
  <p className="text-sm text-muted-foreground">数量: {card.quantity}</p>
@@ -687,6 +695,57 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
  </DialogFooter>
  </DialogContent>
  </Dialog>
+
+ {detailCard && (
+ <Dialog open onOpenChange={(open) => { if (!open) setDetailCard(null) }}>
+ <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+ <DialogHeader>
+ <DialogTitle className="flex items-center gap-2 flex-wrap">
+ {detailCard.itemName || '未命名卡牌'}
+ {detailCard.runeCardInfo?.cardNumber && <Badge variant="outline">{detailCard.runeCardInfo.cardNumber}</Badge>}
+ </DialogTitle>
+ <DialogDescription>卡牌效果与详细信息</DialogDescription>
+ </DialogHeader>
+ <div className="grid gap-6 md:grid-cols-[220px_1fr]">
+ <div className="flex items-start justify-center rounded-lg bg-muted/40 p-3">
+ {detailCard.images?.[0] ? (
+ <img src={proxiedImageUrl(detailCard.images[0])} alt={detailCard.itemName}
+ className="max-h-[55vh] w-full rounded-lg object-contain"
+ onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }} />
+ ) : <div className="flex h-64 w-full items-center justify-center text-6xl opacity-20">🎴</div>}
+ </div>
+ <div className="space-y-4">
+ <div className="flex flex-wrap gap-2">
+ {detailCard.rarity && <Badge variant="secondary">{RARITY_MAP[detailCard.rarity] || detailCard.rarity}</Badge>}
+ {detailCard.cardProperty && <Badge>{detailCard.cardProperty}</Badge>}
+ {detailCard.profession && <Badge variant="outline">{detailCard.profession}</Badge>}
+ <Badge variant="outline">费用 {detailCard.manaCost ?? 0}</Badge>
+ </div>
+ <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+ <div><span className="text-muted-foreground">编号：</span>{detailCard.itemNo || '-'}</div>
+ <div><span className="text-muted-foreground">属性：</span>{detailCard.itemType || '-'}</div>
+ <div><span className="text-muted-foreground">系列：</span>{detailCard.setName || '-'}</div>
+ <div><span className="text-muted-foreground">版本：</span>{detailCard.runeCardInfo?.version || '-'}</div>
+ <div><span className="text-muted-foreground">稀有度：</span>{detailCard.originalRarity || detailCard.rarity || '-'}</div>
+ <div><span className="text-muted-foreground">色组：</span>{(detailCard.colorIdentity || []).join('、') || '-'}</div>
+ </div>
+ {detailCard.keywords && detailCard.keywords.length > 0 && (
+ <div className="text-sm"><span className="text-muted-foreground">关键词：</span>{detailCard.keywords.join('、')}</div>
+ )}
+ {detailCard.tags && detailCard.tags.length > 0 && (
+ <div className="text-sm"><span className="text-muted-foreground">标签：</span>{detailCard.tags.join('、')}</div>
+ )}
+ <div>
+ <h4 className="mb-2 text-sm font-semibold">卡牌效果 / 描述</h4>
+ <div className="whitespace-pre-wrap rounded-lg border bg-muted/30 p-4 text-sm leading-relaxed">
+ {detailCard.description ? renderCardDescription(detailCard.description, detailCard.gameType || deck.game) : '暂无效果描述'}
+ </div>
+ </div>
+ </div>
+ </div>
+ </DialogContent>
+ </Dialog>
+ )}
  </>);
 }
 
