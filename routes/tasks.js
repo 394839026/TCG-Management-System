@@ -5,38 +5,8 @@ const UserTask = require('../models/UserTask');
 const User = require('../models/User');
 const { protect, authorize } = require('../middleware/auth');
 
-// 辅助函数：获取周期的开始时间
-function getPeriodStart(taskType) {
-  const now = new Date();
-  const periodStart = new Date(now);
-  
-  if (taskType === 'daily') {
-    periodStart.setHours(0, 0, 0, 0);
-  } else if (taskType === 'weekly') {
-    // 周一作为一周的开始
-    const day = periodStart.getDay();
-    const diff = periodStart.getDate() - day + (day === 0 ? -6 : 1);
-    periodStart.setDate(diff);
-    periodStart.setHours(0, 0, 0, 0);
-  }
-  
-  return periodStart;
-}
-
-// 辅助函数：获取周期的结束时间
-function getPeriodEnd(taskType) {
-  const periodStart = getPeriodStart(taskType);
-  const periodEnd = new Date(periodStart);
-  
-  if (taskType === 'daily') {
-    periodEnd.setHours(23, 59, 59, 999);
-  } else if (taskType === 'weekly') {
-    periodEnd.setDate(periodEnd.getDate() + 6);
-    periodEnd.setHours(23, 59, 59, 999);
-  }
-  
-  return periodEnd;
-}
+// 统一任务进度工具（周期计算、进度更新与完成通知）
+const { getPeriodStart, getPeriodEnd, findUserTask, updateTaskProgress } = require('../utils/taskProgress');
 
 // @route   GET /api/tasks
 // @desc    获取所有可用任务
@@ -56,13 +26,7 @@ router.get('/', protect, async (req, res) => {
     
     // 获取用户在当前周期的任务进度
     const userTaskPromises = tasks.map(async (task) => {
-      const periodStart = getPeriodStart(task.type);
-      
-      let userTask = await UserTask.findOne({
-        userId: req.user._id,
-        taskId: task._id,
-        periodStart: periodStart
-      });
+      let userTask = await findUserTask(req.user._id, task);
       
       return {
         ...task.toObject(),
@@ -101,15 +65,18 @@ router.get('/my', protect, async (req, res) => {
     // 获取用户在当前周期的所有任务进度
     const dailyPeriodStart = getPeriodStart('daily');
     const weeklyPeriodStart = getPeriodStart('weekly');
-    
+    const noPeriodTaskIds = tasks
+      .filter(task => task.type === 'achievement' || task.type === 'one-time')
+      .map(task => task._id);
+
     const userTasks = await UserTask.find({
       userId: req.user._id,
       $or: [
         { periodStart: dailyPeriodStart },
         { periodStart: weeklyPeriodStart },
-        { 'task.type': { $in: ['achievement', 'one-time'] } }
+        { taskId: { $in: noPeriodTaskIds } }
       ]
-    });
+    }).sort({ createdAt: -1 });
     
     // 合并任务和进度
     const result = tasks.map(task => {
@@ -146,14 +113,8 @@ router.post('/:taskId/claim', protect, async (req, res) => {
       return res.status(404).json({ message: '任务不存在' });
     }
     
-    const periodStart = getPeriodStart(task.type);
-    
     // 查找用户的任务进度
-    let userTask = await UserTask.findOne({
-      userId: req.user._id,
-      taskId: task._id,
-      periodStart: periodStart
-    });
+    let userTask = await findUserTask(req.user._id, task);
     
     if (!userTask) {
       return res.status(404).json({ message: '任务进度不存在' });
@@ -316,115 +277,14 @@ router.post('/progress/:action', protect, async (req, res) => {
   try {
     const { action } = req.params;
     const { inventoryItemId, cardType, gameType, count = 1 } = req.body;
-    
-    const now = new Date();
-    
-    // 获取所有相关的任务
-    const tasks = await Task.find({
-      isActive: true,
-      'target.action': action,
-      $or: [
-        { validUntil: { $exists: false } },
-        { validUntil: { $gte: now } }
-      ]
+    const result = await updateTaskProgress(req.user._id, action, count, {
+      inventoryItemId, cardType, gameType
     });
-    
-    if (tasks.length === 0) {
-      return res.json({
-        success: true,
-        message: '没有需要更新的任务',
-        data: { updated: 0 }
-      });
-    }
-    
-    let updatedCount = 0;
-    let completedTasks = [];
-    
-    for (const task of tasks) {
-      // 检查额外的条件（如果有的话）
-      let shouldUpdate = true;
-      
-      if (task.target.inventoryItemId && 
-          task.target.inventoryItemId.toString() !== inventoryItemId?.toString()) {
-        shouldUpdate = false;
-      }
-      if (task.target.cardType && task.target.cardType !== cardType) {
-        shouldUpdate = false;
-      }
-      if (task.target.gameType && task.target.gameType !== gameType) {
-        shouldUpdate = false;
-      }
-      
-      if (!shouldUpdate) continue;
-      
-      const periodStart = getPeriodStart(task.type);
-      const periodEnd = getPeriodEnd(task.type);
-      
-      // 查找或创建用户任务
-      let userTask = await UserTask.findOne({
-        userId: req.user._id,
-        taskId: task._id,
-        periodStart: periodStart
-      });
-      
-      if (!userTask) {
-        userTask = new UserTask({
-          userId: req.user._id,
-          taskId: task._id,
-          progress: 0,
-          status: 'not-started',
-          periodStart: periodStart,
-          periodEnd: periodEnd
-        });
-      }
-      
-      // 检查是否已经领取过奖励（一次性任务
-      if (task.type === 'achievement' || task.type === 'one-time') {
-        const claimedTask = await UserTask.findOne({
-          userId: req.user._id,
-          taskId: task._id,
-          status: 'claimed'
-        });
-        if (claimedTask) continue;
-      }
-      
-      // 检查是否已经完成但未领取
-      if (userTask.status === 'completed' || userTask.status === 'claimed') {
-        continue;
-      }
-      
-      // 更新进度
-      userTask.progress = Math.min(
-        userTask.progress + count,
-        task.target.value
-      );
-      
-      // 更新状态
-      if (userTask.progress >= task.target.value) {
-        userTask.status = 'completed';
-        userTask.completedAt = new Date();
-        completedTasks.push({
-          taskId: task._id,
-          taskName: task.name,
-          rewards: task.rewards
-        });
-      } else if (userTask.progress > 0) {
-        userTask.status = 'in-progress';
-      } else {
-        userTask.status = 'not-started';
-      }
-      
-      await userTask.save();
-      updatedCount++;
-    }
-    
+
     res.json({
       success: true,
       message: '任务进度更新成功',
-      data: {
-        updated: updatedCount,
-        completedTasks: completedTasks
-      }
+      data: result
     });
   } catch (error) {
     console.error('更新任务进度失败:', error);

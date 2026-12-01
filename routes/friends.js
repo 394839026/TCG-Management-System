@@ -3,6 +3,7 @@ const router = express.Router();
 const { protect } = require('../middleware/auth');
 const User = require('../models/User');
 const Friendship = require('../models/Friendship');
+const { updateTaskProgress } = require('../utils/taskProgress');
 
 // @route   GET /api/friends
 // @desc    获取好友列表
@@ -158,6 +159,7 @@ router.put('/requests/:requestId/accept', protect, async (req, res) => {
 
     friendship.status = 'accepted';
     await friendship.save();
+    await updateTaskProgress(req.user._id, 'add_friend', 1);
 
     res.json({
       success: true,

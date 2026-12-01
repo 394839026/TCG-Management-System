@@ -5,6 +5,7 @@ const { protect } = require('../middleware/auth');
 const TradeListing = require('../models/TradeListing');
 const TradeMessage = require('../models/TradeMessage');
 const User = require('../models/User');
+const { updateTaskProgress } = require('../utils/taskProgress');
 const { body, validationResult } = require('express-validator');
 
 // @route   POST /api/trade/listings
@@ -37,6 +38,7 @@ router.post('/listings', protect, [], async (req, res) => {
     });
 
     const savedListing = await listing.save();
+    await updateTaskProgress(req.user._id, 'create_trade', 1);
 
     console.log('✅ 订单创建成功:', savedListing._id);
 
