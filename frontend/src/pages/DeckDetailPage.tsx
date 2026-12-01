@@ -142,26 +142,53 @@ const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
  queryFn: () => deckService.getById(id!),
  });
  
- const { data: inventoryData } = useQuery({
+ // 卡池接口按游戏返回全量卡牌（模板接口只取 2000 条，覆盖不到全部卡牌）
+const { data: poolData } = useQuery({
+ queryKey: ['deckDetailCardPool', deckData?.data?.game || 'all'],
+ queryFn: () => inventoryService.getCardPool({ gameType: deckData?.data?.game || 'all' }),
+ enabled: !!deckData?.data?.game,
+});
+const { data: inventoryData } = useQuery({
  queryKey: ['inventoryTemplates'],
  queryFn: () => inventoryService.getAllTemplates({ limit: 2000 }),
- });
- 
- const inventory: InventoryItem[] = inventoryData?.data || [];
- 
- // 兼容两种卡组数据：字符串 ID（新格式）与对象 { name }（旧格式/API 直接创建）
- const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
-   if (cardRef && typeof cardRef === 'object') {
-     const name = cardRef.itemName || cardRef.name || '';
-     const info = inventory.find(i =>
-       String(i._id) === String(cardRef._id || cardRef.id || '') || i.itemName === name);
-     return { name: info?.itemName || name || '未知卡牌', info };
-   }
-   const id = String(cardRef ?? '');
-   const info = inventory.find(i => String(i._id) === id);
-   return { name: info?.itemName || (id ? `卡牌 #${id.slice(0, 8)}` : '未知卡牌'), info };
- };
- 
+});
+
+// 卡池为主（全量），模板补充 value 等字段
+const inventory: InventoryItem[] = (() => {
+ const byId = new Map<string, any>();
+ for (const card of (poolData?.data || []) as any[]) {
+   if (card?.id) byId.set(String(card.id), {
+     _id: card.id, id: card.id, itemName: card.itemName, rarity: card.rarity,
+     cardProperty: card.cardProperty, value: 0, itemType: card.itemType,
+   });
+ }
+ for (const card of (inventoryData?.data || []) as InventoryItem[]) {
+   if (!card?._id) continue;
+   const id = String(card._id);
+   const prev = byId.get(id) || {};
+   byId.set(id, { ...prev, ...card, value: card.value ?? prev.value ?? 0 });
+ }
+ return [...byId.values()] as InventoryItem[];
+})();
+const inventoryByName = new Map<string, InventoryItem>();
+for (const card of inventory) {
+ if (card.itemName && !inventoryByName.has(card.itemName)) inventoryByName.set(card.itemName, card);
+}
+
+// 兼容两种卡组数据：字符串 ID（新格式）与对象 { name }（旧格式/API 直接创建）
+const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
+  if (cardRef && typeof cardRef === 'object') {
+    const name = cardRef.itemName || cardRef.name || '';
+    const info = (cardRef._id || cardRef.id
+      ? inventory.find(i => String(i._id) === String(cardRef._id || cardRef.id))
+      : undefined) || inventoryByName.get(name);
+    return { name: info?.itemName || name || '未知卡牌', info };
+  }
+  const id = String(cardRef ?? '');
+  const info = inventory.find(i => String(i._id) === id);
+  return { name: info?.itemName || (id ? `卡牌 #${id.slice(0, 8)}` : '未知卡牌'), info };
+};
+
  const deck: Deck = deckData?.data || {} as Deck;
  
  // 计算卡组类型分布数据
