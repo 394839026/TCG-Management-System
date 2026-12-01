@@ -110,6 +110,10 @@ const deckSchema = new mongoose.Schema({
     type: Boolean, 
     default: false 
   },
+  builtFromInventory: {
+    type: Boolean,
+    default: false
+  },
   isFavorite: { 
     type: Boolean, 
     default: false 

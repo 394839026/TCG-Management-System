@@ -288,6 +288,7 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
         sideDeck,
         tokens: [],
         isPublic: deck?.isPublic || false,
+        builtFromInventory: useInventory,
       }
       if (deck?._id) return deckService.update(deck._id, payload)
       return deckService.create(payload)
@@ -295,7 +296,9 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['decks'] })
       queryClient.invalidateQueries({ queryKey: ['decks', 'building'] })
-      toast.success('卡组已保存')
+      queryClient.invalidateQueries({ queryKey: ['inventory'], exact: false })
+      queryClient.invalidateQueries({ queryKey: ['inventoryStats'] })
+      toast.success(useInventory ? '卡组已保存，已从电子卡册扣除卡牌' : '卡组已保存')
       onDone()
     },
     onError: (error: any) => {

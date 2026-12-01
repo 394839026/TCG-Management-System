@@ -3,6 +3,9 @@ const router = express.Router();
 const { protect } = require('../middleware/auth');
 const abac = require('../middleware/abac');
 const Deck = require('../models/Deck');
+const UserInventory = require('../models/UserInventory');
+const InventoryItem = require('../models/Inventory');
+const { executeWithUserLock } = require('../middleware/concurrencyControl');
 const Task = require('../models/Task');
 const UserTask = require('../models/UserTask');
 const { body, validationResult } = require('express-validator');
@@ -69,6 +72,98 @@ const validateRuneDeck = (deck) => {
   return { isValid: errors.length === 0, errors, warnings };
 };
 
+// 统计卡组各分区按卡牌模板汇总的数量
+function cardTotalsFromDeck(deck) {
+  const totals = new Map();
+  const addEntries = (entries) => {
+    for (const entry of entries || []) {
+      const id = String(entry.card?._id || entry.card || '');
+      if (!id || id === 'undefined' || id === 'null') continue;
+      const quantity = Number(entry.quantity) || 0;
+      if (quantity <= 0) continue;
+      totals.set(id, (totals.get(id) || 0) + quantity);
+    }
+  };
+  ['legend', 'mainDeck', 'sideDeck', 'battlefield', 'runes', 'tokens'].forEach(section => addEntries(deck?.[section]));
+  if (totals.size === 0) addEntries(deck?.cards);
+  return totals;
+}
+
+// 按卡组新旧差异调整电子卡册：正数为扣减，负数为退回
+async function applyDeckInventoryChange(userId, oldTotals, newTotals, useInventory) {
+  return executeWithUserLock(userId, async () => {
+    const returns = new Map();
+    const deductions = new Map();
+
+    if (!useInventory) {
+      // 原来占用库存的卡全部退回
+      for (const [id, quantity] of oldTotals) if (quantity > 0) returns.set(id, quantity);
+    } else {
+      const ids = new Set([...oldTotals.keys(), ...newTotals.keys()]);
+      for (const id of ids) {
+        const delta = (newTotals.get(id) || 0) - (oldTotals.get(id) || 0);
+        if (delta > 0) deductions.set(id, delta);
+        else if (delta < 0) returns.set(id, -delta);
+      }
+    }
+
+    // 先校验所有扣减，避免部分扣减后才发现不足
+    if (deductions.size > 0) {
+      const records = await UserInventory.find({
+        userId,
+        inventoryItemId: { $in: [...deductions.keys()] }
+      }).lean();
+      const owned = new Map(records.map(record => [String(record.inventoryItemId), record.quantity || 0]));
+      for (const [id, quantity] of deductions) {
+        if ((owned.get(id) || 0) < quantity) {
+          const card = await InventoryItem.findById(id).select('itemName').lean();
+          throw new Error(`INSUFFICIENT_INVENTORY:电子卡册中「${card?.itemName || '卡牌'}」不足，需要 ${quantity} 张`);
+        }
+      }
+    }
+
+    const applied = [];
+    for (const [id, quantity] of returns) {
+      await UserInventory.findOneAndUpdate(
+        { userId, inventoryItemId: id },
+        { $inc: { quantity } },
+        { upsert: true }
+      );
+      applied.push({ id, delta: quantity });
+    }
+    for (const [id, quantity] of deductions) {
+      const updated = await UserInventory.findOneAndUpdate(
+        { userId, inventoryItemId: id, quantity: { $gte: quantity } },
+        { $inc: { quantity: -quantity } },
+        { new: true }
+      );
+      if (!updated) {
+        for (const op of applied.reverse()) {
+          await UserInventory.findOneAndUpdate(
+            { userId, inventoryItemId: op.id },
+            { $inc: { quantity: -op.delta } }
+          );
+        }
+        throw new Error('INSUFFICIENT_INVENTORY:电子卡册库存不足');
+      }
+      applied.push({ id, delta: -quantity });
+    }
+    return applied;
+  });
+}
+
+async function rollbackDeckInventoryChange(userId, applied) {
+  if (!applied?.length) return;
+  await executeWithUserLock(userId, async () => {
+    for (const op of applied) {
+      await UserInventory.findOneAndUpdate(
+        { userId, inventoryItemId: op.id },
+        { $inc: { quantity: -op.delta } }
+      );
+    }
+  });
+}
+
 // @route   POST /api/decks
 // @desc    创建卡组
 // @access  Private
@@ -86,6 +181,7 @@ router.post('/', protect, [
     }
 
     const { name, game, type, format, description, tags, isPublic, cards, legend, mainDeck, sideDeck, battlefield, runes, tokens } = req.body;
+    const useInventory = req.body.builtFromInventory === true;
     console.log('解析后的游戏类型:', game);
     
     // 符文战场验证
@@ -99,6 +195,17 @@ router.post('/', protect, [
       }
     }
 
+    // 使用库存构筑时先校验并扣减电子卡册
+    let appliedInventory = [];
+    if (useInventory) {
+      appliedInventory = await applyDeckInventoryChange(
+        req.user._id,
+        new Map(),
+        cardTotalsFromDeck(req.body),
+        true
+      );
+    }
+
     const deck = new Deck({
       name,
       game,
@@ -108,6 +215,7 @@ router.post('/', protect, [
       tags,
       owner: req.user._id,
       isPublic: isPublic || false,
+      builtFromInventory: useInventory,
       legend: legend || [],
       mainDeck: mainDeck || [],
       sideDeck: sideDeck || [],
@@ -117,7 +225,12 @@ router.post('/', protect, [
       cards: cards || [] // 兼容旧格式
     });
 
-    await deck.save();
+    try {
+      await deck.save();
+    } catch (saveError) {
+      await rollbackDeckInventoryChange(req.user._id, appliedInventory);
+      throw saveError;
+    }
     console.log('卡组保存成功');
     
     // 更新任务进度
@@ -133,6 +246,9 @@ router.post('/', protect, [
     });
   } catch (error) {
     console.error('创建卡组错误:', error);
+    if (error.message?.startsWith('INSUFFICIENT_INVENTORY:')) {
+      return res.status(400).json({ message: error.message.replace('INSUFFICIENT_INVENTORY:', '') });
+    }
     res.status(500).json({ message: '服务器错误' });
   }
 });
@@ -262,7 +378,13 @@ router.put('/:id', protect, abac({ resource: 'deck', actions: ['write'] }), asyn
     }
     
     console.log('找到卡组:', deck._id, '当前游戏类型:', deck.game);
-    
+
+    const wasBuiltFromInventory = deck.builtFromInventory === true;
+    const oldInventoryTotals = wasBuiltFromInventory ? cardTotalsFromDeck(deck) : new Map();
+    const useInventory = req.body.builtFromInventory !== undefined
+      ? req.body.builtFromInventory === true
+      : wasBuiltFromInventory;
+
     // 符文战场验证 - 只在明确是符文战场游戏时验证
     const effectiveGame = game || deck.game;
     if (effectiveGame === 'rune') {
@@ -302,9 +424,23 @@ router.put('/:id', protect, abac({ resource: 'deck', actions: ['write'] }), asyn
     if (battlefield !== undefined) deck.battlefield = battlefield;
     if (runes !== undefined) deck.runes = runes;
     if (tokens !== undefined) deck.tokens = tokens;
+    deck.builtFromInventory = useInventory;
 
-    console.log('准备保存卡组');
-    await deck.save();
+    // 按卡组差异调整电子卡册，失败时回滚库存变动
+    let appliedInventory = [];
+    try {
+      appliedInventory = await applyDeckInventoryChange(
+        req.user._id,
+        oldInventoryTotals,
+        cardTotalsFromDeck(deck),
+        useInventory
+      );
+      console.log('准备保存卡组');
+      await deck.save();
+    } catch (saveError) {
+      await rollbackDeckInventoryChange(req.user._id, appliedInventory);
+      throw saveError;
+    }
     console.log('卡组保存成功');
 
     res.json({
@@ -315,6 +451,9 @@ router.put('/:id', protect, abac({ resource: 'deck', actions: ['write'] }), asyn
   } catch (error) {
     console.error('更新卡组错误:', error);
     console.error('错误详情:', error.message);
+    if (error.message?.startsWith('INSUFFICIENT_INVENTORY:')) {
+      return res.status(400).json({ message: error.message.replace('INSUFFICIENT_INVENTORY:', '') });
+    }
     if (error.name === 'ValidationError') {
       const validationErrors = Object.values(error.errors).map(err => ({ msg: err.message }));
       return res.status(400).json({ message: '数据验证失败', errors: validationErrors });
@@ -333,7 +472,22 @@ router.delete('/:id', protect, abac({ resource: 'deck', actions: ['delete'] }), 
       return res.status(404).json({ message: '卡组不存在' });
     }
 
-    await deck.deleteOne();
+    // 使用库存构筑的卡组，删除时把卡牌退回电子卡册
+    let appliedInventory = [];
+    if (deck.builtFromInventory) {
+      appliedInventory = await applyDeckInventoryChange(
+        req.user._id,
+        cardTotalsFromDeck(deck),
+        new Map(),
+        false
+      );
+    }
+    try {
+      await deck.deleteOne();
+    } catch (deleteError) {
+      await rollbackDeckInventoryChange(req.user._id, appliedInventory);
+      throw deleteError;
+    }
 
     res.json({
       success: true,
@@ -341,6 +495,9 @@ router.delete('/:id', protect, abac({ resource: 'deck', actions: ['delete'] }), 
     });
   } catch (error) {
     console.error('删除卡组错误:', error);
+    if (error.message?.startsWith('INSUFFICIENT_INVENTORY:')) {
+      return res.status(400).json({ message: error.message.replace('INSUFFICIENT_INVENTORY:', '') });
+    }
     res.status(500).json({ message: '服务器错误' });
   }
 });

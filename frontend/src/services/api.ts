@@ -736,6 +736,7 @@ export interface Deck {
   // 旧格式兼容
   cards?: Array<{ card: string; quantity: number; sideboard?: boolean }>;
   isPublic: boolean;
+  builtFromInventory?: boolean;
   likes: string[];
   stats?: { winRate: number; matches: number };
   createdAt: string;
