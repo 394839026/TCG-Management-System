@@ -144,6 +144,7 @@ export function InventoryPage() {
   const queryClient = useQueryClient()
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [pendingUpdates, setPendingUpdates] = useState<Record<string, number>>({})
+  const [detailItem, setDetailItem] = useState<InventoryItem | null>(null)
 
   // Debounced search
   useEffect(() => {
@@ -559,17 +560,24 @@ export function InventoryPage() {
             <Card key={item.id} className="overflow-hidden card-hover group">
               <div className={`aspect-[3/4] bg-gradient-to-br ${getBackgroundGradient(item.gameType)} relative overflow-hidden`}>
                 {item.images && item.images.length > 0 ? (
-                  <img
-                    src={proxiedImageUrl(item.images[0])}
-                    alt={item.itemName}
-                    loading="lazy"
-                    decoding="async"
-                    onError={(e) => {
-                      const img = e.currentTarget
-                      if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg'
-                    }}
-                    className="w-full h-full object-contain"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => setDetailItem(item)}
+                    className="block w-full h-full cursor-pointer"
+                    title="查看卡牌详情"
+                  >
+                    <img
+                      src={proxiedImageUrl(item.images[0])}
+                      alt={item.itemName}
+                      loading="lazy"
+                      decoding="async"
+                      onError={(e) => {
+                        const img = e.currentTarget
+                        if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg'
+                      }}
+                      className="w-full h-full object-contain"
+                    />
+                  </button>
                 ) : (
                   <div className="absolute inset-0 flex items-center justify-center">
                     <span className="text-6xl opacity-20">🎴</span>
@@ -774,6 +782,92 @@ export function InventoryPage() {
             下一页
           </Button>
         </div>
+      )}
+
+      {/* 卡牌详情 */}
+      {detailItem && (
+        <Dialog open onOpenChange={(open) => { if (!open) setDetailItem(null) }}>
+          <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 flex-wrap">
+                {detailItem.itemName || detailItem.name || '未命名卡牌'}
+                {detailItem.runeCardInfo?.cardNumber && (
+                  <Badge variant="outline">{detailItem.runeCardInfo.cardNumber}</Badge>
+                )}
+              </DialogTitle>
+              <DialogDescription>点击卡图查看完整效果与卡牌信息</DialogDescription>
+            </DialogHeader>
+
+            <div className="grid gap-6 md:grid-cols-[260px_1fr]">
+              <div className="flex items-start justify-center rounded-lg bg-muted/40 p-3">
+                {detailItem.images?.[0] ? (
+                  <img
+                    src={proxiedImageUrl(detailItem.images[0])}
+                    alt={detailItem.itemName}
+                    className="max-h-[60vh] w-full rounded-lg object-contain"
+                    onError={(e) => {
+                      const img = e.currentTarget
+                      if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg'
+                    }}
+                  />
+                ) : (
+                  <div className="flex h-80 w-full items-center justify-center text-6xl opacity-20">🎴</div>
+                )}
+              </div>
+
+              <div className="space-y-4">
+                <div className="flex flex-wrap gap-2">
+                  <Badge variant="secondary">{getRarityDisplayForItem(detailItem)}</Badge>
+                  <Badge variant="outline">{getItemTypeDisplay(detailItem.itemType)}</Badge>
+                  {detailItem.cardProperty && <Badge>{detailItem.cardProperty}</Badge>}
+                  {detailItem.profession && <Badge>{detailItem.profession}</Badge>}
+                  <Badge variant="outline">费用 {detailItem.manaCost ?? 0}</Badge>
+                  {detailItem.colorIdentity?.map(color => (
+                    <Badge key={color} className={COLOR_IDENTITY_MAP[color]?.color || ''}>
+                      {COLOR_IDENTITY_MAP[color]?.name || color}
+                    </Badge>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+                  <div><span className="text-muted-foreground">编号：</span>{detailItem.itemNo || '-'}</div>
+                  <div><span className="text-muted-foreground">所属 IP：</span>{getGameTypes(detailItem.gameType).map(t => GAME_TYPE_MAP[t]?.name || t).join('、') || '-'}</div>
+                  <div><span className="text-muted-foreground">系列：</span>{detailItem.setName || '-'}</div>
+                  <div><span className="text-muted-foreground">版本：</span>{detailItem.version || detailItem.runeCardInfo?.version || '-'}</div>
+                  <div><span className="text-muted-foreground">语言：</span>{detailItem.language || '-'}</div>
+                  <div><span className="text-muted-foreground">品相：</span>{detailItem.condition || '-'}</div>
+                  <div><span className="text-muted-foreground">持有数量：</span>{getDisplayQuantity(detailItem)}</div>
+                  <div><span className="text-muted-foreground">使用中：</span>{getUsedQuantity(detailItem)}</div>
+                  <div><span className="text-muted-foreground">可用：</span>{getAvailableQuantity(detailItem)}</div>
+                  <div><span className="text-muted-foreground">价值：</span>{formatCurrency(detailItem.userValue ?? detailItem.value)}</div>
+                  <div><span className="text-muted-foreground">存放位置：</span>{detailItem.storageLocation || '-'}</div>
+                  <div><span className="text-muted-foreground">获取来源：</span>{detailItem.acquisitionSource || '-'}</div>
+                </div>
+
+                {detailItem.keywords && detailItem.keywords.length > 0 && (
+                  <div className="text-sm">
+                    <span className="text-muted-foreground">关键词：</span>
+                    {detailItem.keywords.join('、')}
+                  </div>
+                )}
+
+                {detailItem.tags && detailItem.tags.length > 0 && (
+                  <div className="text-sm">
+                    <span className="text-muted-foreground">标签：</span>
+                    {detailItem.tags.join('、')}
+                  </div>
+                )}
+
+                <div>
+                  <h4 className="mb-2 text-sm font-semibold">卡牌效果 / 描述</h4>
+                  <div className="whitespace-pre-wrap rounded-lg border bg-muted/30 p-4 text-sm leading-relaxed">
+                    {detailItem.description || '暂无效果描述'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
 
       <UserInventoryEditDialog
