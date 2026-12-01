@@ -79,6 +79,12 @@ const VERSION_LABELS: Record<string, string> = {
   RAD: '辉耀群星',
   OGS: '起源·试炼之地',
   ARC: '双城之战主题礼盒',
+  FND: '超前试玩',
+  KDA: 'KDA礼盒',
+  T1A: 'T1玩家礼盒',
+  T1S: 'T1签名礼盒',
+  SGN: '花园礼盒',
+  W26: '26年城市赛奖励',
 };
 
 const baseTypeOptions = [
