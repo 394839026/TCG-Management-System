@@ -167,6 +167,7 @@ export function InventoryPage() {
         version: '',
         cardProperty: [],
         colorIdentity: [],
+        profession: [],
         setName: '',
       })
     }
