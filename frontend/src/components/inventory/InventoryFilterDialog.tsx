@@ -76,10 +76,14 @@ const versionOptions = [
   { value: 'P', label: 'P' },
 ];
 
-const typeOptions = [
+const baseTypeOptions = [
   { value: 'card', label: '卡牌' },
   { value: 'booster', label: '补充包' },
   { value: 'accessory', label: '周边' },
+];
+
+// 影之诗进化对决专属类型，其他 IP 下不应出现
+const sveTypeOptions = [
   { value: '随从·进化', label: '随从·进化' },
   { value: '随从·代币', label: '随从·代币' },
   { value: '法术·代币', label: '法术·代币' },
@@ -91,6 +95,11 @@ const typeOptions = [
   { value: '法术·上级', label: '法术·上级' },
   { value: '护符·进化', label: '护符·进化' },
 ];
+
+const getTypeOptionsForGame = (game?: string) => {
+  if (game === 'shadowverse-evolve' || !game) return [...baseTypeOptions, ...sveTypeOptions];
+  return baseTypeOptions;
+};
 
 const cardPropertyOptions = [
   { value: '传奇', label: '传奇' },
@@ -117,6 +126,7 @@ const colorIdentityOptions = [
 export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }: InventoryFilterDialogProps) {
   const [filters, setFilters] = useState<FilterState>(currentFilters);
   const activeGame = selectedGame || filters.gameType || '';
+  const typeOptions = getTypeOptionsForGame(activeGame);
 
   const { data: setsData } = useQuery({
     queryKey: ['inventorySets', activeGame],
@@ -135,6 +145,15 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
       rarity: prev.rarity.filter(r => getRarityOptionsForGame(selectedGame || '').includes(r)),
     }));
   }, [selectedGame]);
+
+  // 切换 IP 后移除不属于该 IP 的卡牌类型筛选
+  useEffect(() => {
+    const allowed = new Set(getTypeOptionsForGame(activeGame).map(option => option.value));
+    setFilters(prev => {
+      const next = prev.itemType.filter(value => allowed.has(value));
+      return next.length === prev.itemType.length ? prev : { ...prev, itemType: next };
+    });
+  }, [activeGame]);
 
   // 根据选择的游戏获取对应的稀有度值列表
   const getRarityOptionsForGame = (game?: string) => {
