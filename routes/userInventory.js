@@ -218,7 +218,7 @@ router.delete('/clear-all', protect, async (req, res) => {
     const result = await UserInventory.deleteMany({ userId: req.user._id });
     res.json({
       success: true,
-      message: `已清空 ${result.deletedCount} 条个人库存数据`
+      message: `已清空 ${result.deletedCount} 条电子卡册数据`
     });
   } catch (error) {
     console.error(error);

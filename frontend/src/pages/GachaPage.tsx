@@ -574,7 +574,7 @@ export function GachaPage() {
     setDrawHistory([]);
   };
 
-  // 将本次抽卡结果领取到个人库存；同一卡牌模板只允许领取一次（服务端再次校验）
+  // 将本次抽卡结果领取到电子卡册；同一卡牌模板只允许领取一次（服务端再次校验）
   const claimDrawsToInventory = async () => {
     const draws = showResult ? currentDraws : drawHistory;
     const cardIds = [...new Set(draws.map(d => d.card.id).filter(id => !claimedCards.has(id)))];

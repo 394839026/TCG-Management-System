@@ -298,7 +298,7 @@ router.delete('/clear-all',
       const result = await InventoryItem.deleteMany(query);
       res.json({
         success: true,
-        message: `已清空 ${result.deletedCount} 条数据，相关个人库存记录已同步清理`
+        message: `已清空 ${result.deletedCount} 条数据，相关电子卡册记录已同步清理`
       });
     } catch (error) {
       console.error(error);
@@ -1016,7 +1016,7 @@ router.delete('/:id', protect, async (req, res) => {
 
     res.json({
       success: true,
-      message: '物品已删除，相关个人库存记录已同步清理'
+      message: '物品已删除，相关电子卡册记录已同步清理'
     });
   } catch (error) {
       console.error(error);

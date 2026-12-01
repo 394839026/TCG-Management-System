@@ -441,7 +441,7 @@ router.get('/stats', protect, async (req, res) => {
 });
 
 // @route   POST /api/gacha-user/claim-inventory
-// @desc    将抽卡结果领取到个人库存（按模板去重，同一模板仅领取一次）
+// @desc    将抽卡结果领取到电子卡册（按模板去重，同一模板仅领取一次）
 // @access  Private
 router.post('/claim-inventory', protect, async (req, res) => {
   try {

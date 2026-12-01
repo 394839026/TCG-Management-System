@@ -67,7 +67,7 @@ export function DeckBuildingPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">卡组构筑</h1>
-          <p className="text-muted-foreground mt-1">使用你的个人库存构筑卡组</p>
+          <p className="text-muted-foreground mt-1">使用你的电子卡册构筑卡组</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => { setEditingDeck(null); setFormOpen(true) }}>
@@ -159,7 +159,7 @@ export function DeckBuildingPage() {
           <DialogHeader>
             <DialogTitle>确认删除</DialogTitle>
             <DialogDescription>
-              您确定要删除这个构筑吗？此操作无法撤销。卡组中的卡牌来自全局卡牌库，删除不会影响您的个人库存。
+              您确定要删除这个构筑吗？此操作无法撤销。卡组中的卡牌来自全局卡牌库，删除不会影响您的电子卡册。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

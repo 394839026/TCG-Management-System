@@ -344,7 +344,7 @@ export function ShopManagementPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['shopInventory', shopId] })
       queryClient.invalidateQueries({ queryKey: ['userInventory'] })
-      toast.success('物品已从店铺库存移除并还回个人库存')
+      toast.success('物品已从店铺库存移除并还回电子卡册')
     },
     onError: (error: any) => {
       toast.error(error?.response?.data?.message || '移除失败')
@@ -1608,7 +1608,7 @@ export function ShopManagementPage() {
             <DialogTitle>添加物品到店铺库存</DialogTitle>
           </DialogHeader>
           <div className="py-4 space-y-4">
-            <p className="text-sm text-muted-foreground">从您的个人库存中选择物品添加到店铺</p>
+            <p className="text-sm text-muted-foreground">从您的电子卡册中选择物品添加到店铺</p>
 
             {/* 搜索和过滤 */}
             <div className="space-y-3">
@@ -1671,7 +1671,7 @@ export function ShopManagementPage() {
             <div className="space-y-2 max-h-96 overflow-y-auto">
               {userInventory.length === 0 ? (
                 <p className="text-center text-muted-foreground py-8">
-                  {userInventorySearch ? '没有找到匹配的物品' : '您的个人库存中没有物品'}
+                  {userInventorySearch ? '没有找到匹配的物品' : '您的电子卡册中没有物品'}
                 </p>
               ) : (
                 userInventory.map((item: any) => (

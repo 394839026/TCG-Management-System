@@ -161,7 +161,7 @@ async function clearAll() {
   console.log('\n[6/8] 创建任务与悬赏令');
   const tasks = await Task.insertMany([
     {
-      name: '每日整理库存', description: '在个人库存中新增 1 张卡牌', type: 'daily', category: 'inventory',
+      name: '每日整理库存', description: '在电子卡册中新增 1 张卡牌', type: 'daily', category: 'inventory',
       target: { action: 'add_item', value: 1 }, rewards: { exp: 20, points: 10, coins: 50 }, isActive: true, sortOrder: 1
     },
     {

@@ -100,7 +100,7 @@ export function AddTeamInventoryDialog({ open, onOpenChange, onAddItem }: Omit<P
       <DialogContent className="max-w-3xl">
         <DialogHeader>
           <DialogTitle>添加物品到战队库存</DialogTitle>
-          <DialogDescription>从您的个人库存中选择要添加到战队共享库存的物品</DialogDescription>
+          <DialogDescription>从您的电子卡册中选择要添加到战队共享库存的物品</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">

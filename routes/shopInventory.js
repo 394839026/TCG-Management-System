@@ -25,22 +25,22 @@ router.get('/:shopId/inventory', protect, abac({ resource: 'shop', actions: ['re
     const oldInventory = await Inventory.find({ relatedShop: shopId });
     console.log('找到旧格式的店铺库存项:', oldInventory.length);
     
-    // 如果有旧数据，先还回个人库存，然后删除旧数据
+    // 如果有旧数据，先还回电子卡册，然后删除旧数据
     if (oldInventory.length > 0) {
       console.log('开始清理旧数据...');
       for (const oldItem of oldInventory) {
-        // 把物品还回个人库存
+        // 把物品还回电子卡册
         const userInventory = await Inventory.findOne({
           _id: oldItem._id,
           userId: req.user._id
         });
         
         if (userInventory) {
-          // 恢复个人库存的 inShop 状态
+          // 恢复电子卡册的 inShop 状态
           userInventory.inShop = false;
           userInventory.relatedShop = undefined;
           await userInventory.save();
-          console.log('已还回个人库存:', oldItem.itemName);
+          console.log('已还回电子卡册:', oldItem.itemName);
         }
         
         // 然后删除旧格式的店铺库存标记
@@ -133,14 +133,14 @@ router.post('/:shopId/inventory', protect, abac({ resource: 'shop', actions: ['w
       return res.status(404).json({ message: '物品不存在' });
     }
 
-    // 原子扣减个人库存，避免并发超扣
+    // 原子扣减电子卡册，避免并发超扣
     const userInventory = await UserInventory.findOneAndUpdate(
       { userId: req.user._id, inventoryItemId, quantity: { $gte: quantity } },
       { $inc: { quantity: -quantity } },
       { new: true }
     );
     if (!userInventory) {
-      return res.status(400).json({ message: '您的个人库存中没有足够数量的该物品' });
+      return res.status(400).json({ message: '您的电子卡册中没有足够数量的该物品' });
     }
 
     // 检查是否已存在店铺库存（使用 shop 和 template 字段）
@@ -208,7 +208,7 @@ router.delete('/:shopId/inventory/:itemId', protect, abac({ resource: 'shop', ac
       return res.status(404).json({ message: '物品不存在于该店铺' });
     }
 
-    // 退回原提供者，避免操作者借他人店铺库存套取个人库存
+    // 退回原提供者，避免操作者借他人店铺库存套取电子卡册
     const returnUserId = shopItem.addedBy || req.user._id;
     let userInventory = await UserInventory.findOne({
       userId: returnUserId,
@@ -216,26 +216,26 @@ router.delete('/:shopId/inventory/:itemId', protect, abac({ resource: 'shop', ac
     });
     
     if (userInventory) {
-      // 把数量还回个人库存
+      // 把数量还回电子卡册
       userInventory.quantity += shopItem.quantity;
       await userInventory.save();
-      console.log('已将物品还回个人库存');
+      console.log('已将物品还回电子卡册');
     } else {
-      // 如果用户没有个人库存记录，则创建一个
+      // 如果用户没有电子卡册记录，则创建一个
       userInventory = new UserInventory({
         userId: returnUserId,
         inventoryItemId: shopItem.template,
         quantity: shopItem.quantity
       });
       await userInventory.save();
-      console.log('已为用户创建个人库存记录');
+      console.log('已为用户创建电子卡册记录');
     }
 
     await ShopInventoryItem.findByIdAndDelete(itemId);
 
     res.json({
       success: true,
-      message: '物品已从店铺库存移除并还回个人库存'
+      message: '物品已从店铺库存移除并还回电子卡册'
     });
   } catch (error) {
     console.error('移除店铺库存错误:', error);
@@ -265,7 +265,7 @@ router.put('/:shopId/inventory/:itemId', protect, abac({ resource: 'shop', actio
       return res.status(404).json({ message: '物品不存在于该店铺' });
     }
 
-    // 库存变化必须由提供者个人库存背书：增加则原子扣减，减少则原子退回
+    // 库存变化必须由提供者电子卡册背书：增加则原子扣减，减少则原子退回
     const delta = quantity - shopItem.quantity;
     if (delta !== 0) {
       const ownerId = shopItem.addedBy || req.user._id;
@@ -275,7 +275,7 @@ router.put('/:shopId/inventory/:itemId', protect, abac({ resource: 'shop', actio
           { $inc: { quantity: -delta } },
           { new: true }
         );
-        if (!updated) return res.status(400).json({ message: '提供者个人库存不足，无法增加店铺库存' });
+        if (!updated) return res.status(400).json({ message: '提供者电子卡册不足，无法增加店铺库存' });
       } else {
         await UserInventory.findOneAndUpdate(
           { userId: ownerId, inventoryItemId: shopItem.template },

@@ -178,7 +178,7 @@ router.post('/init-default', protect, authorize('admin', 'superadmin'), async (r
       },
       {
         name: '添加物品',
-        description: '在个人库存中添加3个物品',
+        description: '在电子卡册中添加3个物品',
         type: 'daily',
         category: 'inventory',
         target: { action: 'add_inventory', value: 3 },
@@ -225,7 +225,7 @@ router.post('/init-default', protect, authorize('admin', 'superadmin'), async (r
       },
       {
         name: '收藏达人',
-        description: '个人库存中拥有50种不同的物品',
+        description: '电子卡册中拥有50种不同的物品',
         type: 'achievement',
         category: 'inventory',
         target: { action: 'unique_items', value: 50 },

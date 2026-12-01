@@ -518,7 +518,7 @@ router.put('/:orderId/complete', protect, abac({ resource: 'shop', actions: ['wr
         return { error: error.message };
       }
 
-      // 获取店铺库存物品信息，用于添加物品到用户个人库存
+      // 获取店铺库存物品信息，用于添加物品到用户电子卡册
       for (const item of claimed.items) {
         const shopInventoryItem = await ShopInventoryItem.findById(item.shopInventoryItem);
         if (!shopInventoryItem) continue;
@@ -552,7 +552,7 @@ router.put('/:orderId/complete', protect, abac({ resource: 'shop', actions: ['wr
         claimed.user,
         'order_completed',
         '订单已完成',
-        `您的订单 ${claimed.orderNumber} 已完成，感谢购买！商品已添加到您的个人库存。`,
+        `您的订单 ${claimed.orderNumber} 已完成，感谢购买！商品已添加到您的电子卡册。`,
         { orderId: claimed._id, shopId: claimed.shop }
       );
 
@@ -569,7 +569,7 @@ router.put('/:orderId/complete', protect, abac({ resource: 'shop', actions: ['wr
 
     res.json({
       success: true,
-      message: '订单已完成，库存已扣减，商品已添加到用户个人库存',
+      message: '订单已完成，库存已扣减，商品已添加到用户电子卡册',
       data: result.order
     });
   } catch (error) {

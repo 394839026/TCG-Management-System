@@ -221,7 +221,7 @@ export function InventoryPage() {
   const clearUserInventoryMutation = useMutation({
     mutationFn: () => inventoryService.clearAll(),
     onSuccess: (data) => {
-      toast.success(data?.message || '个人库存已清空')
+      toast.success(data?.message || '电子卡册已清空')
       queryClient.invalidateQueries({ queryKey: ['inventory'], exact: false })
       queryClient.invalidateQueries({ queryKey: ['inventoryStats'] })
       setClearConfirmOpen(false)
@@ -293,7 +293,7 @@ export function InventoryPage() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-3xl font-bold">个人库存管理</h1>
+          <h1 className="text-3xl font-bold">电子卡册</h1>
           <p className="text-muted-foreground mt-1">管理你的个人卡牌收藏</p>
         </div>
         <Button
@@ -740,7 +740,7 @@ export function InventoryPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="w-5 h-5 text-red-500" />
-              确认清空个人库存？
+              确认清空电子卡册？
             </DialogTitle>
             <DialogDescription>
               此操作将把你所有物品的数量设置为 0。此操作不可逆！

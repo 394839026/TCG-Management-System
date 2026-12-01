@@ -75,7 +75,7 @@ export function DeckFormDialog({ open, onOpenChange, deck, mode = 'building' }: 
   const [tokens, setTokens] = useState<DeckCard[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   
-  // 获取个人库存（构筑模式）或全部模板（编辑模式）
+  // 获取电子卡册（构筑模式）或全部模板（编辑模式）
   const { data: inventoryData } = useQuery({
     queryKey: ['inventory'],
     queryFn: () => inventoryService.getAll({ limit: 2000 }),
@@ -383,7 +383,7 @@ export function DeckFormDialog({ open, onOpenChange, deck, mode = 'building' }: 
           <DialogHeader>
             <DialogTitle>{deck ? (mode === 'building' ? '编辑构筑' : '编辑卡组') : (mode === 'building' ? '新建构筑' : '创建卡组')}</DialogTitle>
             <DialogDescription>
-              {deck ? '修改信息' : (mode === 'building' ? '使用个人库存创建新的构筑' : '使用全部库存模板创建新的卡组')}
+              {deck ? '修改信息' : (mode === 'building' ? '使用电子卡册创建新的构筑' : '使用全部库存模板创建新的卡组')}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">

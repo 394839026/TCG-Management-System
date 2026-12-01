@@ -138,7 +138,7 @@ function App() {
               <Route path="bounties" element={<BountiesPage />} />
               {/* 智库兑换中心页面 */}
               <Route path="platform-store" element={<PlatformStorePage />} />
-              {/* 个人库存页面 */}
+              {/* 电子卡册页面 */}
               <Route path="inventory" element={<InventoryPage />} />
               {/* 我的背包页面 */}
               <Route path="backpack" element={<BackpackPage />} />

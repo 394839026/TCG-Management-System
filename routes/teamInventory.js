@@ -202,7 +202,7 @@ router.post('/:teamId/inventory', protect, [
       return res.status(400).json({ message: '该物品已在战队库存中' });
     }
 
-    // 原子扣减个人库存，避免并发超扣
+    // 原子扣减电子卡册，避免并发超扣
     const UserInventory = require('../models/UserInventory');
     const deducted = await UserInventory.findOneAndUpdate(
       { userId: req.user._id, inventoryItemId, quantity: { $gte: quantity } },

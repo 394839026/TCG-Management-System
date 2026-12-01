@@ -1,6 +1,6 @@
 const { GAME_TYPES, CARD_PROPERTIES, RARITIES, CARD_CONDITIONS } = require('../utils/constants');
 // 库存物品数据模型 - 定义TCG卡牌管理系统的库存物品结构
-// 支持个人库存、全局模板、商店库存等多种场景
+// 支持电子卡册、全局模板、商店库存等多种场景
 
 const mongoose = require('mongoose');
 

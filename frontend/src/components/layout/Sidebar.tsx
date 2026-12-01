@@ -47,7 +47,7 @@ const userNavigation = [
   { name: '个人中心', href: '/dashboard', icon: LayoutDashboard },
   { name: '任务中心', href: '/tasks', icon: Trophy },
   { name: '悬赏令', href: '/bounties', icon: ScrollText },
-  { name: '个人库存管理', href: '/inventory', icon: CreditCard },
+  { name: '电子卡册', href: '/inventory', icon: CreditCard },
   { name: '我的背包', href: '/backpack', icon: Backpack },
   { name: '智库兑换中心', href: '/platform-store', icon: ShoppingCart },
   { name: '卡组构筑', href: '/deck-building', icon: Crown },
