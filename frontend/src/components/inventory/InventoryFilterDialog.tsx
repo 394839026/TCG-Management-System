@@ -6,6 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Filter, X } from 'lucide-react';
+import { isGameVisible } from '@/config/features';
 
 export interface FilterState {
   gameType: string;
@@ -130,6 +131,7 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
   const [filters, setFilters] = useState<FilterState>(currentFilters);
   const activeGame = selectedGame || filters.gameType || '';
   const typeOptions = getTypeOptionsForGame(activeGame);
+  const visibleGameOptions = gameOptions.filter(option => isGameVisible(option.value));
 
   const { data: setsData } = useQuery({
     queryKey: ['inventorySets', activeGame],
@@ -237,7 +239,7 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
             <div>
               <h4 className="font-medium mb-3">IP / 游戏</h4>
               <div className="flex flex-wrap gap-2">
-                {gameOptions.map((game) => (
+                {visibleGameOptions.map((game) => (
                   <label
                     key={game.value || 'all'}
                     className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors ${

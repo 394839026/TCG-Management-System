@@ -3,6 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge'
 import { Construction, Swords } from 'lucide-react'
 import { RuneBattleCalculatorPage } from './RuneBattleCalculatorPage'
+import { isGameVisible } from '@/config/features'
 
 // 后续新 IP 的对战工具在这里追加页签即可，不影响已有工具
 const UPCOMING_GAMES = [
@@ -24,16 +25,21 @@ const UPCOMING_GAMES = [
 ]
 
 export function BattleToolsPage() {
+  const visibleGames = UPCOMING_GAMES.filter(game => isGameVisible(game.id))
+
   return (
     <div className="space-y-4">
       <Tabs defaultValue="rune" className="w-full">
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList
+          className="grid w-full"
+          style={{ gridTemplateColumns: `repeat(${visibleGames.length + 1}, minmax(0, 1fr))` }}
+        >
           <TabsTrigger value="rune" className="gap-2">
             <Swords className="w-4 h-4" />
             符文战场
             <Badge variant="secondary" className="ml-1 text-[10px] px-1.5 py-0">可用</Badge>
           </TabsTrigger>
-          {UPCOMING_GAMES.map(game => (
+          {visibleGames.map(game => (
             <TabsTrigger key={game.id} value={game.id} className="gap-1">
               {game.name}
               <Badge variant="outline" className="ml-1 text-[10px] px-1.5 py-0">规划中</Badge>
@@ -45,7 +51,7 @@ export function BattleToolsPage() {
           <RuneBattleCalculatorPage />
         </TabsContent>
 
-        {UPCOMING_GAMES.map(game => (
+        {visibleGames.map(game => (
           <TabsContent key={game.id} value={game.id} className="mt-4">
             <Card>
               <CardHeader>
