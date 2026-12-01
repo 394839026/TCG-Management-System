@@ -619,7 +619,7 @@ router.post('/batch', protect, async (req, res) => {
 });
 
 // 发布买取悬赏：发布时从本人账号扣除赏金并托管
-router.post('/', protect, async (req, res) => {
+router.post('/', protect, authorize('admin', 'superadmin'), async (req, res) => {
   try {
     const { title, description, buyout = {}, currency = 'coins', amount, validUntil } = req.body;
     const value = Number(amount);

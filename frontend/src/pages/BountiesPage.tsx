@@ -218,6 +218,7 @@ const BountyCard = ({
 
 export function BountiesPage() {
   const { user, setUser } = useAuth()
+  const isAdmin = user?.role === 'admin' || user?.role === 'superadmin'
   const queryClient = useQueryClient()
   const [publishOpen, setPublishOpen] = useState(false)
   const [publishMode, setPublishMode] = useState<'single' | 'batch'>('single')
@@ -394,9 +395,13 @@ export function BountiesPage() {
               <span className="text-green-700">积分 {user.points ?? 0}</span>
             </div>
           )}
-          <Button variant="premium" onClick={() => setPublishOpen(true)}>
-            <Plus className="w-4 h-4 mr-2" />发布悬赏
-          </Button>
+          {isAdmin ? (
+            <Button variant="premium" onClick={() => setPublishOpen(true)}>
+              <Plus className="w-4 h-4 mr-2" />发布悬赏
+            </Button>
+          ) : (
+            <span className="text-sm text-gray-500">仅管理员可发布悬赏</span>
+          )}
         </div>
       </div>
 
