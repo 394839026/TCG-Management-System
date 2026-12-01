@@ -8,8 +8,20 @@ import { ProtectedRoute } from './components/ProtectedRoute'
 import { SuperAdminProtectedRoute } from './components/SuperAdminProtectedRoute'
 import { MainLayout } from './components/layout/MainLayout'
 import { ResponsiveProvider } from './components/layout/ResponsiveLayout'
+import { featureFlags } from './config/features'
 
 import { useAuth } from './contexts/AuthContext'
+
+function FeatureDisabledPage({ title }: { title: string }) {
+  return (
+    <div className="min-h-[60vh] flex items-center justify-center px-4">
+      <div className="max-w-md rounded-xl border border-amber-200 bg-amber-50 p-8 text-center">
+        <h1 className="text-2xl font-bold text-amber-800">{title}已暂时禁用</h1>
+        <p className="mt-3 text-sm text-amber-700">该功能正在调整，入口与相关接口已暂时关闭，已有数据不会丢失。</p>
+      </div>
+    </div>
+  )
+}
 
 const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })))
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage })))
@@ -150,8 +162,8 @@ function App() {
               <Route path="decks" element={<DeckCollectionPage />} />
               {/* 卡组详情页面 */}
               <Route path="decks/:id" element={<DeckDetailPage />} />
-              {/* 抽卡页面 */}
-              <Route path="/gacha" element={<GachaPage />} />
+              {/* 抽卡页面（可通过 VITE_FEATURE_GACHA_ENABLED 暂时禁用） */}
+              <Route path="/gacha" element={featureFlags.gacha ? <GachaPage /> : <FeatureDisabledPage title="抽卡模拟器" />} />
               {/* 对战工具 */}
               <Route path="/battle-tools" element={<BattleToolsPage />} />
               <Route path="/rune-battle-calculator" element={<BattleToolsPage />} />
@@ -238,7 +250,7 @@ function App() {
                 path="gacha-probability"
                 element={
                   <AnalyticsProtectedRoute>
-                    <GachaProbabilityManager />
+                    {featureFlags.gacha ? <GachaProbabilityManager /> : <FeatureDisabledPage title="抽卡概率管理" />}
                   </AnalyticsProtectedRoute>
                 }
               />

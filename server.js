@@ -4,6 +4,7 @@ const cors = require('cors');
 const compression = require('compression');
 const path = require('path');
 const connectDB = require('./config/db');
+const { requireFeature } = require('./config/features');
 
 // 加载环境变量
 dotenv.config();
@@ -81,9 +82,11 @@ app.use('/api/announcements', require('./routes/announcements'));
 app.use('/api/tasks', require('./routes/tasks'));
 app.use('/api/bounties', require('./routes/bounties'));
 app.use('/api/platform-store', require('./routes/platformStore'));
-app.use('/api/gacha', require('./routes/gacha'));
-app.use('/api/gacha-probability', require('./routes/gachaProbability'));
-app.use('/api/gacha-user', require('./routes/gachaUser'));
+// 抽卡模拟器与概率管理：可通过 FEATURE_GACHA_ENABLED=false 暂时禁用
+const gachaGuard = requireFeature('gacha');
+app.use('/api/gacha', gachaGuard, require('./routes/gacha'));
+app.use('/api/gacha-probability', gachaGuard, require('./routes/gachaProbability'));
+app.use('/api/gacha-user', gachaGuard, require('./routes/gachaUser'));
 app.use('/api/inventory-view-requests', require('./routes/inventoryViewRequests'));
 app.use('/api/music', require('./routes/music'));
 app.use('/api/backpack', require('./routes/backpack').router);

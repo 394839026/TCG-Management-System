@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
 import { useResponsive } from '@/hooks/useResponsive'
+import { featureFlags } from '@/config/features'
 import {
   LayoutDashboard,
   CreditCard,
@@ -148,9 +149,10 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
   }
 
   // 显示的导航项
-  const currentNavigation = activeTab === 0 
-    ? userNavigation 
-    : [...adminNavigation, ...(isSuperadmin ? superadminNavigation : [])]
+  const currentNavigation = (activeTab === 0
+    ? userNavigation
+    : [...adminNavigation, ...(isSuperadmin ? superadminNavigation : [])])
+    .filter(item => featureFlags.gacha || !['/gacha', '/gacha-probability'].includes(item.href))
 
   // 移动端遮罩层
   const MobileOverlay = () => (
