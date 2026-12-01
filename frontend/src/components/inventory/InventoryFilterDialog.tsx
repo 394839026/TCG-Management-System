@@ -71,6 +71,9 @@ const gameOptions = [
 ];
 
 // 符文战场的版本选项
+// 符文战场弹数顺序，未列出的系列按名称排在后面
+const RUNE_SET_ORDER = ['起源', '铸魂淬炼', '破限', '化神争锋', '辉耀群星'];
+
 const versionOptions = [
   { value: 'OGN', label: 'OGN' },
   { value: 'SFD', label: 'SFD' },
@@ -136,9 +139,19 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
   const { data: setsData } = useQuery({
     queryKey: ['inventorySets', activeGame],
     queryFn: () => inventoryService.getSets({ gameType: activeGame }),
-    enabled: activeGame === 'shadowverse-evolve',
+    enabled: activeGame === 'shadowverse-evolve' || activeGame === 'rune',
   });
   const setOptions = setsData?.data || [];
+  const orderedSetOptions = activeGame === 'rune'
+    ? [...setOptions].sort((a, b) => {
+        const ai = RUNE_SET_ORDER.indexOf(a);
+        const bi = RUNE_SET_ORDER.indexOf(b);
+        if (ai >= 0 && bi >= 0) return ai - bi;
+        if (ai >= 0) return -1;
+        if (bi >= 0) return 1;
+        return String(a).localeCompare(String(b), 'zh-CN');
+      })
+    : setOptions;
 
   // 当选择的游戏改变时，清除不相关的筛选
   useEffect(() => {
@@ -311,7 +324,7 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
           {/* 版本筛选（仅符文战场） */}
           {activeGame === 'rune' && (
             <div>
-              <h4 className="font-medium mb-3">版本</h4>
+              <h4 className="font-medium mb-3">卡牌版本</h4>
               <div className="flex flex-wrap gap-2">
                 <label
                   key="all"
@@ -349,10 +362,10 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
             </div>
           )}
 
-          {/* 卡盒筛选（仅影之诗进化对决） */}
-          {activeGame === 'shadowverse-evolve' && (
+          {/* 弹数/卡盒筛选：影之诗按卡盒，符文战场按弹数 */}
+          {(activeGame === 'shadowverse-evolve' || activeGame === 'rune') && (
             <div>
-              <h4 className="font-medium mb-3">卡盒 / 系列</h4>
+              <h4 className="font-medium mb-3">{activeGame === 'rune' ? '弹数 / 系列' : '卡盒 / 系列'}</h4>
               <div className="flex flex-wrap gap-2">
                 <label
                   className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
@@ -366,7 +379,7 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
                   />
                   全部卡盒
                 </label>
-                {setOptions.map((set) => (
+                {orderedSetOptions.map((set) => (
                   <label
                     key={set}
                     className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
