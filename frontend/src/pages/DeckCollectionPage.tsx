@@ -217,14 +217,14 @@ export function DeckCollectionPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {decks.map((deck: Deck) => (
             <Card key={deck._id} className="card-hover">
-              <CardHeader>
+              <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
                   <div>
                     <div className="flex items-center gap-2 mb-1">
-                      <CardTitle className="text-lg">{deck.name}</CardTitle>
+                      <CardTitle className="text-base">{deck.name}</CardTitle>
                       <Badge variant="default" className={deck.type === 'building' ? 'bg-purple-600' : 'bg-blue-600'}>
                         {deck.type === 'building' ? '构筑' : '卡组'}
                       </Badge>
@@ -242,7 +242,7 @@ export function DeckCollectionPage() {
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="space-y-4">
+                <div className="space-y-3">
                   <div className="flex justify-center">
                     <div className={`inline-flex rounded-lg p-1.5 items-center justify-center ${
                       deck.type === 'building'
@@ -253,7 +253,7 @@ export function DeckCollectionPage() {
                         <img
                           src={proxiedImageUrl(findLegendImage(deck))}
                           alt={`${deck.name} 传奇卡`}
-                          className="h-56 w-auto max-w-full rounded-md object-contain"
+                          className="h-40 w-auto max-w-full rounded-md object-contain"
                           onError={(e) => {
                             const img = e.currentTarget
                             if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg'
@@ -265,7 +265,7 @@ export function DeckCollectionPage() {
                             ? 'bg-gradient-to-br from-purple-500/10 to-blue-500/10'
                             : 'bg-gradient-to-br from-blue-500/10 to-green-500/10'
                         }`}>
-                          <BookOpen className={`w-12 h-12 ${deck.type === 'building' ? 'text-purple-500/40' : 'text-blue-500/40'}`} />
+                          <BookOpen className={`w-10 h-10 ${deck.type === 'building' ? 'text-purple-500/40' : 'text-blue-500/40'}`} />
                         </div>
                       )}
                     </div>
@@ -276,7 +276,7 @@ export function DeckCollectionPage() {
                     <span className="font-medium">{countCards(deck)} 张</span>
                   </div>
 
-                  <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                  <div className="flex items-center gap-4 text-xs text-muted-foreground">
                     <button
                       className={`flex items-center gap-1 transition-colors ${isLiked(deck) ? 'text-red-500' : 'hover:text-primary'}`}
                       onClick={() => likeMutation.mutate({ id: deck._id, liked: isLiked(deck) })}
