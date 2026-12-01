@@ -41,6 +41,12 @@ const ITEM_TYPE_MAP: Record<string, string> = {
   '补充包': '补充包',
   'accessory': '周边',
   '周边': '周边',
+  'FollowerEvo': '随从·进化',
+  'FollowerToken': '随从·代币',
+  'SpellToken': '法术·代币',
+  'Leader': '主战者',
+  'Other': '其他',
+  'AmuletToken': '护符·代币',
 }
 
 const RARITY_MAP: Record<string, string> = {

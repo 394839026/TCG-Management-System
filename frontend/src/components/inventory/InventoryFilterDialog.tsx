@@ -80,6 +80,12 @@ const typeOptions = [
   { value: 'card', label: '卡牌' },
   { value: 'booster', label: '补充包' },
   { value: 'accessory', label: '周边' },
+  { value: '随从·进化', label: '随从·进化' },
+  { value: '随从·代币', label: '随从·代币' },
+  { value: '法术·代币', label: '法术·代币' },
+  { value: '主战者', label: '主战者' },
+  { value: '其他', label: '其他' },
+  { value: '护符·代币', label: '护符·代币' },
 ];
 
 const cardPropertyOptions = [

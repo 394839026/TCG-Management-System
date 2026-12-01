@@ -34,6 +34,16 @@ const TYPE_MAP = {
   Leader: '英雄', Other: '',
 };
 
+// 展示用卡牌类型标签：CSV 原始英文类型转中文，未列出的类型保留原值
+const ITEM_TYPE_LABELS = {
+  FollowerEvo: '随从·进化',
+  FollowerToken: '随从·代币',
+  SpellToken: '法术·代币',
+  Leader: '主战者',
+  Other: '其他',
+  AmuletToken: '护符·代币',
+};
+
 function parseCSV(text) {
   const rows = [];
   let row = [];
@@ -93,7 +103,7 @@ function toStandardCard(row) {
     rarity,
     originalRarity: rawRarity,
     gameType: ['shadowverse-evolve'],
-    itemType: row.type || 'card',
+    itemType: ITEM_TYPE_LABELS[row.type] || row.type || 'card',
     cardProperty: TYPE_MAP[row.type] || undefined,
     manaCost: Number.isFinite(cost) && cost > 0 ? cost : 0,
     keywords: extractKeywords(row.desc_cn),
