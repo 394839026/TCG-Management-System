@@ -450,7 +450,6 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
 <thead>
 <tr className="border-b border-muted">
 <th className="text-left py-3 px-4 font-semibold">卡图</th>
-<th className="text-left py-3 px-4 font-semibold">卡图</th>
 <th className="text-left py-3 px-4 font-semibold">卡牌名称</th>
 <th className="text-left py-3 px-4 font-semibold">稀有度</th>
 <th className="text-left py-3 px-4 font-semibold">属性</th>
@@ -466,13 +465,6 @@ return cards.map((cardItem: any, index: number) => {
 const { name: cardName, info: cardInfo } = resolveCard(cardItem.card);
 return (
 <tr key={`${slot}-${cardItem.card}-${index}`} className="border-b border-muted/50 hover:bg-muted/30">
-<td className="py-2 px-2">
-{cardInfo?.images?.[0] ? (
-<img src={proxiedImageUrl(cardInfo.images[0])} alt={cardName} loading="lazy" decoding="async"
-className="h-14 w-10 rounded object-contain"
-onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }} />
-) : <span className="text-lg">🎴</span>}
-</td>
 <td className="py-2 px-2">
 {cardInfo?.images?.[0] ? (
 <img src={proxiedImageUrl(cardInfo.images[0])} alt={cardName} loading="lazy" decoding="async"
