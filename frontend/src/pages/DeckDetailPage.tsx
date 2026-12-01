@@ -711,7 +711,6 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
  <Trash2 className="w-4 h-4 mr-2"/>
  删除卡组
  </Button>
- <Button variant="outline" className="w-full">报告问题</Button>
  </CardContent>
  </Card>
  </div>
