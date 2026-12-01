@@ -33,7 +33,6 @@ const TeamDecksPage = lazy(() => import('./pages/TeamDecksPage').then(m => ({ de
 const ShopsPage = lazy(() => import('./pages/ShopsPage').then(m => ({ default: m.ShopsPage })))
 const ShopDashboardPage = lazy(() => import('./pages/ShopDashboardPage').then(m => ({ default: m.ShopDashboardPage })))
 const ShopManagementPage = lazy(() => import('./pages/ShopManagementPage').then(m => ({ default: m.ShopManagementPage })))
-const DeckBuildingPage = lazy(() => import('./pages/DeckBuildingPage').then(m => ({ default: m.DeckBuildingPage })))
 const DeckCollectionPage = lazy(() => import('./pages/DeckCollectionPage').then(m => ({ default: m.DeckCollectionPage })))
 const DeckDetailPage = lazy(() => import('./pages/DeckDetailPage').then(m => ({ default: m.DeckDetailPage })))
 const MarketplacePage = lazy(() => import('./pages/MarketplacePage').then(m => ({ default: m.MarketplacePage })))
@@ -156,9 +155,9 @@ function App() {
               <Route path="shops/:id/dashboard" element={<ShopDashboardPage />} />
               {/* 商店管理页面 */}
               <Route path="shops/:id/management" element={<ShopManagementPage />} />
-              {/* 卡组构建页面 */}
-              <Route path="deck-building" element={<DeckBuildingPage />} />
-              {/* 卡组收藏页面 */}
+              {/* 旧卡组构筑入口重定向到合并后的卡组页 */}
+              <Route path="deck-building" element={<Navigate to="/decks?tab=building" replace />} />
+              {/* 卡组页面：构筑 / 我的卡组 / 公共 / 收藏 */}
               <Route path="decks" element={<DeckCollectionPage />} />
               {/* 卡组详情页面 */}
               <Route path="decks/:id" element={<DeckDetailPage />} />
