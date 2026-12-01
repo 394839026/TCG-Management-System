@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { BookOpen, Heart, Eye, Trash2, Copy, Wand2, Settings2 } from 'lucide-react'
+import { BookOpen, Heart, Eye, Trash2, Copy, Wand2 } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { deckService, Deck } from '@/services/api'
 import { toast } from 'sonner'
@@ -147,14 +147,6 @@ export function DeckCollectionPage() {
         <div className="flex gap-2">
           {activeTab === 'my' && (
             <>
-              <Button variant="outline" onClick={() => openForm('building')}>
-                <Settings2 className="w-4 h-4 mr-2" />
-                高级新建
-              </Button>
-              <Button variant="outline" onClick={() => openForm('collection')}>
-                <BookOpen className="w-4 h-4 mr-2" />
-                创建卡组
-              </Button>
               <Button variant="premium" onClick={() => openWizard()}>
                 <Wand2 className="w-4 h-4 mr-2" />
                 新建构筑（向导）
@@ -198,7 +190,7 @@ export function DeckCollectionPage() {
           <CardContent className="py-12 text-center">
             <p className="text-muted-foreground">
               {activeTab === 'my'
-                ? '暂无卡组，点击"新建构筑（向导）"或"创建卡组"开始'
+                ? '暂无卡组，点击"新建构筑（向导）"开始'
                 : '暂无卡组'}
             </p>
           </CardContent>
