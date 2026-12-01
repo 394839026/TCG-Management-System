@@ -24,7 +24,7 @@ const FORMAT_TYPES: Record<string, string> = {
   'top-deck': '上位构筑',
 }
 
-type DeckTab = 'building' | 'my' | 'public' | 'favorites'
+type DeckTab = 'my' | 'public' | 'favorites'
 type FormMode = 'building' | 'collection'
 
 const SLOT_KEYS = ['legend', 'mainDeck', 'sideDeck', 'battlefield', 'runes', 'tokens'] as const
@@ -42,7 +42,7 @@ function countCards(deck: Deck): number {
 export function DeckCollectionPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
-  const activeTab: DeckTab = tabParam === 'building' || tabParam === 'public' || tabParam === 'favorites'
+  const activeTab: DeckTab = tabParam === 'public' || tabParam === 'favorites'
     ? tabParam
     : 'my'
 
@@ -68,8 +68,7 @@ export function DeckCollectionPage() {
 
   const decks: Deck[] = useMemo(() => {
     const all = decksData?.data || []
-    if (activeTab === 'building') return all.filter((deck: Deck) => deck.type === 'building')
-    if (activeTab === 'my') return all.filter((deck: Deck) => deck.type === 'deck' || !deck.type)
+    if (activeTab === 'my') return all
     return all
   }, [decksData, activeTab])
 
@@ -109,7 +108,7 @@ export function DeckCollectionPage() {
     mutationFn: (id: string) => deckService.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['decks'] })
-      toast.success(activeTab === 'building' ? '构筑已删除' : '卡组已删除')
+      toast.success('卡组已删除')
       setDeleteDialogOpen(false)
       setDeletingDeckId(null)
     },
@@ -136,7 +135,7 @@ export function DeckCollectionPage() {
     return likeId && String(likeId) === String(currentUserId)
   })
 
-  const isOwn = activeTab === 'building' || activeTab === 'my'
+  const isOwn = activeTab === 'my'
 
   return (
     <div className="space-y-6">
@@ -146,11 +145,15 @@ export function DeckCollectionPage() {
           <p className="text-muted-foreground mt-1">构筑、管理与分享你的卡组</p>
         </div>
         <div className="flex gap-2">
-          {activeTab === 'building' && (
+          {activeTab === 'my' && (
             <>
               <Button variant="outline" onClick={() => openForm('building')}>
                 <Settings2 className="w-4 h-4 mr-2" />
                 高级新建
+              </Button>
+              <Button variant="outline" onClick={() => openForm('collection')}>
+                <BookOpen className="w-4 h-4 mr-2" />
+                创建卡组
               </Button>
               <Button variant="premium" onClick={() => openWizard()}>
                 <Wand2 className="w-4 h-4 mr-2" />
@@ -158,24 +161,11 @@ export function DeckCollectionPage() {
               </Button>
             </>
           )}
-          {activeTab === 'my' && (
-            <Button variant="premium" onClick={() => openForm('collection')}>
-              <BookOpen className="w-4 h-4 mr-2" />
-              创建卡组
-            </Button>
-          )}
         </div>
       </div>
 
       {/* 卡组分类页签 */}
       <div className="flex gap-2 border-b overflow-x-auto">
-        <Button
-          variant={activeTab === 'building' ? 'default' : 'ghost'}
-          onClick={() => setActiveTab('building')}
-          className="rounded-b-none whitespace-nowrap"
-        >
-          我的构筑
-        </Button>
         <Button
           variant={activeTab === 'my' ? 'default' : 'ghost'}
           onClick={() => setActiveTab('my')}
@@ -207,11 +197,9 @@ export function DeckCollectionPage() {
         <Card>
           <CardContent className="py-12 text-center">
             <p className="text-muted-foreground">
-              {activeTab === 'building'
-                ? '暂无构筑，点击"新建构筑（向导）"开始'
-                : activeTab === 'my'
-                  ? '暂无卡组，点击"创建卡组"开始'
-                  : '暂无卡组'}
+              {activeTab === 'my'
+                ? '暂无卡组，点击"新建构筑（向导）"或"创建卡组"开始'
+                : '暂无卡组'}
             </p>
           </CardContent>
         </Card>
@@ -272,7 +260,7 @@ export function DeckCollectionPage() {
                   <div className="flex gap-2 pt-2 flex-wrap">
                     {isOwn ? (
                       <>
-                        {activeTab === 'building' ? (
+                        {deck.type === 'building' ? (
                           <>
                             <Button variant="outline" size="sm" className="flex-1" onClick={() => openWizard(deck)}>
                               <Wand2 className="w-3 h-3 mr-1" />编辑
@@ -329,10 +317,10 @@ export function DeckCollectionPage() {
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>确认删除{activeTab === 'building' ? '构筑' : '卡组'}</DialogTitle>
+            <DialogTitle>确认删除{decks.find(d => d._id === deletingDeckId)?.type === 'building' ? '构筑' : '卡组'}</DialogTitle>
             <DialogDescription>
-              您确定要删除这个{activeTab === 'building' ? '构筑' : '卡组'}吗？此操作无法撤销。
-              {activeTab === 'building' && '卡组中的卡牌来自全局卡牌库，删除不会影响您的电子卡册。'}
+              您确定要删除这个{decks.find(d => d._id === deletingDeckId)?.type === 'building' ? '构筑' : '卡组'}吗？此操作无法撤销。
+              {decks.find(d => d._id === deletingDeckId)?.type === 'building' && '卡组中的卡牌来自全局卡牌库，删除不会影响您的电子卡册。'}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

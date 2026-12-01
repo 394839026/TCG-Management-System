@@ -156,7 +156,7 @@ function App() {
               {/* 商店管理页面 */}
               <Route path="shops/:id/management" element={<ShopManagementPage />} />
               {/* 旧卡组构筑入口重定向到合并后的卡组页 */}
-              <Route path="deck-building" element={<Navigate to="/decks?tab=building" replace />} />
+              <Route path="deck-building" element={<Navigate to="/decks" replace />} />
               {/* 卡组页面：构筑 / 我的卡组 / 公共 / 收藏 */}
               <Route path="decks" element={<DeckCollectionPage />} />
               {/* 卡组详情页面 */}
