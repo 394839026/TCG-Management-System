@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { Heart, Eye, Share2, Copy, Check, ArrowLeft, BookOpen, Users, Edit3, Trash2, Crown, Sparkles, Shield, Sword, Gem, BookOpen as BookIcon, LayoutGrid, List } from 'lucide-react';
-import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
+import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, LabelList } from 'recharts';
 import { deckService, Deck } from '@/services/api';
 import { toast } from 'sonner';
 import { DeckFormDialog } from '@/components/decks/DeckFormDialog';
@@ -67,6 +67,12 @@ const CARD_PROPERTY_COLORS: Record<string, string> = {
   '英雄': '#F59E0B', // 橙色
   '装备': '#10B981', // 绿色
   '其他': '#6B7280', // 灰色
+};
+
+// 费用曲线配色（低费冷色 → 高费暖色）
+const MANA_COLORS: Record<string, string> = {
+ '0': '#22D3EE', '1': '#38BDF8', '2': '#818CF8', '3': '#A78BFA',
+ '4': '#C084FC', '5': '#E879F9', '6': '#F472B6', '7+': '#FB923C',
 };
 
 // 饼图组件
@@ -245,7 +251,7 @@ const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
    const bucket = Number.isFinite(raw) && raw >= 0 ? Math.min(Math.floor(raw), 7) : 0;
    counts[bucket] += cardItem.quantity || 0;
  });
- return counts.map((count, i) => ({ cost: i === 7 ? '7+' : String(i), count }));
+ return counts.map((count, i) => { const cost = i === 7 ? '7+' : String(i); return { cost, count, color: MANA_COLORS[cost] }; });
  }, [deck, inventory]);
  
  const likeMutation = useMutation({
@@ -645,16 +651,34 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
  {deck.game === 'rune' && (
  <Card className="lg:col-span-2">
  <CardContent className="p-6">
- <h3 className="text-lg font-semibold mb-4 text-center">主卡组费用曲线</h3>
- <ResponsiveContainer width="100%" height={220}>
- <BarChart data={manaCurveData} margin={{ top: 8, right: 12, left: -20, bottom: 0 }}>
- <CartesianGrid strokeDasharray="3 3" vertical={false} />
- <XAxis dataKey="cost" label={{ value: '费用', position: 'insideBottomRight', offset: -4 }} />
- <YAxis allowDecimals={false} label={{ value: '张数', angle: -90, position: 'insideLeft' }} />
- <Tooltip formatter={(value: number) => [`${value} 张`, '数量']} />
- <Bar dataKey="count" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
+ <h3 className="text-lg font-semibold mb-4 text-center">主卡组费用分析</h3>
+ <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+ <div>
+ <h4 className="text-sm font-medium mb-2 text-center text-muted-foreground">费用曲线</h4>
+ <ResponsiveContainer width="100%" height={240}>
+ <BarChart data={manaCurveData} margin={{ top: 24, right: 8, left: -24, bottom: 4 }} barCategoryGap="28%">
+ <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
+ <XAxis dataKey="cost" tick={{ fontSize: 12, fill: '#6B7280' }} axisLine={{ stroke: '#E5E7EB' }} tickLine={false} />
+ <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#6B7280' }} axisLine={false} tickLine={false} />
+ <Tooltip
+ cursor={{ fill: 'rgba(139,92,246,0.08)' }}
+ formatter={(value: number) => [`${value} 张`, '数量']}
+ contentStyle={{ backgroundColor: '#fff', border: '1px solid #e5e7eb', borderRadius: '8px', padding: '8px 12px' }}
+ />
+ <Bar dataKey="count" radius={[6, 6, 2, 2]}>
+ {manaCurveData.map((entry) => <Cell key={entry.cost} fill={entry.color} />)}
+ <LabelList dataKey="count" position="top" style={{ fontSize: 11, fill: '#6B7280' }} />
+ </Bar>
  </BarChart>
  </ResponsiveContainer>
+ </div>
+ <div>
+ <DeckPieChart
+ data={manaCurveData.filter(d => d.count > 0).map(d => ({ name: `${d.cost} 费`, value: d.count, color: d.color }))}
+ title="费用占比"
+ />
+ </div>
+ </div>
  </CardContent>
  </Card>
  )}
