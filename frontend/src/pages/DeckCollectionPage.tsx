@@ -265,7 +265,6 @@ export function DeckCollectionPage() {
                             <Button variant="outline" size="sm" className="flex-1" onClick={() => openWizard(deck)}>
                               <Wand2 className="w-3 h-3 mr-1" />编辑
                             </Button>
-                            <Button variant="ghost" size="sm" onClick={() => openForm('building', deck)}>高级</Button>
                           </>
                         ) : (
                           <Button variant="outline" size="sm" className="flex-1" onClick={() => openForm('collection', deck)}>
