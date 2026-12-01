@@ -834,7 +834,9 @@ export function InventoryPage() {
                   <div><span className="text-muted-foreground">编号：</span>{detailItem.itemNo || '-'}</div>
                   <div><span className="text-muted-foreground">所属 IP：</span>{getGameTypes(detailItem.gameType).map(t => GAME_TYPE_MAP[t]?.name || t).join('、') || '-'}</div>
                   <div><span className="text-muted-foreground">系列：</span>{detailItem.setName || '-'}</div>
-                  <div><span className="text-muted-foreground">版本：</span>{detailItem.version || detailItem.runeCardInfo?.version || '-'}</div>
+                  {(isRiftbound(detailItem.gameType) || detailItem.version) && (
+                    <div><span className="text-muted-foreground">版本：</span>{detailItem.version || detailItem.runeCardInfo?.version || '-'}</div>
+                  )}
                   <div><span className="text-muted-foreground">语言：</span>{detailItem.language || '-'}</div>
                   <div><span className="text-muted-foreground">品相：</span>{detailItem.condition || '-'}</div>
                   <div><span className="text-muted-foreground">持有数量：</span>{getDisplayQuantity(detailItem)}</div>
