@@ -99,6 +99,7 @@ function toStandardCard(row) {
   const hp = row.hp && row.hp !== '-' ? row.hp : '';
   const statPrefix = atk || hp ? `【${atk}/${hp}】` : '';
   const tags = [row.craft, row.race].filter(Boolean);
+  const profession = String(row.craft || '').trim();
 
   return {
     itemName: row.name_cn || row.name_jp,
@@ -115,6 +116,7 @@ function toStandardCard(row) {
     images: row.image ? [row.image] : [],
     description: (statPrefix + (row.desc_cn || '')).slice(0, 500),
     tags,
+    profession,
     setName: row.set || '',
     setNumber: (row.cardno || '').split('-')[1] || '',
     language: '简中',

@@ -16,6 +16,7 @@ export interface FilterState {
   version: string;
   cardProperty: string[];
   colorIdentity: string[];
+  profession: string[];
   setName: string;
   rarityCode: string[];
 }
@@ -113,6 +114,8 @@ const cardPropertyOptions = [
   { value: '符文', label: '符文' },
 ];
 
+const professionOptions = ['龙族', '皇家', '妖精', '巫师', '梦魇', '主教', '中立'];
+
 const colorIdentityOptions = [
   { value: 'red', label: '红', color: 'bg-red-500' },
   { value: 'blue', label: '蓝', color: 'bg-blue-500' },
@@ -150,8 +153,14 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
   useEffect(() => {
     const allowed = new Set(getTypeOptionsForGame(activeGame).map(option => option.value));
     setFilters(prev => {
-      const next = prev.itemType.filter(value => allowed.has(value));
-      return next.length === prev.itemType.length ? prev : { ...prev, itemType: next };
+      const nextItemTypes = prev.itemType.filter(value => allowed.has(value));
+      const isSve = activeGame === 'shadowverse-evolve';
+      const nextColor = isSve ? [] : prev.colorIdentity;
+      const nextProfession = isSve ? prev.profession : [];
+      if (nextItemTypes.length === prev.itemType.length &&
+          nextColor.length === prev.colorIdentity.length &&
+          nextProfession.length === prev.profession.length) return prev;
+      return { ...prev, itemType: nextItemTypes, colorIdentity: nextColor, profession: nextProfession };
     });
   }, [activeGame]);
 
@@ -178,7 +187,7 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
     }
   };
 
-  const toggleOption = (category: 'rarity' | 'rarityCode' | 'itemType' | 'cardProperty' | 'colorIdentity', value: string) => {
+  const toggleOption = (category: 'rarity' | 'rarityCode' | 'itemType' | 'cardProperty' | 'colorIdentity' | 'profession', value: string) => {
     setFilters(prev => ({
       ...prev,
       [category]: prev[category].includes(value)
@@ -197,6 +206,7 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
       version: '',
       cardProperty: [],
       colorIdentity: [],
+      profession: [],
       setName: '',
       rarityCode: [],
     };
@@ -236,7 +246,7 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
                   >
                     <Checkbox
                       checked={activeGame === game.value}
-                      onChange={() => setFilters(prev => ({ ...prev, gameType: game.value, setName: '', rarity: [], rarityCode: [], colorIdentity: [] }))}
+                      onChange={() => setFilters(prev => ({ ...prev, gameType: game.value, setName: '', rarity: [], rarityCode: [], colorIdentity: [], profession: [] }))}
                       className="sr-only"
                     />
                     {game.label}
@@ -399,8 +409,8 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
             </div>
           )}
 
-          {/* 色组筛选（所有卡牌类型） */}
-          {activeGame && (
+          {/* 色组筛选：符文战场等有色组的 IP */}
+          {activeGame && activeGame !== 'shadowverse-evolve' && (
             <div>
               <h4 className="font-medium mb-3">色组</h4>
               <div className="flex flex-wrap gap-2">
@@ -419,6 +429,32 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
                       className="sr-only"
                     />
                     {color.label}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 职业筛选：影之诗进化对决没有色组 */}
+          {activeGame === 'shadowverse-evolve' && (
+            <div>
+              <h4 className="font-medium mb-3">职业</h4>
+              <div className="flex flex-wrap gap-2">
+                {professionOptions.map((profession) => (
+                  <label
+                    key={profession}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
+                      filters.profession.includes(profession)
+                        ? 'bg-primary text-white'
+                        : 'bg-muted hover:bg-muted/80'
+                    }`}
+                  >
+                    <Checkbox
+                      checked={filters.profession.includes(profession)}
+                      onChange={() => toggleOption('profession', profession)}
+                      className="sr-only"
+                    />
+                    {profession}
                   </label>
                 ))}
               </div>

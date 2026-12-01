@@ -217,6 +217,12 @@ const inventoryItemSchema = new mongoose.Schema({
     enum: ['red', 'blue', 'yellow', 'green', 'purple', 'orange', 'colorless'],
     default: []
   },
+  // 影之诗进化对决的职业（龙族/皇家/妖精/巫师/梦魇/主教/中立），其他 IP 留空
+  profession: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   // 关联店铺
   relatedShop: {
     type: mongoose.Schema.Types.ObjectId,

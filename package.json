@@ -11,6 +11,7 @@
     "migrate-indexes": "node scripts/migrate-indexes.js",
     "migrate-bounty-shares": "node scripts/migrate-bounty-shares.js",
     "migrate-item-types": "node scripts/migrate-item-type-labels.js",
+    "migrate-sve-profession": "node scripts/migrate-sve-profession.js",
     "import-cards": "node scripts/import-riftbound-csv.js",
     "import-sve-cards": "node scripts/import-sve-csv.js",
     "test": "node --test tests/*.test.js"

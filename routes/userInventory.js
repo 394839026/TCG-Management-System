@@ -14,7 +14,7 @@ const { getPeriodStart, getPeriodEnd, updateTaskProgress } = require('../utils/t
 
 router.get('/', protect, async (req, res) => {
   try {
-    const { itemType, search, sort = 'createdAt', order = 'desc', page = 1, limit, rarity, gameType, priceMin, priceMax, showZeroQuantity, version, cardProperty, colorIdentity, setName, rarityCode } = req.query;
+    const { itemType, search, sort = 'createdAt', order = 'desc', page = 1, limit, rarity, gameType, priceMin, priceMax, showZeroQuantity, version, cardProperty, colorIdentity, profession, setName, rarityCode } = req.query;
     console.log('=== 用户库存查询 ===');
     console.log('搜索词:', search);
     console.log('稀有度:', rarity);
@@ -106,6 +106,15 @@ router.get('/', protect, async (req, res) => {
         query.colorIdentity = { $in: colorIdentity.split(',') };
       } else {
         query.colorIdentity = colorIdentity;
+      }
+    }
+
+    // 影之诗职业（无职业概念的游戏不使用该字段）
+    if (profession && profession !== 'all') {
+      if (profession.includes(',')) {
+        query.profession = { $in: profession.split(',') };
+      } else {
+        query.profession = profession;
       }
     }
 

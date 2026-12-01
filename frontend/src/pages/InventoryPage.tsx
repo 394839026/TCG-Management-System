@@ -26,6 +26,7 @@ interface FilterState {
   version: string;
   cardProperty: string[];
   colorIdentity: string[];
+  profession: string[];
   setName: string;
   rarityCode: string[];
 }
@@ -133,6 +134,7 @@ export function InventoryPage() {
     version: '',
     cardProperty: [],
     colorIdentity: [],
+    profession: [],
     setName: '',
   })
   const [page, setPage] = useState(1)
@@ -194,6 +196,7 @@ export function InventoryPage() {
     filters.version,
     JSON.stringify(filters.cardProperty),
     JSON.stringify(filters.colorIdentity),
+    JSON.stringify(filters.profession),
     showZeroQuantity,
     sortBy,
     sortOrder,
@@ -216,6 +219,7 @@ export function InventoryPage() {
       version: filters.version || undefined,
       cardProperty: filters.cardProperty.length > 0 ? filters.cardProperty.join(',') : undefined,
       colorIdentity: filters.colorIdentity.length > 0 ? filters.colorIdentity.join(',') : undefined,
+      profession: filters.profession.length > 0 ? filters.profession.join(',') : undefined,
       showZeroQuantity: showZeroQuantity ? 'true' : 'false',
       sort: sortBy,
       order: sortOrder,
@@ -607,6 +611,11 @@ export function InventoryPage() {
                     })}
                   </div>
                 )}
+                {item.profession && (
+                  <div className="mt-1">
+                    <Badge variant="secondary" className="text-xs">{item.profession}</Badge>
+                  </div>
+                )}
                 <div className="flex items-center justify-between mt-2 text-sm text-muted-foreground">
                   <span>{getItemTypeDisplay(item.itemType)}</span>
                   <div className="flex items-center gap-2">
@@ -657,7 +666,7 @@ export function InventoryPage() {
                   <th className="text-center p-4 font-medium">编号</th>
                   <th className="text-center p-4 font-medium">稀有度</th>
                   <th className="text-center p-4 font-medium">属性</th>
-                  <th className="text-center p-4 font-medium">色组</th>
+                  <th className="text-center p-4 font-medium">职业 / 色组</th>
                   <th className="text-center p-4 font-medium">总库存 / 使用中</th>
                   <th className="text-center p-4 font-medium">单价</th>
                   <th className="text-right p-4 font-medium">操作</th>
@@ -685,7 +694,9 @@ export function InventoryPage() {
                     <td className="p-4 text-center">{item.rarity ? <Badge variant="outline">{getRarityDisplayForItem(item)}</Badge> : '-'}</td>
                     <td className="p-4 text-center text-muted-foreground">{gameTypes.includes('rune') ? (item.cardProperty && item.cardProperty !== '无' ? item.cardProperty : '-') : '-'}</td>
                     <td className="p-4 text-center">
-                      {item.colorIdentity && item.colorIdentity.length > 0 ? (
+                      {item.profession ? (
+                        <Badge variant="secondary" className="text-xs">{item.profession}</Badge>
+                      ) : item.colorIdentity && item.colorIdentity.length > 0 ? (
                         <div className="flex gap-1 justify-center flex-wrap">
                           {item.colorIdentity.map((colorId, idx) => {
                             const colorInfo = COLOR_IDENTITY_MAP[colorId]

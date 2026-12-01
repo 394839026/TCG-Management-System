@@ -36,6 +36,7 @@ export interface InventoryItem {
   acquisitionPrice?: number
   acquisitionDate?: string
   colorIdentity?: string[]
+  profession?: string
   version?: string
   manaCost?: number
   keywords?: string[]
@@ -88,6 +89,7 @@ export const inventoryService = {
     itemType?: string;
     cardProperty?: string;
     colorIdentity?: string;
+    profession?: string;
     setName?: string;
     rarityCode?: string;
   }) => {
