@@ -766,6 +766,33 @@ router.get('/sets', protect, async (req, res) => {
   }
 });
 
+// @route   GET /api/inventory/versions
+// @desc    符文战场弹数简称列表（OGN/SFD/UNL/VEN/RAD 等）
+// @access  Private
+router.get('/versions', protect, async (req, res) => {
+  try {
+    const { gameType = 'rune' } = req.query;
+    const versions = await InventoryItem.distinct('runeCardInfo.version', {
+      isTemplate: true,
+      gameType,
+      'runeCardInfo.version': { $nin: ['', null] }
+    });
+    const order = ['OGN', 'SFD', 'UNL', 'VEN', 'RAD', 'OGS', 'ARC', 'FND', 'T1A', 'T1S', 'KDA', 'W26', 'SGN'];
+    const sorted = versions.filter(Boolean).sort((a, b) => {
+      const ai = order.indexOf(a);
+      const bi = order.indexOf(b);
+      if (ai >= 0 && bi >= 0) return ai - bi;
+      if (ai >= 0) return -1;
+      if (bi >= 0) return 1;
+      return String(a).localeCompare(String(b));
+    });
+    res.json({ success: true, data: sorted });
+  } catch (error) {
+    console.error('获取弹数简称失败:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
 // @route   GET /api/inventory/card-pool
 // @desc    全局卡牌库：按 itemNo/itemName 去重，返回当前用户拥有量，供卡组构筑选卡
 // @access  Private

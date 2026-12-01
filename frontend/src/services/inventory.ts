@@ -126,6 +126,11 @@ export const inventoryService = {
     return response.data as { success: boolean; data: string[] }
   },
 
+  getVersions: async (params?: { gameType?: string }) => {
+    const response = await apiClient.get('/inventory/versions', { params })
+    return response.data as { success: boolean; data: string[] }
+  },
+
   getCardPool: async (params?: { gameType?: string; search?: string }) => {
     const response = await apiClient.get('/inventory/card-pool', { params })
     return response.data as { success: boolean; data: PoolCard[] }

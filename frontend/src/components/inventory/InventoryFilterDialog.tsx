@@ -70,16 +70,16 @@ const gameOptions = [
   { value: 'pokemon', label: '宝可梦' },
 ];
 
-// 符文战场的版本选项
-// 符文战场弹数顺序，未列出的系列按名称排在后面
-const RUNE_SET_ORDER = ['起源', '铸魂淬炼', '破限', '化神争锋', '辉耀群星'];
-
-const versionOptions = [
-  { value: 'OGN', label: 'OGN' },
-  { value: 'SFD', label: 'SFD' },
-  { value: 'UNL', label: 'UNL' },
-  { value: 'P', label: 'P' },
-];
+// 符文战场弹数简称对应的中文系列名
+const VERSION_LABELS: Record<string, string> = {
+  OGN: '起源',
+  SFD: '铸魂淬炼',
+  UNL: '破限',
+  VEN: '化神争锋',
+  RAD: '辉耀群星',
+  OGS: '起源·试炼之地',
+  ARC: '双城之战主题礼盒',
+};
 
 const baseTypeOptions = [
   { value: 'card', label: '卡牌' },
@@ -139,19 +139,19 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
   const { data: setsData } = useQuery({
     queryKey: ['inventorySets', activeGame],
     queryFn: () => inventoryService.getSets({ gameType: activeGame }),
-    enabled: activeGame === 'shadowverse-evolve' || activeGame === 'rune',
+    enabled: activeGame === 'shadowverse-evolve',
   });
   const setOptions = setsData?.data || [];
-  const orderedSetOptions = activeGame === 'rune'
-    ? [...setOptions].sort((a, b) => {
-        const ai = RUNE_SET_ORDER.indexOf(a);
-        const bi = RUNE_SET_ORDER.indexOf(b);
-        if (ai >= 0 && bi >= 0) return ai - bi;
-        if (ai >= 0) return -1;
-        if (bi >= 0) return 1;
-        return String(a).localeCompare(String(b), 'zh-CN');
-      })
-    : setOptions;
+
+  const { data: versionsData } = useQuery({
+    queryKey: ['inventoryVersions', activeGame],
+    queryFn: () => inventoryService.getVersions({ gameType: 'rune' }),
+    enabled: activeGame === 'rune',
+  });
+  const versionOptions = (versionsData?.data || []).map(code => ({
+    value: code,
+    label: `${code} · ${VERSION_LABELS[code] || code}`,
+  }));
 
   // 当选择的游戏改变时，清除不相关的筛选
   useEffect(() => {
@@ -324,7 +324,7 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
           {/* 版本筛选（仅符文战场） */}
           {activeGame === 'rune' && (
             <div>
-              <h4 className="font-medium mb-3">卡牌版本</h4>
+              <h4 className="font-medium mb-3">弹数</h4>
               <div className="flex flex-wrap gap-2">
                 <label
                   key="all"
@@ -362,10 +362,10 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
             </div>
           )}
 
-          {/* 弹数/卡盒筛选：影之诗按卡盒，符文战场按弹数 */}
-          {(activeGame === 'shadowverse-evolve' || activeGame === 'rune') && (
+          {/* 卡盒筛选（仅影之诗进化对决） */}
+          {activeGame === 'shadowverse-evolve' && (
             <div>
-              <h4 className="font-medium mb-3">{activeGame === 'rune' ? '弹数 / 系列' : '卡盒 / 系列'}</h4>
+              <h4 className="font-medium mb-3">卡盒 / 系列</h4>
               <div className="flex flex-wrap gap-2">
                 <label
                   className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
@@ -379,7 +379,7 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
                   />
                   全部卡盒
                 </label>
-                {orderedSetOptions.map((set) => (
+                {setOptions.map((set) => (
                   <label
                     key={set}
                     className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
