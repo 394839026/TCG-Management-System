@@ -339,6 +339,18 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
       toast.warning(`同名卡最多 ${MAX_COPIES} 张`)
       return
     }
+    // 同名卡限制按卡名统计：不同编号/异图/重印视为同一张卡
+    if (delta > 0 && slot !== 'runes') {
+      const targetName = cardById.get(cardId)?.itemName || cardId
+      const currentNameQty = [...mainEntries, ...sideDeck].reduce((sum, entry) => {
+        const name = cardById.get(entry.card)?.itemName || entry.card
+        return name === targetName ? sum + entry.quantity : sum
+      }, 0)
+      if (currentNameQty + delta > MAX_COPIES) {
+        toast.warning(`「${targetName}」同名卡最多 ${MAX_COPIES} 张（不同编号/异图同样计入）`)
+        return
+      }
+    }
     if (delta > 0 && useInventory) {
       const owned = cardById.get(cardId)?.ownedQuantity || 0
       if (nextQty > owned) {

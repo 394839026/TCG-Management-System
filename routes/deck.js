@@ -12,7 +12,7 @@ const { body, validationResult } = require('express-validator');
 
 const { getPeriodStart, getPeriodEnd, updateTaskProgress } = require('../utils/taskProgress');
 
-const validateRuneDeck = (deck) => {
+const validateRuneDeck = (deck, nameByCard = {}) => {
   const errors = [];
   const warnings = [];
   
@@ -47,14 +47,15 @@ const validateRuneDeck = (deck) => {
     errors.push('备用卡组最多10张');
   }
 
-  // 同名卡（主卡组 + 备牌合并）最多 3 张：以卡牌 ID 为准，异画/重印由前端按名称校验
+  // 同名卡（主卡组 + 备牌合并）最多 3 张：按卡名统计，异画/重印/不同编号同样计入
   const mainSideCounts = {};
   [...mainDeck, ...sideDeck].forEach(card => {
     const id = String(card.card);
-    mainSideCounts[id] = (mainSideCounts[id] || 0) + card.quantity;
+    const name = nameByCard[id] || id;
+    mainSideCounts[name] = (mainSideCounts[name] || 0) + card.quantity;
   });
-  Object.entries(mainSideCounts).forEach(([id, count]) => {
-    if (count > 3) errors.push(`卡牌 ${id} 在主卡组与备牌中合计超过3张`);
+  Object.entries(mainSideCounts).forEach(([name, count]) => {
+    if (count > 3) errors.push(`卡牌「${name}」在主卡组与备牌中合计超过3张`);
   });
   
   // 4. 战场（必须正好3张）
@@ -164,6 +165,19 @@ async function rollbackDeckInventoryChange(userId, applied) {
   });
 }
 
+// 用卡牌 ID 查询卡名，供同名卡限制使用（异画/重印按卡名合并）
+async function getCardNameMap(deck) {
+  const ids = [...new Set(
+    [...(deck.legend || []), ...(deck.mainDeck || []), ...(deck.sideDeck || []),
+     ...(deck.battlefield || []), ...(deck.runes || []), ...(deck.tokens || [])]
+      .map(entry => String(entry.card?._id || entry.card || ''))
+      .filter(Boolean)
+  )];
+  if (ids.length === 0) return {};
+  const cards = await InventoryItem.find({ _id: { $in: ids } }).select('itemName').lean();
+  return Object.fromEntries(cards.map(card => [String(card._id), card.itemName]));
+}
+
 // @route   POST /api/decks
 // @desc    创建卡组
 // @access  Private
@@ -186,7 +200,8 @@ router.post('/', protect, [
     
     // 符文战场验证
     if (game === 'rune') {
-      const validation = validateRuneDeck({ legend, mainDeck, sideDeck, battlefield, runes, tokens });
+      const nameByCard = await getCardNameMap({ legend, mainDeck, sideDeck, battlefield, runes, tokens });
+      const validation = validateRuneDeck({ legend, mainDeck, sideDeck, battlefield, runes, tokens }, nameByCard);
       if (!validation.isValid) {
         return res.status(400).json({ 
           errors: validation.errors.map(msg => ({ msg })),
@@ -410,14 +425,16 @@ router.put('/:id', protect, abac({ resource: 'deck', actions: ['write'] }), asyn
     const effectiveGame = game || deck.game;
     if (effectiveGame === 'rune') {
       console.log('验证符文战场卡组');
-      const validation = validateRuneDeck({ 
+      const nextDeck = {
         legend: legend !== undefined ? legend : deck.legend,
-        mainDeck: mainDeck !== undefined ? mainDeck : deck.mainDeck, 
-        sideDeck: sideDeck !== undefined ? sideDeck : deck.sideDeck, 
-        battlefield: battlefield !== undefined ? battlefield : deck.battlefield, 
-        runes: runes !== undefined ? runes : deck.runes, 
-        tokens: tokens !== undefined ? tokens : deck.tokens 
-      });
+        mainDeck: mainDeck !== undefined ? mainDeck : deck.mainDeck,
+        sideDeck: sideDeck !== undefined ? sideDeck : deck.sideDeck,
+        battlefield: battlefield !== undefined ? battlefield : deck.battlefield,
+        runes: runes !== undefined ? runes : deck.runes,
+        tokens: tokens !== undefined ? tokens : deck.tokens
+      };
+      const nameByCard = await getCardNameMap(nextDeck);
+      const validation = validateRuneDeck(nextDeck, nameByCard);
       if (!validation.isValid) {
         console.log('验证失败:', validation.errors);
         return res.status(400).json({ 
