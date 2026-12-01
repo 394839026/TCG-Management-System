@@ -20,9 +20,16 @@ const userBountySchema = new mongoose.Schema({
   // 状态
   status: {
     type: String,
-    enum: ['available', 'accepted', 'in-progress', 'completed', 'claimed', 'expired', 'failed'],
+    enum: ['available', 'accepted', 'in-progress', 'submitted', 'completed', 'claimed', 'expired', 'failed', 'rejected', 'cancelled'],
     default: 'available'
   },
+  // 买取悬赏的凭证与发布者审核记录
+  note: { type: String, default: '' },
+  proofImages: [{ type: String }],
+  submittedAt: Date,
+  reviewedAt: Date,
+  reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  reviewNote: { type: String, default: '' },
   // 时间记录
   acceptedAt: { type: Date },
   completedAt: { type: Date },

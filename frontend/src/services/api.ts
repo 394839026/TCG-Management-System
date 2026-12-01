@@ -1521,6 +1521,9 @@ export const taskService = {
 // ==================== 悬赏令 ====================
 export interface Bounty {
   _id: string
+  type?: 'task' | 'buyout'
+  buyout?: { cardName?: string; cardNo?: string; gameType?: string; condition?: string; quantity?: number; note?: string }
+  escrow?: { currency: 'points' | 'coins'; amount: number; deductedAt?: string; refundedAt?: string }
   title: string
   description?: string
   category: 'inventory' | 'trade' | 'deck' | 'social' | 'achievement' | 'other'
@@ -1593,6 +1596,36 @@ export const bountyService = {
   // 领取悬赏令奖励
   claimReward: async (bountyId: string) => {
     const response = await apiClient.post(`/bounties/${bountyId}/claim`)
+    return response.data
+  },
+
+  // ===== 买取型悬赏 =====
+  publishBounty: async (data: any) => {
+    const response = await apiClient.post('/bounties', data)
+    return response.data
+  },
+  getPublishedBounties: async () => {
+    const response = await apiClient.get('/bounties/published')
+    return response.data
+  },
+  getSubmissions: async (bountyId: string) => {
+    const response = await apiClient.get(`/bounties/submissions/${bountyId}`)
+    return response.data
+  },
+  submitProof: async (bountyId: string, data: { note?: string; proofImages?: string[] }) => {
+    const response = await apiClient.post(`/bounties/${bountyId}/submit`, data)
+    return response.data
+  },
+  confirmBounty: async (bountyId: string, data: { submissionId: string; reviewNote?: string }) => {
+    const response = await apiClient.post(`/bounties/${bountyId}/confirm`, data)
+    return response.data
+  },
+  rejectBounty: async (bountyId: string, data: { submissionId: string; reviewNote?: string }) => {
+    const response = await apiClient.post(`/bounties/${bountyId}/reject`, data)
+    return response.data
+  },
+  cancelBounty: async (bountyId: string) => {
+    const response = await apiClient.post(`/bounties/${bountyId}/cancel`)
     return response.data
   },
 

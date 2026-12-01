@@ -1,6 +1,28 @@
 const mongoose = require('mongoose');
 
 const bountySchema = new mongoose.Schema({
+  // task=旧的任务进度型；buyout=现实单卡买取型（完成由发布者确认）
+  type: {
+    type: String,
+    enum: ['task', 'buyout'],
+    default: 'task'
+  },
+  // 买取目标（现实单卡）
+  buyout: {
+    cardName: String,
+    cardNo: String,
+    gameType: String,
+    condition: String,
+    quantity: { type: Number, default: 1, min: 1 },
+    note: String
+  },
+  // 发布时从发布者账号扣除并托管的赏金
+  escrow: {
+    currency: { type: String, enum: ['points', 'coins'], default: 'coins' },
+    amount: { type: Number, default: 0, min: 0 },
+    deductedAt: Date,
+    refundedAt: Date
+  },
   title: {
     type: String,
     required: true,

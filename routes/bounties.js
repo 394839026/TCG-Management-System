@@ -6,6 +6,31 @@ const User = require('../models/User');
 const InventoryItem = require('../models/Inventory');
 const Notification = require('../models/Notification');
 const { protect, authorize } = require('../middleware/auth');
+const { executeWithUserLock } = require('../middleware/concurrencyControl');
+
+// 发布悬赏时从发布者账号扣除赏金；余额不足直接拒绝
+async function deductResource(userId, currency, amount) {
+  return executeWithUserLock(userId, async () => {
+    const field = currency === 'points' ? 'points' : 'coins';
+    const user = await User.findOne({ _id: userId, [field]: { $gte: amount } });
+    if (!user) throw new Error(`余额不足，无法发布 ${amount} ${field}`);
+    user[field] -= amount;
+    await user.save();
+    return user[field];
+  });
+}
+
+// 确认完成发奖 / 取消退款
+async function addResource(userId, currency, amount) {
+  return executeWithUserLock(userId, async () => {
+    const field = currency === 'points' ? 'points' : 'coins';
+    const user = await User.findById(userId);
+    if (!user) throw new Error('用户不存在');
+    user[field] += amount;
+    await user.save();
+    return user[field];
+  });
+}
 
 // 发放悬赏令的自定义奖励（道具入库存，徽章/称号入用户档案）
 // 单项失败不影响其他奖励与奖励领取主流程，失败原因随响应返回便于排查
@@ -222,6 +247,9 @@ router.post('/:bountyId/accept', protect, async (req, res) => {
     if (!bounty) {
       return res.status(404).json({ message: '悬赏令不存在' });
     }
+    if (bounty.type === 'buyout' && bounty.createdBy?.toString() === req.user._id.toString()) {
+      return res.status(400).json({ message: '不能接取自己发布的悬赏' });
+    }
     
     const now = new Date();
     if (!bounty.isActive || 
@@ -251,6 +279,16 @@ router.post('/:bountyId/accept', protect, async (req, res) => {
       }
     }
     
+    // 实体单卡买取只允许一名接取者
+    if (bounty.type === 'buyout') {
+      const taken = await UserBounty.countDocuments({
+        bountyId: bounty._id,
+        status: { $in: ['accepted', 'in-progress', 'submitted', 'completed', 'claimed'] },
+        userId: { $ne: req.user._id }
+      });
+      if (taken > 0) return res.status(400).json({ message: '该悬赏已被其他玩家接取' });
+    }
+
     // 创建或更新用户悬赏令
     if (!userBounty) {
       userBounty = new UserBounty({
@@ -306,6 +344,8 @@ router.post('/progress/:action', protect, async (req, res) => {
     for (const userBounty of userBounties) {
       const bounty = userBounty.bountyId;
       if (!bounty) continue;
+      // 买取型悬赏由发布者人工确认，不参与自动进度累计
+      if (bounty.type === 'buyout') continue;
       
       // 检查是否过期
       if (userBounty.expiresAt && userBounty.expiresAt < now) {
@@ -432,6 +472,275 @@ router.post('/:bountyId/claim', protect, async (req, res) => {
   } catch (error) {
     console.error('领取悬赏令奖励失败:', error);
     res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// ==============================================
+// 买取型悬赏：玩家发布 / 接取 / 凭证 / 发布者确认
+// ==============================================
+
+// 发布买取悬赏：发布时从本人账号扣除赏金并托管
+router.post('/', protect, async (req, res) => {
+  try {
+    const { title, description, buyout = {}, currency = 'coins', amount, validUntil } = req.body;
+    const value = Number(amount);
+
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ message: '请填写悬赏标题' });
+    }
+    if (!Number.isInteger(value) || value <= 0) {
+      return res.status(400).json({ message: '赏金必须是正整数' });
+    }
+    const escrowCurrency = currency === 'points' ? 'points' : 'coins';
+
+    try {
+      await deductResource(req.user._id, escrowCurrency, value);
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+
+    let bounty;
+    try {
+      bounty = await Bounty.create({
+        type: 'buyout',
+        title: String(title).trim(),
+        description: description || '',
+        category: 'other',
+        difficulty: 'medium',
+        buyout: {
+          cardName: buyout.cardName || '',
+          cardNo: buyout.cardNo || '',
+          gameType: buyout.gameType || '',
+          condition: buyout.condition || '',
+          quantity: Math.max(1, Number(buyout.quantity) || 1),
+          note: buyout.note || ''
+        },
+        target: { action: 'buyout', value: Math.max(1, Number(buyout.quantity) || 1) },
+        rewards: {
+          exp: 0,
+          points: escrowCurrency === 'points' ? value : 0,
+          coins: escrowCurrency === 'coins' ? value : 0,
+          customRewards: []
+        },
+        escrow: { currency: escrowCurrency, amount: value, deductedAt: new Date() },
+        validFrom: new Date(),
+        ...(validUntil ? { validUntil: new Date(validUntil) } : {}),
+        isActive: true,
+        createdBy: req.user._id
+      });
+    } catch (error) {
+      // 创建失败时原路退还
+      await addResource(req.user._id, escrowCurrency, value).catch(console.error);
+      throw error;
+    }
+
+    res.status(201).json({ success: true, message: '悬赏发布成功，赏金已托管', data: bounty });
+  } catch (error) {
+    console.error('发布买取悬赏失败:', error);
+    res.status(500).json({ message: '发布失败' });
+  }
+});
+
+// 我发布的悬赏
+router.get('/published', protect, async (req, res) => {
+  try {
+    const bounties = await Bounty.find({ createdBy: req.user._id, type: 'buyout' })
+      .sort({ createdAt: -1 });
+    const ids = bounties.map(b => b._id);
+    const participants = await UserBounty.find({ bountyId: { $in: ids } })
+      .populate('userId', 'username avatar');
+
+    const data = bounties.map(b => ({
+      ...b.toObject(),
+      participants: participants.filter(p => p.bountyId.toString() === b._id.toString())
+        .map(p => ({
+          id: p._id,
+          userId: p.userId,
+          status: p.status,
+          note: p.note,
+          proofImages: p.proofImages,
+          submittedAt: p.submittedAt,
+          reviewedAt: p.reviewedAt
+        }))
+    }));
+
+    res.json({ success: true, data });
+  } catch (error) {
+    console.error('获取我发布的悬赏失败:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// 发布者查看某条悬赏的凭证列表
+router.get('/submissions/:bountyId', protect, async (req, res) => {
+  try {
+    const bounty = await Bounty.findById(req.params.bountyId);
+    if (!bounty) return res.status(404).json({ message: '悬赏不存在' });
+    if (bounty.createdBy.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: '只有发布者可以查看凭证' });
+    }
+    const submissions = await UserBounty.find({ bountyId: bounty._id, status: 'submitted' })
+      .populate('userId', 'username avatar')
+      .sort({ submittedAt: -1 });
+    res.json({ success: true, data: submissions });
+  } catch (error) {
+    console.error('获取凭证列表失败:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// 接取者提交凭证
+router.post('/:bountyId/submit', protect, async (req, res) => {
+  try {
+    const { note = '', proofImages = [] } = req.body;
+    const userBounty = await UserBounty.findOne({
+      userId: req.user._id,
+      bountyId: req.params.bountyId
+    }).populate('bountyId');
+
+    if (!userBounty) return res.status(404).json({ message: '悬赏记录不存在' });
+    if (userBounty.bountyId?.type !== 'buyout') {
+      return res.status(400).json({ message: '该悬赏不支持凭证提交' });
+    }
+    if (!['accepted', 'rejected'].includes(userBounty.status)) {
+      return res.status(400).json({ message: '当前状态不能提交凭证' });
+    }
+
+    userBounty.note = String(note).slice(0, 500);
+    userBounty.proofImages = Array.isArray(proofImages)
+      ? proofImages.filter(x => typeof x === 'string').slice(0, 5)
+      : [];
+    userBounty.status = 'submitted';
+    userBounty.submittedAt = new Date();
+    userBounty.reviewNote = '';
+    await userBounty.save();
+
+    await Notification.create({
+      recipient: userBounty.bountyId.createdBy,
+      type: 'system',
+      title: '悬赏凭证已提交',
+      content: `您发布的悬赏「${userBounty.bountyId.title}」收到新的完成凭证，请确认。`,
+      data: { bountyId: userBounty.bountyId._id, submissionId: userBounty._id }
+    }).catch(console.error);
+
+    res.json({ success: true, message: '凭证已提交，等待发布者确认', data: userBounty });
+  } catch (error) {
+    console.error('提交悬赏凭证失败:', error);
+    res.status(500).json({ message: '提交失败' });
+  }
+});
+
+// 发布者确认完成：发放托管赏金
+router.post('/:bountyId/confirm', protect, async (req, res) => {
+  try {
+    const { submissionId, reviewNote = '' } = req.body;
+    const bounty = await Bounty.findById(req.params.bountyId);
+    if (!bounty) return res.status(404).json({ message: '悬赏不存在' });
+    if (bounty.createdBy.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: '只有发布者可以确认完成' });
+    }
+    if (bounty.type !== 'buyout') return res.status(400).json({ message: '该悬赏不支持确认操作' });
+
+    const submission = await UserBounty.findOne({
+      _id: submissionId,
+      bountyId: bounty._id,
+      status: 'submitted'
+    });
+    if (!submission) return res.status(400).json({ message: '待确认的凭证不存在' });
+
+    await addResource(submission.userId, bounty.escrow.currency, bounty.escrow.amount);
+
+    submission.status = 'completed';
+    submission.reviewedAt = new Date();
+    submission.reviewedBy = req.user._id;
+    submission.reviewNote = String(reviewNote).slice(0, 200);
+    submission.completedAt = new Date();
+    submission.claimedAt = new Date();
+    submission.rewardsClaimed = bounty.rewards;
+    await submission.save();
+
+    bounty.totalCompleted += 1;
+    await bounty.save();
+
+    await Notification.create({
+      recipient: submission.userId,
+      type: 'system',
+      title: '悬赏已完成',
+      content: `您接取的悬赏「${bounty.title}」已被发布者确认完成，赏金已发放。`,
+      data: { bountyId: bounty._id, submissionId: submission._id }
+    }).catch(console.error);
+
+    res.json({ success: true, message: '已确认完成，赏金已发放', data: submission });
+  } catch (error) {
+    console.error('确认悬赏失败:', error);
+    res.status(500).json({ message: '确认失败' });
+  }
+});
+
+// 发布者驳回：退回接取者可重新提交
+router.post('/:bountyId/reject', protect, async (req, res) => {
+  try {
+    const { submissionId, reviewNote = '' } = req.body;
+    const bounty = await Bounty.findById(req.params.bountyId);
+    if (!bounty || bounty.createdBy.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: '只有发布者可以驳回' });
+    }
+    const submission = await UserBounty.findOne({
+      _id: submissionId, bountyId: bounty._id, status: 'submitted'
+    });
+    if (!submission) return res.status(400).json({ message: '待审核的凭证不存在' });
+
+    submission.status = 'rejected';
+    submission.reviewedAt = new Date();
+    submission.reviewedBy = req.user._id;
+    submission.reviewNote = String(reviewNote).slice(0, 200);
+    await submission.save();
+
+    await Notification.create({
+      recipient: submission.userId,
+      type: 'system',
+      title: '悬赏凭证被驳回',
+      content: `悬赏「${bounty.title}」的凭证未通过：${submission.reviewNote || '请补充后重新提交'}`,
+      data: { bountyId: bounty._id, submissionId: submission._id }
+    }).catch(console.error);
+
+    res.json({ success: true, message: '已驳回，等待重新提交', data: submission });
+  } catch (error) {
+    console.error('驳回悬赏失败:', error);
+    res.status(500).json({ message: '驳回失败' });
+  }
+});
+
+// 发布者取消悬赏：全额退还托管赏金
+router.post('/:bountyId/cancel', protect, async (req, res) => {
+  try {
+    const bounty = await Bounty.findById(req.params.bountyId);
+    if (!bounty) return res.status(404).json({ message: '悬赏不存在' });
+    if (bounty.createdBy.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: '只有发布者可以取消' });
+    }
+    if (bounty.type !== 'buyout') return res.status(400).json({ message: '该悬赏不支持取消退款' });
+    if (bounty.escrow.refundedAt) return res.status(400).json({ message: '赏金已退还' });
+
+    const completed = await UserBounty.countDocuments({
+      bountyId: bounty._id, status: { $in: ['completed', 'claimed'] }
+    });
+    if (completed > 0) return res.status(400).json({ message: '已有成交记录，不能取消' });
+
+    await addResource(req.user._id, bounty.escrow.currency, bounty.escrow.amount);
+    bounty.escrow.refundedAt = new Date();
+    bounty.isActive = false;
+    await bounty.save();
+
+    await UserBounty.updateMany(
+      { bountyId: bounty._id, status: { $nin: ['completed', 'claimed'] } },
+      { $set: { status: 'cancelled' } }
+    );
+
+    res.json({ success: true, message: '悬赏已取消，赏金已全额退还' });
+  } catch (error) {
+    console.error('取消悬赏失败:', error);
+    res.status(500).json({ message: '取消失败' });
   }
 });
 
