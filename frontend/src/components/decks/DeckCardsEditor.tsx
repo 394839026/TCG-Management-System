@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Search, Plus, Minus, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { InventoryItem } from '@/services/inventory'
 
 export type DeckSlot = 'legend' | 'mainDeck' | 'sideDeck' | 'battlefield' | 'runes' | 'tokens'
@@ -45,7 +46,7 @@ const SLOT_LABELS: Record<DeckSlot, string> = {
 const SLOT_LIMITS: Record<DeckSlot, number | null> = {
   legend: 1,
   mainDeck: 40,
-  sideDeck: null,
+  sideDeck: 10,
   battlefield: 3,
   runes: 12,
   tokens: null,
@@ -495,14 +496,49 @@ export function DeckCardsEditor({
     }
   }
 
-  const getSlotHandler = (slot: DeckSlot) => {
-    switch (slot) {
-      case 'legend': return onLegendChange
-      case 'mainDeck': return onMainDeckChange
-      case 'sideDeck': return onSideDeckChange
-      case 'battlefield': return onBattlefieldChange
-      case 'runes': return onRunesChange
-      case 'tokens': return onTokensChange
+  const getCardName = (cardId: string) => {
+    const item = inventoryItems.find(item =>
+      String(item._id) === String(cardId) || String(item.id) === String(cardId))
+    return item?.itemName || item?.name || cardId
+  }
+
+  // 主卡组与备牌的同名卡合计不能超过 3 张（异画/不同编号按卡名计算）
+  const validateMainSide = (slot: 'mainDeck' | 'sideDeck', next: DeckCard[]) => {
+    const combined = slot === 'mainDeck' ? [...next, ...sideDeck] : [...mainDeck, ...next]
+    const nameCounts = new Map<string, number>()
+    for (const entry of combined) {
+      const name = getCardName(entry.card)
+      nameCounts.set(name, (nameCounts.get(name) || 0) + entry.quantity)
+    }
+    const exceeded = [...nameCounts.entries()].find(([, count]) => count > MAX_CARD_COPIES)
+    if (exceeded) {
+      toast.warning(`「${exceeded[0]}」同名卡（主卡组+备牌）最多 ${MAX_CARD_COPIES} 张`)
+      return false
+    }
+    if (slot === 'sideDeck' && next.reduce((sum, card) => sum + card.quantity, 0) > 10) {
+      toast.warning('备牌最多 10 张')
+      return false
+    }
+    return true
+  }
+
+  const getSlotHandler = (slot: DeckSlot): ((cards: DeckCard[]) => boolean) => {
+    const setter = (() => {
+      switch (slot) {
+        case 'legend': return onLegendChange
+        case 'mainDeck': return onMainDeckChange
+        case 'sideDeck': return onSideDeckChange
+        case 'battlefield': return onBattlefieldChange
+        case 'runes': return onRunesChange
+        case 'tokens': return onTokensChange
+      }
+    })()
+    return (next: DeckCard[]) => {
+      if ((slot === 'mainDeck' || slot === 'sideDeck') && !validateMainSide(slot, next)) {
+        return false
+      }
+      setter(next)
+      return true
     }
   }
 
@@ -511,17 +547,14 @@ export function DeckCardsEditor({
     const handler = getSlotHandler(activeSlot)
     const existing = cards.find(c => c.card === cardId)
 
-    if (existing) {
-      if (existing.quantity >= MAX_CARD_COPIES) {
-        return // 已达到单卡数量上限
-      }
-      handler(cards.map(c =>
-        c.card === cardId ? { ...c, quantity: c.quantity + 1 } : c
-      ))
-    } else {
-      handler([...cards, { card: cardId, quantity: 1, slot: activeSlot }])
-    }
-    setIsAdding(false)
+    const accepted = existing
+      ? (existing.quantity >= MAX_CARD_COPIES
+        ? false
+        : handler(cards.map(c =>
+          c.card === cardId ? { ...c, quantity: c.quantity + 1 } : c
+        )))
+      : handler([...cards, { card: cardId, quantity: 1, slot: activeSlot }])
+    if (accepted) setIsAdding(false)
   }
 
   const slots: DeckSlot[] = ['legend', 'mainDeck', 'sideDeck', 'battlefield', 'runes', 'tokens']
