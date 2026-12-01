@@ -23,6 +23,12 @@ const userBountySchema = new mongoose.Schema({
     enum: ['available', 'accepted', 'in-progress', 'submitted', 'completed', 'claimed', 'expired', 'failed', 'rejected', 'cancelled'],
     default: 'available'
   },
+  // 批量买取：每条参与记录对应一张卡的份额
+  itemIndex: { type: Number, default: 0 },
+  shareQuantity: { type: Number, default: 1, min: 1 },
+  shareReward: { type: Number, default: 0, min: 0 },
+  currency: { type: String, enum: ['points', 'coins'], default: 'coins' },
+  shareSeq: { type: Number, default: 1, min: 1 },
   // 买取悬赏的凭证与发布者审核记录
   note: { type: String, default: '' },
   proofImages: [{ type: String }],
@@ -52,7 +58,9 @@ const userBountySchema = new mongoose.Schema({
 });
 
 // 索引
-userBountySchema.index({ userId: 1, bountyId: 1 }, { unique: true });
+// 批量买取允许同一用户、同一悬赏存在多条份额记录，因此不能按 (userId,bountyId) 唯一
+userBountySchema.index({ userId: 1, bountyId: 1 });
+userBountySchema.index({ bountyId: 1, itemIndex: 1, status: 1 });
 userBountySchema.index({ userId: 1, status: 1 });
 userBountySchema.index({ bountyId: 1, status: 1 });
 userBountySchema.index({ expiresAt: 1 });

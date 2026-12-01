@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
-import { Trophy, Target, Zap, Coins, CheckCircle2, Clock, Star, Award, Sword, ScrollText, Plus, Send, XCircle } from 'lucide-react'
+import { Trophy, Target, Zap, Coins, CheckCircle2, Clock, Star, Award, Sword, ScrollText, Plus, Send, XCircle, Layers, Trash2 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -40,17 +40,31 @@ interface PublishForm {
   amount: number
 }
 
+interface BatchItem {
+  cardName: string
+  cardNo: string
+  gameType: string
+  condition: string
+  quantity: number
+  unitReward: number
+}
+
+const emptyBatchItem: BatchItem = { cardName: '', cardNo: '', gameType: 'rune', condition: '', quantity: 1, unitReward: 1 }
+
 const emptyForm: PublishForm = {
   title: '', description: '', cardName: '', cardNo: '', gameType: 'rune',
   condition: '', quantity: 1, currency: 'coins', amount: 0,
 }
 
+const formatReward = (currency?: string, amount?: number) =>
+  `${currency === 'points' ? '积分' : '星币'} ${amount ?? 0}`
+
 const BountyCard = ({
   bounty, onAccept, onSubmitProof, onClaim,
 }: {
   bounty: Bounty
-  onAccept: (bounty: Bounty) => void
-  onSubmitProof: (bounty: Bounty) => void
+  onAccept: (bounty: Bounty, itemIndex?: number) => void
+  onSubmitProof: (bounty: Bounty, submissionId?: string) => void
   onClaim: (bounty: Bounty) => void
 }) => {
   const progress = bounty.userProgress?.progress || 0
@@ -58,34 +72,85 @@ const BountyCard = ({
   const percentage = Math.min((progress / target) * 100, 100)
   const userStatus = bounty.userProgress?.status || 'available'
   const isBuyout = bounty.type === 'buyout'
+  const isBatch = bounty.type === 'batch'
   const isClaimed = userStatus === 'claimed'
   const isCompleted = userStatus === 'completed'
   const isInProgress = ['accepted', 'in-progress'].includes(userStatus)
   const canSubmit = isBuyout && ['accepted', 'rejected'].includes(userStatus)
+  const userShares = bounty.userShares || []
+  const shares = bounty.shareStats || []
+  const currency = bounty.escrow?.currency
 
   return (
     <Card className="transition-all duration-300 hover:shadow-lg">
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-3">
-            {isBuyout ? <Target className="w-5 h-5 text-purple-500" /> : <ScrollText className="w-5 h-5 text-gray-500" />}
+            {isBatch ? <Layers className="w-5 h-5 text-indigo-500" /> : isBuyout ? <Target className="w-5 h-5 text-purple-500" /> : <ScrollText className="w-5 h-5 text-gray-500" />}
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <CardTitle className="text-lg">{bounty.title}</CardTitle>
-                <Badge variant={isBuyout ? 'default' : 'secondary'}>{isBuyout ? '实体单卡买取' : '任务悬赏'}</Badge>
+                <Badge variant={isBatch ? 'default' : isBuyout ? 'default' : 'secondary'}>
+                  {isBatch ? '批量买取' : isBuyout ? '实体单卡买取' : '任务悬赏'}
+                </Badge>
               </div>
               <CardDescription>{bounty.description}</CardDescription>
             </div>
           </div>
           <div className="flex flex-col items-end gap-1">
-            <Badge className="bg-amber-100 text-amber-700">
-              {bounty.escrow?.currency === 'points' ? '积分' : '星币'} {bounty.escrow?.amount ?? bounty.rewards?.coins ?? bounty.rewards?.points ?? 0}
-            </Badge>
+            <Badge className="bg-amber-100 text-amber-700">{formatReward(currency, bounty.escrow?.amount ?? bounty.rewards?.coins ?? bounty.rewards?.points ?? 0)}</Badge>
+            {isBatch && <span className="text-xs text-gray-500">{shares.reduce((s, x) => s + x.remaining, 0)} 份可接取</span>}
           </div>
         </div>
       </CardHeader>
       <CardContent>
         <div className="space-y-4">
+          {isBatch && (
+            <>
+              <div className="rounded-lg border border-indigo-200 bg-indigo-50/60 p-3 space-y-2">
+                <div className="text-sm font-medium text-indigo-800">求购清单</div>
+                {shares.map((item) => (
+                  <div key={item.index} className="flex items-center justify-between gap-2 text-sm flex-wrap">
+                    <div>
+                      <span className="font-medium">{item.cardName || '未指定卡牌'}</span>
+                      <span className="ml-2 text-gray-500">
+                        {item.cardNo ? `编号 ${item.cardNo} · ` : ''}
+                        {item.quantity} 份 · 每份 {formatReward(currency, item.unitReward)}
+                      </span>
+                      <div className="text-xs text-gray-500">已接取 {item.taken} · 已完成 {item.completed} · 剩余 {item.remaining}</div>
+                    </div>
+                    {item.remaining > 0 && bounty.eligible !== false && (
+                      <Button size="sm" onClick={() => onAccept(bounty, item.index)} className="bg-purple-500 hover:bg-purple-600">
+                        <Sword className="w-4 h-4 mr-1" />接取一份
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {userShares.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-sm font-medium">我的份额</div>
+                  {userShares.map((share) => (
+                    <div key={share._id} className="flex items-center justify-between gap-2 border rounded-lg px-3 py-2 text-sm">
+                      <div>
+                        <span className="font-medium">{shares[share.itemIndex || 0]?.cardName || `条目 ${(share.itemIndex || 0) + 1}`}</span>
+                        <span className="ml-2 text-gray-500">{getStatusLabel(share.status)} · {formatReward(share.currency || currency, share.shareReward)}</span>
+                        {share.note && <div className="text-xs text-gray-500">凭证：{share.note}</div>}
+                      </div>
+                      {['accepted', 'rejected'].includes(share.status) && (
+                        <Button size="sm" onClick={() => onSubmitProof(bounty, share._id)}>
+                          <Send className="w-3 h-3 mr-1" />提交凭证
+                        </Button>
+                      )}
+                      {share.status === 'submitted' && <span className="text-blue-600 text-xs">待发布者确认</span>}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {shares.length > 0 && shares.every(x => x.remaining <= 0) && <p className="text-sm text-gray-500">所有份额已被接取</p>}
+            </>
+          )}
+
           {isBuyout && bounty.buyout && (
             <div className="rounded-lg border border-purple-200 bg-purple-50/60 p-3 text-sm space-y-1">
               <div className="font-medium text-purple-800">求购：{bounty.buyout.cardName || '未指定卡牌'}</div>
@@ -98,7 +163,7 @@ const BountyCard = ({
             </div>
           )}
 
-          {!isBuyout && isInProgress && (
+          {!isBuyout && !isBatch && isInProgress && (
             <div className="space-y-2">
               <div className="flex justify-between text-sm">
                 <span className="text-gray-500">进度</span>
@@ -108,41 +173,43 @@ const BountyCard = ({
             </div>
           )}
 
-          {bounty.userProgress?.note && (
+          {!isBatch && bounty.userProgress?.note && (
             <div className="text-sm text-gray-500">我的凭证：{bounty.userProgress.note}</div>
           )}
 
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="text-sm text-gray-500">
-              {bounty.totalParticipants || 0} 人参与 · {bounty.totalCompleted || 0} 人完成
+          {!isBatch && (
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="text-sm text-gray-500">
+                {bounty.totalParticipants || 0} 人参与 · {bounty.totalCompleted || 0} 人完成
+              </div>
+              {isClaimed || (isBuyout && isCompleted) ? (
+                <div className="flex items-center gap-2 text-green-600">
+                  <CheckCircle2 className="w-5 h-5" />
+                  <span className="font-medium">已完成</span>
+                </div>
+              ) : !isBuyout && isCompleted ? (
+                <Button onClick={() => onClaim(bounty)} className="bg-yellow-500 hover:bg-yellow-600">领取奖励</Button>
+              ) : canSubmit ? (
+                <Button onClick={() => onSubmitProof(bounty)} className="bg-purple-500 hover:bg-purple-600">
+                  <Send className="w-4 h-4 mr-2" />提交凭证
+                </Button>
+              ) : userStatus === 'submitted' ? (
+                <div className="flex items-center gap-2 text-blue-600">
+                  <Clock className="w-5 h-5" />待发布者确认
+                </div>
+              ) : isInProgress ? (
+                <div className="flex items-center gap-2 text-blue-600">
+                  <Clock className="w-5 h-5" />{getStatusLabel(userStatus)}
+                </div>
+              ) : bounty.eligible !== false ? (
+                <Button onClick={() => onAccept(bounty)} className="bg-purple-500 hover:bg-purple-600">
+                  <Sword className="w-4 h-4 mr-2" />接取悬赏
+                </Button>
+              ) : (
+                <div className="text-sm text-gray-400">{bounty.eligibilityReason}</div>
+              )}
             </div>
-            {isClaimed || (isBuyout && isCompleted) ? (
-              <div className="flex items-center gap-2 text-green-600">
-                <CheckCircle2 className="w-5 h-5" />
-                <span className="font-medium">已完成</span>
-              </div>
-            ) : !isBuyout && isCompleted ? (
-              <Button onClick={() => onClaim(bounty)} className="bg-yellow-500 hover:bg-yellow-600">领取奖励</Button>
-            ) : canSubmit ? (
-              <Button onClick={() => onSubmitProof(bounty)} className="bg-purple-500 hover:bg-purple-600">
-                <Send className="w-4 h-4 mr-2" />提交凭证
-              </Button>
-            ) : userStatus === 'submitted' ? (
-              <div className="flex items-center gap-2 text-blue-600">
-                <Clock className="w-5 h-5" />待发布者确认
-              </div>
-            ) : isInProgress ? (
-              <div className="flex items-center gap-2 text-blue-600">
-                <Clock className="w-5 h-5" />{getStatusLabel(userStatus)}
-              </div>
-            ) : bounty.eligible !== false ? (
-              <Button onClick={() => onAccept(bounty)} className="bg-purple-500 hover:bg-purple-600">
-                <Sword className="w-4 h-4 mr-2" />接取悬赏
-              </Button>
-            ) : (
-              <div className="text-sm text-gray-400">{bounty.eligibilityReason}</div>
-            )}
-          </div>
+          )}
         </div>
       </CardContent>
     </Card>
@@ -153,8 +220,11 @@ export function BountiesPage() {
   const { user, setUser } = useAuth()
   const queryClient = useQueryClient()
   const [publishOpen, setPublishOpen] = useState(false)
+  const [publishMode, setPublishMode] = useState<'single' | 'batch'>('single')
   const [form, setForm] = useState<PublishForm>(emptyForm)
+  const [batchItems, setBatchItems] = useState<BatchItem[]>([{ ...emptyBatchItem }])
   const [proofBounty, setProofBounty] = useState<Bounty | null>(null)
+  const [proofSubmissionId, setProofSubmissionId] = useState<string | undefined>(undefined)
   const [proofNote, setProofNote] = useState('')
   const [proofImages, setProofImages] = useState('')
   const [reviewTarget, setReviewTarget] = useState<{ bountyId: string; submissionId: string; action: 'confirm' | 'reject' } | null>(null)
@@ -177,13 +247,18 @@ export function BountiesPage() {
     const creatorId = creator && typeof creator === 'object' ? creator._id : creator
     return !!creatorId && !!user && String(creatorId) === String(user._id)
   }
+  const hasShareStatus = (b: Bounty, statuses: string[]) =>
+    (b.userShares || []).some((share: any) => statuses.includes(share.status)) ||
+    (!b.userShares?.length && statuses.includes(b.userProgress?.status || ''))
+
   const availableBounties = bounties.filter(b => {
     if (isMine(b)) return false
+    if (b.type === 'batch') return b.eligible !== false && (b.shareStats || []).some(x => x.remaining > 0)
     if (b.type === 'buyout' && (b.totalParticipants || 0) > 0 && !b.userProgress) return false
     return !b.userProgress || ['available', 'rejected'].includes(b.userProgress.status)
   })
-  const activeBounties = bounties.filter(b => b.userProgress && ['accepted', 'in-progress', 'submitted', 'completed'].includes(b.userProgress.status))
-  const completedBounties = bounties.filter(b => ['claimed'].includes(b.userProgress?.status || '') || (b.type === 'buyout' && b.userProgress?.status === 'completed'))
+  const activeBounties = bounties.filter(b => hasShareStatus(b, ['accepted', 'in-progress', 'submitted', 'completed']))
+  const completedBounties = bounties.filter(b => hasShareStatus(b, ['claimed', 'completed']))
 
   const refreshUser = async () => {
     if (!setUser) return
@@ -199,23 +274,33 @@ export function BountiesPage() {
     queryClient.invalidateQueries({ queryKey: ['bounties', 'published'] })
   }
 
+  const batchTotal = batchItems.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unitReward) || 0), 0)
+
   const publishMutation = useMutation({
-    mutationFn: () => bountyService.publishBounty({
-      title: form.title,
-      description: form.description,
-      currency: form.currency,
-      amount: form.amount,
-      buyout: {
-        cardName: form.cardName,
-        cardNo: form.cardNo,
-        gameType: form.gameType,
-        condition: form.condition,
-        quantity: form.quantity,
-      },
-    }),
+    mutationFn: () => publishMode === 'batch'
+      ? bountyService.publishBatchBounty({
+        title: form.title,
+        description: form.description,
+        currency: form.currency,
+        items: batchItems,
+      })
+      : bountyService.publishBounty({
+        title: form.title,
+        description: form.description,
+        currency: form.currency,
+        amount: form.amount,
+        buyout: {
+          cardName: form.cardName,
+          cardNo: form.cardNo,
+          gameType: form.gameType,
+          condition: form.condition,
+          quantity: form.quantity,
+        },
+      }),
     onSuccess: async () => {
       setPublishOpen(false)
       setForm(emptyForm)
+      setBatchItems([{ ...emptyBatchItem }])
       await refreshUser()
       invalidate()
       toast.success('悬赏发布成功，赏金已托管')
@@ -224,7 +309,8 @@ export function BountiesPage() {
   })
 
   const acceptMutation = useMutation({
-    mutationFn: (bountyId: string) => bountyService.acceptBounty(bountyId),
+    mutationFn: ({ bountyId, itemIndex }: { bountyId: string; itemIndex?: number }) =>
+      bountyService.acceptBounty(bountyId, itemIndex),
     onSuccess: () => { invalidate(); toast.success('接取成功，请联系发布者完成线下交易') },
     onError: (error: any) => toast.error(error.response?.data?.message || '接取失败'),
   })
@@ -233,8 +319,12 @@ export function BountiesPage() {
     mutationFn: () => bountyService.submitProof(proofBounty!._id, {
       note: proofNote,
       proofImages: proofImages.split(/[\n,，]/).map(s => s.trim()).filter(Boolean),
+      submissionId: proofSubmissionId,
     }),
-    onSuccess: () => { setProofBounty(null); setProofNote(''); setProofImages(''); invalidate(); toast.success('凭证已提交，等待发布者确认') },
+    onSuccess: () => {
+      setProofBounty(null); setProofSubmissionId(undefined); setProofNote(''); setProofImages('')
+      invalidate(); toast.success('凭证已提交，等待发布者确认')
+    },
     onError: (error: any) => toast.error(error.response?.data?.message || '提交失败'),
   })
 
@@ -264,6 +354,13 @@ export function BountiesPage() {
     onError: (error: any) => toast.error(error.response?.data?.message || '领取失败'),
   })
 
+  const openProof = (bounty: Bounty, submissionId?: string) => {
+    setProofBounty(bounty)
+    setProofSubmissionId(submissionId)
+    setProofNote('')
+    setProofImages('')
+  }
+
   const field = (key: keyof PublishForm, label: string, placeholder = '') => (
     <div className="space-y-1">
       <label className="text-sm font-medium">{label}</label>
@@ -275,6 +372,10 @@ export function BountiesPage() {
     </div>
   )
 
+  const updateBatchItem = (index: number, key: keyof BatchItem, value: string | number) => {
+    setBatchItems(prev => prev.map((item, i) => i === index ? { ...item, [key]: value } : item))
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
@@ -282,7 +383,7 @@ export function BountiesPage() {
           <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-2">
             <Sword className="w-8 h-8 text-purple-600" />悬赏令
           </h1>
-          <p className="text-gray-500">发布实体单卡买取悬赏，或接取他人悬赏完成线下交易</p>
+          <p className="text-gray-500">发布实体单卡或批量买取悬赏，接取后线下交易，由发布者确认完成</p>
         </div>
         <div className="flex items-center gap-3">
           {user && (
@@ -319,7 +420,9 @@ export function BountiesPage() {
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {availableBounties.map(b => (
-                  <BountyCard key={b._id} bounty={b} onAccept={b => acceptMutation.mutate(b._id)} onSubmitProof={setProofBounty} onClaim={b => claimMutation.mutate(b._id)} />
+                  <BountyCard key={b._id} bounty={b}
+                    onAccept={(bounty, itemIndex) => acceptMutation.mutate({ bountyId: bounty._id, itemIndex })}
+                    onSubmitProof={openProof} onClaim={b => claimMutation.mutate(b._id)} />
                 ))}
               </div>
             )}
@@ -331,7 +434,9 @@ export function BountiesPage() {
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {activeBounties.map(b => (
-                  <BountyCard key={b._id} bounty={b} onAccept={b => acceptMutation.mutate(b._id)} onSubmitProof={setProofBounty} onClaim={b => claimMutation.mutate(b._id)} />
+                  <BountyCard key={b._id} bounty={b}
+                    onAccept={(bounty, itemIndex) => acceptMutation.mutate({ bountyId: bounty._id, itemIndex })}
+                    onSubmitProof={openProof} onClaim={b => claimMutation.mutate(b._id)} />
                 ))}
               </div>
             )}
@@ -352,72 +457,88 @@ export function BountiesPage() {
           <TabsContent value="published" className="space-y-4">
             {published.length === 0 ? (
               <Card><CardContent className="p-8 text-center text-gray-500">你还没有发布过买取悬赏</CardContent></Card>
-            ) : published.map((b: any) => (
-              <Card key={b._id}>
-                <CardHeader>
-                  <div className="flex items-start justify-between gap-3 flex-wrap">
-                    <div>
-                      <CardTitle className="flex items-center gap-2 flex-wrap">
-                        {b.title}
-                        <Badge variant={b.isActive ? 'default' : 'secondary'}>{b.isActive ? '招募中' : '已结束'}</Badge>
-                      </CardTitle>
-                      <CardDescription>
-                        求购 {b.buyout?.cardName || '未指定'} · 托管 {b.escrow?.currency === 'points' ? '积分' : '星币'} {b.escrow?.amount || 0}
-                      </CardDescription>
-                    </div>
-                    {b.isActive && !b.escrow?.refundedAt && (
-                      <Button variant="destructive" size="sm" onClick={() => cancelMutation.mutate(b._id)}>取消并退款</Button>
-                    )}
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  {(b.participants || []).length === 0 && <p className="text-sm text-gray-500">暂无参与者</p>}
-                  {(b.participants || []).map((p: any) => (
-                    <div key={p.id} className="flex items-center justify-between gap-3 border rounded-lg px-3 py-2 text-sm">
+            ) : published.map((b: any) => {
+              const total = b.escrow?.amount || 0
+              const refunded = b.escrow?.refundedAmount || 0
+              return (
+                <Card key={b._id}>
+                  <CardHeader>
+                    <div className="flex items-start justify-between gap-3 flex-wrap">
                       <div>
-                        <span className="font-medium">{p.userId?.username || '用户'}</span>
-                        <span className="ml-2 text-gray-500">{getStatusLabel(p.status)}</span>
-                        {p.note && <div className="text-gray-500">凭证：{p.note}</div>}
+                        <CardTitle className="flex items-center gap-2 flex-wrap">
+                          {b.title}
+                          <Badge variant={b.isActive ? 'default' : 'secondary'}>{b.isActive ? '招募中' : '已结束'}</Badge>
+                          {b.type === 'batch' && <Badge variant="outline">批量买取</Badge>}
+                        </CardTitle>
+                        <CardDescription>
+                          {b.type === 'batch'
+                            ? `${(b.shareStats || []).length} 种卡 · 托管 ${formatReward(b.escrow?.currency, total)}`
+                            : `求购 ${b.buyout?.cardName || '未指定'} · 托管 ${formatReward(b.escrow?.currency, total)}`}
+                          {refunded > 0 && <> · 已退 {formatReward(b.escrow?.currency, refunded)}</>}
+                        </CardDescription>
                       </div>
-                      {p.status === 'submitted' && (
-                        <div className="flex gap-2">
-                          <Button size="sm" onClick={() => { setReviewTarget({ bountyId: b._id, submissionId: p.id, action: 'confirm' }); setReviewNote('') }}>确认完成</Button>
-                          <Button size="sm" variant="outline" onClick={() => { setReviewTarget({ bountyId: b._id, submissionId: p.id, action: 'reject' }); setReviewNote('') }}>驳回</Button>
-                        </div>
+                      {b.isActive && refunded < total && (
+                        <Button variant="destructive" size="sm" onClick={() => cancelMutation.mutate(b._id)}>取消并退款</Button>
                       )}
                     </div>
-                  ))}
-                </CardContent>
-              </Card>
-            ))}
+                  </CardHeader>
+                  <CardContent className="space-y-2">
+                    {b.type === 'batch' && (b.shareStats || []).map((item: any) => (
+                      <div key={item.index} className="rounded-md bg-muted/50 px-3 py-2 text-sm">
+                        {item.cardName || '未指定卡牌'} · 每份 {formatReward(b.escrow?.currency, item.unitReward)} ·
+                        已接取 {item.taken}/{item.quantity} · 已完成 {item.completed}
+                      </div>
+                    ))}
+                    {(b.participants || []).length === 0 && <p className="text-sm text-gray-500">暂无参与者</p>}
+                    {(b.participants || []).map((p: any) => (
+                      <div key={p.id} className="flex items-center justify-between gap-3 border rounded-lg px-3 py-2 text-sm">
+                        <div>
+                          <span className="font-medium">{p.userId?.username || '用户'}</span>
+                          <span className="ml-2 text-gray-500">{getStatusLabel(p.status)}</span>
+                          {b.type === 'batch' && (
+                            <span className="ml-2 text-gray-500">
+                              {b.shareStats?.[p.itemIndex || 0]?.cardName || `条目 ${(p.itemIndex || 0) + 1}`} · {formatReward(p.currency, p.shareReward)}
+                            </span>
+                          )}
+                          {p.note && <div className="text-gray-500">凭证：{p.note}</div>}
+                          {p.reviewNote && <div className="text-gray-500">审核备注：{p.reviewNote}</div>}
+                        </div>
+                        {p.status === 'submitted' && (
+                          <div className="flex gap-2">
+                            <Button size="sm" onClick={() => { setReviewTarget({ bountyId: b._id, submissionId: p.id, action: 'confirm' }); setReviewNote('') }}>确认完成</Button>
+                            <Button size="sm" variant="outline" onClick={() => { setReviewTarget({ bountyId: b._id, submissionId: p.id, action: 'reject' }); setReviewNote('') }}>驳回</Button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+              )
+            })}
           </TabsContent>
         </Tabs>
       )}
 
       {/* 发布悬赏 */}
       <Dialog open={publishOpen} onOpenChange={setPublishOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>发布实体单卡买取悬赏</DialogTitle>
+            <DialogTitle>发布买取悬赏</DialogTitle>
             <DialogDescription>赏金将在发布时从你的账号扣除并托管；由你确认完成后发放给接取者。</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
+            <div className="flex gap-2">
+              <Button variant={publishMode === 'single' ? 'default' : 'outline'} size="sm" onClick={() => setPublishMode('single')}>单卡买取</Button>
+              <Button variant={publishMode === 'batch' ? 'default' : 'outline'} size="sm" onClick={() => setPublishMode('batch')}>
+                <Layers className="w-4 h-4 mr-1" />批量买取
+              </Button>
+            </div>
             {field('title', '悬赏标题', '例如：求购闪卡版XX')}
             <div className="space-y-1">
               <label className="text-sm font-medium">说明</label>
               <Input value={form.description} onChange={e => setForm(prev => ({ ...prev, description: e.target.value }))} placeholder="交易方式、地点等" />
             </div>
             <div className="grid grid-cols-2 gap-3">
-              {field('cardName', '卡牌名称')}
-              {field('cardNo', '卡牌编号')}
-              {field('gameType', '游戏', 'rune')}
-              {field('condition', '品相要求', '近 mint')}
-            </div>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1">
-                <label className="text-sm font-medium">数量</label>
-                <Input type="number" min={1} value={form.quantity} onChange={e => setForm(prev => ({ ...prev, quantity: Number(e.target.value) || 1 }))} />
-              </div>
               <div className="space-y-1">
                 <label className="text-sm font-medium">币种</label>
                 <select value={form.currency} onChange={e => setForm(prev => ({ ...prev, currency: e.target.value as 'coins' | 'points' }))} className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm">
@@ -425,15 +546,67 @@ export function BountiesPage() {
                   <option value="points">积分</option>
                 </select>
               </div>
-              {field('amount', '赏金数量', '0')}
+              <div className="text-sm text-gray-500 self-end">
+                当前余额：星币 {user?.coins ?? 0} · 积分 {user?.points ?? 0}
+              </div>
             </div>
-            <div className="text-sm text-gray-500">
-              当前余额：星币 {user?.coins ?? 0} · 积分 {user?.points ?? 0}
-            </div>
+
+            {publishMode === 'single' ? (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  {field('cardName', '卡牌名称')}
+                  {field('cardNo', '卡牌编号')}
+                  {field('gameType', '游戏', 'rune')}
+                  {field('condition', '品相要求', '近 mint')}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-sm font-medium">数量</label>
+                    <Input type="number" min={1} value={form.quantity} onChange={e => setForm(prev => ({ ...prev, quantity: Number(e.target.value) || 1 }))} />
+                  </div>
+                  {field('amount', '赏金数量', '0')}
+                </div>
+              </>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">求购清单（不同卡 / 每种多份）</span>
+                  <Button size="sm" variant="outline" onClick={() => setBatchItems(prev => [...prev, { ...emptyBatchItem }])}>
+                    <Plus className="w-3 h-3 mr-1" />添加卡牌
+                  </Button>
+                </div>
+                {batchItems.map((item, index) => (
+                  <div key={index} className="rounded-lg border p-3 space-y-2">
+                    <div className="flex justify-between text-sm font-medium">
+                      <span>条目 {index + 1}</span>
+                      {batchItems.length > 1 && (
+                        <Button size="sm" variant="ghost" onClick={() => setBatchItems(prev => prev.filter((_, i) => i !== index))}>
+                          <Trash2 className="w-3 h-3" />移除
+                        </Button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input placeholder="卡牌名称" value={item.cardName} onChange={e => updateBatchItem(index, 'cardName', e.target.value)} />
+                      <Input placeholder="卡牌编号" value={item.cardNo} onChange={e => updateBatchItem(index, 'cardNo', e.target.value)} />
+                      <Input placeholder="游戏，如 rune" value={item.gameType} onChange={e => updateBatchItem(index, 'gameType', e.target.value)} />
+                      <Input placeholder="品相要求" value={item.condition} onChange={e => updateBatchItem(index, 'condition', e.target.value)} />
+                      <Input type="number" min={1} max={50} placeholder="需求份数" value={item.quantity} onChange={e => updateBatchItem(index, 'quantity', Number(e.target.value) || 1)} />
+                      <Input type="number" min={1} placeholder="每份赏金" value={item.unitReward} onChange={e => updateBatchItem(index, 'unitReward', Number(e.target.value) || 1)} />
+                    </div>
+                  </div>
+                ))}
+                <div className="text-sm font-medium text-amber-700">
+                  合计托管：{formatReward(form.currency, batchTotal)}（每种卡可被多人分次接取）
+                </div>
+              </div>
+            )}
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setPublishOpen(false)}>取消</Button>
-            <Button onClick={() => publishMutation.mutate()} disabled={publishMutation.isPending}>
+            <Button
+              onClick={() => publishMutation.mutate()}
+              disabled={publishMutation.isPending || (publishMode === 'batch' && (batchTotal <= 0 || batchItems.some(x => !x.cardName.trim())))}
+            >
               {publishMutation.isPending ? '发布中...' : '发布并扣除赏金'}
             </Button>
           </div>
@@ -476,7 +649,7 @@ export function BountiesPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{reviewTarget?.action === 'confirm' ? '确认完成并发放赏金' : '驳回凭证'}</DialogTitle>
-            <DialogDescription>{reviewTarget?.action === 'confirm' ? '确认后赏金将立即发放给接取者，不可撤销。' : '驳回后接取者可以重新提交凭证。'}</DialogDescription>
+            <DialogDescription>{reviewTarget?.action === 'confirm' ? '确认后该份额赏金将立即发放给接取者，不可撤销。' : '驳回后接取者可以重新提交凭证。'}</DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
             <label className="text-sm font-medium">审核备注（可选）</label>

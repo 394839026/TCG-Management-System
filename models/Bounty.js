@@ -1,13 +1,13 @@
 const mongoose = require('mongoose');
 
 const bountySchema = new mongoose.Schema({
-  // task=旧的任务进度型；buyout=现实单卡买取型（完成由发布者确认）
+  // task=旧的任务进度型；buyout=现实单卡买取型；batch=多卡多份额批量买取型
   type: {
     type: String,
-    enum: ['task', 'buyout'],
+    enum: ['task', 'buyout', 'batch'],
     default: 'task'
   },
-  // 买取目标（现实单卡）
+  // 买取目标（现实单卡，batch 类型取列表首卡用于预览）
   buyout: {
     cardName: String,
     cardNo: String,
@@ -16,11 +16,22 @@ const bountySchema = new mongoose.Schema({
     quantity: { type: Number, default: 1, min: 1 },
     note: String
   },
+  // 批量买取条目：多种卡 / 每种多份，每份独立接取与确认
+  items: [{
+    cardName: String,
+    cardNo: String,
+    gameType: String,
+    condition: String,
+    note: String,
+    quantity: { type: Number, default: 1, min: 1 },
+    unitReward: { type: Number, default: 0, min: 0 }
+  }],
   // 发布时从发布者账号扣除并托管的赏金
   escrow: {
     currency: { type: String, enum: ['points', 'coins'], default: 'coins' },
     amount: { type: Number, default: 0, min: 0 },
     deductedAt: Date,
+    refundedAmount: { type: Number, default: 0, min: 0 },
     refundedAt: Date
   },
   title: {

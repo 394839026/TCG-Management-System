@@ -1521,9 +1521,17 @@ export const taskService = {
 // ==================== 悬赏令 ====================
 export interface Bounty {
   _id: string
-  type?: 'task' | 'buyout'
+  type?: 'task' | 'buyout' | 'batch'
   buyout?: { cardName?: string; cardNo?: string; gameType?: string; condition?: string; quantity?: number; note?: string }
-  escrow?: { currency: 'points' | 'coins'; amount: number; deductedAt?: string; refundedAt?: string }
+  items?: Array<{
+    cardName?: string; cardNo?: string; gameType?: string; condition?: string; note?: string
+    quantity: number; unitReward: number
+  }>
+  shareStats?: Array<{
+    index: number; quantity: number; unitReward: number; taken: number; completed: number; remaining: number
+    cardName?: string; cardNo?: string; gameType?: string; condition?: string
+  }>
+  escrow?: { currency: 'points' | 'coins'; amount: number; deductedAt?: string; refundedAmount?: number; refundedAt?: string }
   title: string
   description?: string
   category: 'inventory' | 'trade' | 'deck' | 'social' | 'achievement' | 'other'
@@ -1562,6 +1570,14 @@ export interface Bounty {
     progress: number
     [key: string]: any
   } | null
+  userShares?: Array<{
+    _id: string
+    itemIndex?: number
+    shareReward?: number
+    status: string
+    note?: string
+    [key: string]: any
+  }>
   eligible?: boolean
   eligibilityReason?: string
   createdAt: string
@@ -1581,9 +1597,9 @@ export const bountyService = {
     return response.data
   },
 
-  // 接取悬赏令
-  acceptBounty: async (bountyId: string) => {
-    const response = await apiClient.post(`/bounties/${bountyId}/accept`)
+  // 接取悬赏令（批量买取需传 itemIndex 指定条目）
+  acceptBounty: async (bountyId: string, itemIndex?: number) => {
+    const response = await apiClient.post(`/bounties/${bountyId}/accept`, itemIndex === undefined ? undefined : { itemIndex })
     return response.data
   },
 
@@ -1600,6 +1616,10 @@ export const bountyService = {
   },
 
   // ===== 买取型悬赏 =====
+  publishBatchBounty: async (data: any) => {
+    const response = await apiClient.post('/bounties/batch', data)
+    return response.data
+  },
   publishBounty: async (data: any) => {
     const response = await apiClient.post('/bounties', data)
     return response.data
@@ -1612,7 +1632,7 @@ export const bountyService = {
     const response = await apiClient.get(`/bounties/submissions/${bountyId}`)
     return response.data
   },
-  submitProof: async (bountyId: string, data: { note?: string; proofImages?: string[] }) => {
+  submitProof: async (bountyId: string, data: { note?: string; proofImages?: string[]; submissionId?: string }) => {
     const response = await apiClient.post(`/bounties/${bountyId}/submit`, data)
     return response.data
   },
