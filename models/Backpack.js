@@ -24,7 +24,6 @@ const backpackItemSchema = new mongoose.Schema({
   redemptionCode: {
     type: String,
     required: true,
-    unique: true,
     trim: true
   },
   itemType: {

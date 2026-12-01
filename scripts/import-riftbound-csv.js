@@ -96,7 +96,7 @@ function cleanAbility(text) {
 function toStandardCard(row) {
   const domains = (row.domains || '').split('|').map(d => d.trim()).filter(Boolean);
   const colors = domains.map(d => DOMAIN_MAP[d]).filter(Boolean);
-  const cardProperty = TYPE_MAP[row.cardTypes] || '';
+  const cardProperty = TYPE_MAP[row.cardTypes] || undefined;
   const version = ['OGN', 'SFD', 'UNL', 'P', 'VEN', 'RAD', 'OGS', 'ARC', 'FND', 'KDA', 'T1A', 'T1S', 'W26', 'SGN']
     .includes(row.setId) ? row.setId : 'OGN';
 
@@ -133,13 +133,23 @@ function toStandardCard(row) {
   const cards = rows.map(toStandardCard).filter(c => c.itemName && c.itemNo);
   console.log(`有效卡牌：${cards.length} 张`);
 
-  await mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/tcg_card_system_test');
+  if (!process.env.MONGODB_URI) { console.error('❌ 请在 .env 中配置 MONGODB_URI'); process.exit(1); }
+    await mongoose.connect(process.env.MONGODB_URI);
 
   // 清理上一版演示用 POOL-* 模板，避免与正式卡表重复
   const removed = await InventoryItem.deleteMany({ isTemplate: true, itemNo: /^POOL-/ });
   if (removed.deletedCount) console.log(`清理旧演示模板：${removed.deletedCount} 张`);
 
-  const ops = cards.map(card => ({
+  // 导入前做 schema 校验，避免 bulkWrite 绕过 validators 写入非法枚举
+  const validCards = [];
+  let invalidCount = 0;
+  for (const card of cards) {
+    if (new InventoryItem(card).validateSync()) invalidCount++;
+    else validCards.push(card);
+  }
+  if (invalidCount > 0) console.warn(`跳过 ${invalidCount} 张校验未通过的卡牌`);
+
+  const ops = validCards.map(card => ({
     updateOne: {
       filter: { itemNo: card.itemNo, isTemplate: true },
       update: {
@@ -147,6 +157,7 @@ function toStandardCard(row) {
         $setOnInsert: { quantity: 0, value: 0 },
       },
       upsert: true,
+      runValidators: true,
     },
   }));
 

@@ -519,6 +519,47 @@ router.get('/:id/dashboard', protect, abac({ resource: 'shop', actions: ['read']
       r.soldAt >= startOfMonth
     ).length;
 
+    // 最近 7 天销售额（按销售记录实时计算）
+    const weekNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    const salesData = Array.from({ length: 7 }, (_, index) => {
+      const day = new Date(startOfDay);
+      day.setDate(day.getDate() - 6 + index);
+      const nextDay = new Date(day);
+      nextDay.setDate(nextDay.getDate() + 1);
+      const value = shop.salesRecords
+        .filter(r => r.soldAt >= day && r.soldAt < nextDay && r.saleType === 'sell')
+        .reduce((sum, r) => sum + r.totalPrice, 0);
+      return { name: weekNames[day.getDay()], value };
+    });
+
+    // 按交易类型汇总分类占比
+    const typeTotals = {};
+    for (const record of shop.salesRecords) {
+      typeTotals[record.saleType] = (typeTotals[record.saleType] || 0) + record.totalPrice;
+    }
+    const totalTypeValue = Object.values(typeTotals).reduce((sum, value) => sum + value, 0) || 1;
+    const typeColors = ['#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ef4444'];
+    const categoryData = Object.entries(typeTotals)
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, value], index) => ({
+        name,
+        value: Math.round((value / totalTypeValue) * 100),
+        color: typeColors[index % typeColors.length]
+      }));
+
+    const recentOrders = [...shop.salesRecords]
+      .sort((a, b) => new Date(b.soldAt) - new Date(a.soldAt))
+      .slice(0, 5)
+      .map(record => ({
+        id: record._id,
+        customer: record.customerName || '散客',
+        amount: record.totalPrice,
+        date: record.soldAt,
+        status: record.saleType
+      }));
+
+    const lowStockCount = await ShopInventoryItem.countDocuments({ shop: shop._id, quantity: { $lt: 5 } });
+
     res.json({
       success: true,
       data: {
@@ -527,7 +568,11 @@ router.get('/:id/dashboard', protect, abac({ resource: 'shop', actions: ['read']
         monthlySales,
         transactionCount,
         employeeCount: shop.employees.length,
-        totalSalesRecords: shop.salesRecords.length
+        totalSalesRecords: shop.salesRecords.length,
+        salesData,
+        categoryData,
+        recentOrders,
+        lowStockCount
       }
     });
   } catch (error) {

@@ -5,7 +5,8 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const { GroupChat } = require('../models/GroupChat');
 
 // 连接数据库
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/tcg-card-system';
+const MONGODB_URI = process.env.MONGODB_URI;
+if (!MONGODB_URI) { console.error('❌ 请在 .env 中配置 MONGODB_URI'); process.exit(1); }
 
 async function cleanupExpiredGroupChats() {
   try {

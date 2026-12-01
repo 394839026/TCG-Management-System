@@ -11,6 +11,7 @@ const User = require('../models/User');
 const { GroupChat } = require('../models/GroupChat');
 const Notification = require('../models/Notification');
 const { body, validationResult } = require('express-validator');
+const { withLock } = require('../middleware/concurrencyControl');
 
 const createNotification = async (recipient, type, title, content, data = {}) => {
   try {
@@ -485,96 +486,91 @@ router.put('/:orderId/confirm', protect, abac({ resource: 'shop', actions: ['wri
 
 router.put('/:orderId/complete', protect, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
   try {
-    const order = await Order.findById(req.params.orderId);
-
-    if (!order) {
-      return res.status(404).json({ message: '订单不存在' });
-    }
-
-    if (order.status !== 'confirmed') {
-      return res.status(400).json({ message: '只能完成已确认的订单' });
-    }
-
-    for (const item of order.items) {
-      const shopItem = await ShopInventoryItem.findById(item.shopInventoryItem);
-      if (!shopItem) {
-        return res.status(404).json({ message: `物品 ${item.itemName} 不存在` });
-      }
-
-      if (shopItem.quantity < item.quantity) {
-        return res.status(400).json({ 
-          message: `物品 ${item.itemName} 库存不足，当前库存: ${shopItem.quantity}，需要: ${item.quantity}` 
-        });
-      }
-    }
-
-    // 扣减店铺库存
-    for (const item of order.items) {
-      await ShopInventoryItem.findByIdAndUpdate(
-        item.shopInventoryItem,
-        { $inc: { quantity: -item.quantity } }
+    const orderId = req.params.orderId;
+    const result = await withLock(`order:complete:${orderId}`, async () => {
+      // 原子抢占订单状态，避免并发重复完成
+      const claimed = await Order.findOneAndUpdate(
+        { _id: orderId, status: 'confirmed' },
+        { $set: { status: 'completed', completedBy: req.user._id, completedAt: new Date() } },
+        { new: true }
       );
-    }
+      if (!claimed) return { error: 'ORDER_NOT_CLAIMABLE' };
 
-    // 获取店铺库存物品信息，用于添加物品到用户个人库存
-    for (const item of order.items) {
-      const shopInventoryItem = await ShopInventoryItem.findById(item.shopInventoryItem);
-      if (shopInventoryItem) {
-        // 查找或创建用户的个人库存记录
+      // 带库存条件的原子扣减；任一失败则回滚已扣减项并恢复订单状态
+      const deducted = [];
+      try {
+        for (const item of claimed.items) {
+          const updated = await ShopInventoryItem.findOneAndUpdate(
+            { _id: item.shopInventoryItem, quantity: { $gte: item.quantity } },
+            { $inc: { quantity: -item.quantity } },
+            { new: true }
+          );
+          if (!updated) throw new Error(`物品 ${item.itemName} 库存不足`);
+          deducted.push({ id: item.shopInventoryItem, quantity: item.quantity });
+        }
+      } catch (error) {
+        for (const entry of deducted) {
+          await ShopInventoryItem.findByIdAndUpdate(entry.id, { $inc: { quantity: entry.quantity } });
+        }
+        await Order.findByIdAndUpdate(orderId, {
+          $set: { status: 'confirmed' }, $unset: { completedBy: 1, completedAt: 1 }
+        });
+        return { error: error.message };
+      }
+
+      // 获取店铺库存物品信息，用于添加物品到用户个人库存
+      for (const item of claimed.items) {
+        const shopInventoryItem = await ShopInventoryItem.findById(item.shopInventoryItem);
+        if (!shopInventoryItem) continue;
         let userInventory = await UserInventory.findOne({
-          userId: order.user,
+          userId: claimed.user,
           inventoryItemId: shopInventoryItem.template
         });
-
         if (userInventory) {
-          // 如果已存在，增加数量
           userInventory.quantity += item.quantity;
-          // 如果用户没有设置价值，使用订单中的价格
-          if (!userInventory.value || userInventory.value === 0) {
-            userInventory.value = item.price;
-          }
+          if (!userInventory.value || userInventory.value === 0) userInventory.value = item.price;
           await userInventory.save();
         } else {
-          // 创建新的用户库存记录
-          userInventory = await UserInventory.create({
-            userId: order.user,
+          await UserInventory.create({
+            userId: claimed.user,
             inventoryItemId: shopInventoryItem.template,
             quantity: item.quantity,
             value: item.price
           });
         }
       }
+
+      const shop = await Shop.findById(claimed.shop);
+      if (shop) {
+        shop.financialStats.totalRevenue += claimed.totalAmount;
+        shop.financialStats.monthlyRevenue += claimed.totalAmount;
+        shop.financialStats.lastUpdated = new Date();
+        await shop.save();
+      }
+
+      await createNotification(
+        claimed.user,
+        'order_completed',
+        '订单已完成',
+        `您的订单 ${claimed.orderNumber} 已完成，感谢购买！商品已添加到您的个人库存。`,
+        { orderId: claimed._id, shopId: claimed.shop }
+      );
+
+      await setGroupChatExpiration(claimed, req.user._id, 3);
+      return { order: claimed };
+    });
+
+    if (result.error === 'ORDER_NOT_CLAIMABLE') {
+      return res.status(400).json({ message: '订单不存在或不是已确认状态' });
     }
-
-    order.status = 'completed';
-    order.completedBy = req.user._id;
-    order.completedAt = new Date();
-
-    await order.save();
-
-    const shop = await Shop.findById(order.shop);
-    if (shop) {
-      shop.financialStats.totalRevenue += order.totalAmount;
-      shop.financialStats.monthlyRevenue += order.totalAmount;
-      shop.financialStats.lastUpdated = new Date();
-      await shop.save();
+    if (result.error) {
+      return res.status(400).json({ message: result.error });
     }
-
-    await createNotification(
-      order.user,
-      'order_completed',
-      '订单已完成',
-      `您的订单 ${order.orderNumber} 已完成，感谢购买！商品已添加到您的个人库存。`,
-      { orderId: order._id, shopId: order.shop }
-    );
-
-    // 设置群聊过期时间为3天后
-    await setGroupChatExpiration(order, req.user._id, 3);
 
     res.json({
       success: true,
       message: '订单已完成，库存已扣减，商品已添加到用户个人库存',
-      data: order
+      data: result.order
     });
   } catch (error) {
     console.error('完成订单错误:', error);

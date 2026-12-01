@@ -392,11 +392,16 @@ router.post('/:bountyId/accept', protect, async (req, res) => {
 });
 
 // 更新悬赏令进度
-router.post('/progress/:action', protect, async (req, res) => {
+router.post('/progress/:action', protect, authorize('admin', 'superadmin'), async (req, res) => {
   try {
     const { action } = req.params;
     const { inventoryItemId, cardType, gameType, count = 1 } = req.body;
-    
+    // 仅供管理端补录；买取/批量悬赏必须由发布者确认，禁止自动累计
+    if (!Number.isInteger(Number(count)) || Number(count) < 1 || Number(count) > 10) {
+      return res.status(400).json({ message: 'count 必须是 1～10 的整数' });
+    }
+    const safeCount = Number(count);
+
     const now = new Date();
     
     // 查找用户进行中的悬赏令
@@ -411,8 +416,8 @@ router.post('/progress/:action', protect, async (req, res) => {
     for (const userBounty of userBounties) {
       const bounty = userBounty.bountyId;
       if (!bounty) continue;
-      // 买取型悬赏由发布者人工确认，不参与自动进度累计
-      if (bounty.type === 'buyout') continue;
+      // 买取型与批量买取悬赏均由发布者人工确认，不参与自动进度累计
+      if (['buyout', 'batch'].includes(bounty.type)) continue;
       
       // 检查是否过期
       if (userBounty.expiresAt && userBounty.expiresAt < now) {
@@ -441,7 +446,7 @@ router.post('/progress/:action', protect, async (req, res) => {
       
       // 更新进度
       userBounty.progress = Math.min(
-        userBounty.progress + count,
+        userBounty.progress + safeCount,
         bounty.target.value
       );
       
@@ -482,23 +487,17 @@ router.post('/progress/:action', protect, async (req, res) => {
 // 领取悬赏令奖励
 router.post('/:bountyId/claim', protect, async (req, res) => {
   try {
-    const userBounty = await UserBounty.findOne({
-      userId: req.user._id,
-      bountyId: req.params.bountyId
-    }).populate('bountyId');
-    
+    // 原子抢占领取状态，避免并发重复发奖
+    const userBounty = await UserBounty.findOneAndUpdate(
+      { userId: req.user._id, bountyId: req.params.bountyId, status: 'completed' },
+      { $set: { status: 'claimed', claimedAt: new Date() } },
+      { new: true }
+    ).populate('bountyId');
+
     if (!userBounty) {
-      return res.status(404).json({ message: '悬赏令记录不存在' });
+      return res.status(400).json({ message: '悬赏令未完成或奖励已领取' });
     }
-    
-    if (userBounty.status !== 'completed') {
-      return res.status(400).json({ message: '悬赏令未完成' });
-    }
-    
-    if (userBounty.status === 'claimed') {
-      return res.status(400).json({ message: '奖励已领取' });
-    }
-    
+
     const bounty = userBounty.bountyId;
     const user = await User.findById(req.user._id);
     
@@ -520,9 +519,6 @@ router.post('/:bountyId/claim', protect, async (req, res) => {
       Array.isArray(bounty.rewards?.customRewards) ? bounty.rewards.customRewards : []
     );
     
-    // 更新状态
-    userBounty.status = 'claimed';
-    userBounty.claimedAt = new Date();
     userBounty.rewardsClaimed = bounty.rewards;
     await userBounty.save();
     
@@ -800,41 +796,52 @@ router.post('/:bountyId/confirm', protect, async (req, res) => {
     }
     if (!['buyout', 'batch'].includes(bounty.type)) return res.status(400).json({ message: '该悬赏不支持确认操作' });
 
-    const submission = await UserBounty.findOne({
-      _id: submissionId,
-      bountyId: bounty._id,
-      status: 'submitted'
+    const result = await withLock(`bounty:confirm:${submissionId}`, async () => {
+      // 原子抢占凭证状态，避免并发重复打款
+      const claimed = await UserBounty.findOneAndUpdate(
+        { _id: submissionId, bountyId: bounty._id, status: 'submitted' },
+        {
+          $set: {
+            status: 'completed',
+            reviewedAt: new Date(),
+            reviewedBy: req.user._id,
+            reviewNote: String(reviewNote).slice(0, 200),
+            completedAt: new Date(),
+            claimedAt: new Date()
+          }
+        },
+        { new: true }
+      );
+      if (!claimed) return null;
+
+      const shareReward = bounty.type === 'batch' ? (claimed.shareReward || 0) : bounty.escrow.amount;
+      await addResource(claimed.userId, bounty.escrow.currency, shareReward);
+
+      claimed.rewardsClaimed = {
+        ...bounty.rewards,
+        points: bounty.type === 'batch' && bounty.escrow.currency === 'points' ? shareReward : bounty.rewards.points,
+        coins: bounty.type === 'batch' && bounty.escrow.currency === 'coins' ? shareReward : bounty.rewards.coins
+      };
+      await claimed.save();
+
+      await Bounty.findByIdAndUpdate(bounty._id, {
+        $inc: { totalCompleted: 1, 'escrow.paidAmount': shareReward }
+      });
+
+      return { claimed, shareReward };
     });
-    if (!submission) return res.status(400).json({ message: '待确认的凭证不存在' });
 
-    const shareReward = bounty.type === 'batch' ? (submission.shareReward || 0) : bounty.escrow.amount;
-    await addResource(submission.userId, bounty.escrow.currency, shareReward);
-
-    submission.status = 'completed';
-    submission.reviewedAt = new Date();
-    submission.reviewedBy = req.user._id;
-    submission.reviewNote = String(reviewNote).slice(0, 200);
-    submission.completedAt = new Date();
-    submission.claimedAt = new Date();
-    submission.rewardsClaimed = {
-      ...bounty.rewards,
-      points: bounty.type === 'batch' && bounty.escrow.currency === 'points' ? shareReward : bounty.rewards.points,
-      coins: bounty.type === 'batch' && bounty.escrow.currency === 'coins' ? shareReward : bounty.rewards.coins
-    };
-    await submission.save();
-
-    bounty.totalCompleted += 1;
-    await bounty.save();
+    if (!result) return res.status(400).json({ message: '待确认的凭证不存在或已处理' });
 
     await Notification.create({
-      recipient: submission.userId,
+      recipient: result.claimed.userId,
       type: 'system',
       title: '悬赏已完成',
       content: `您接取的悬赏「${bounty.title}」已被发布者确认完成，赏金已发放。`,
-      data: { bountyId: bounty._id, submissionId: submission._id }
+      data: { bountyId: bounty._id, submissionId: result.claimed._id }
     }).catch(console.error);
 
-    res.json({ success: true, message: '已确认完成，赏金已发放', data: submission });
+    res.json({ success: true, message: '已确认完成，赏金已发放', data: result.claimed });
   } catch (error) {
     console.error('确认悬赏失败:', error);
     res.status(500).json({ message: '确认失败' });
@@ -875,7 +882,7 @@ router.post('/:bountyId/reject', protect, async (req, res) => {
   }
 });
 
-// 发布者取消悬赏：全额退还托管赏金
+// 发布者取消悬赏：按未成交份额退还托管赏金
 router.post('/:bountyId/cancel', protect, async (req, res) => {
   try {
     const bounty = await Bounty.findById(req.params.bountyId);
@@ -884,38 +891,48 @@ router.post('/:bountyId/cancel', protect, async (req, res) => {
       return res.status(403).json({ message: '只有发布者可以取消' });
     }
     if (!['buyout', 'batch'].includes(bounty.type)) return res.status(400).json({ message: '该悬赏不支持取消退款' });
-    if (!bounty.isActive || (bounty.escrow.refundedAmount || 0) >= bounty.escrow.amount) {
-      return res.status(400).json({ message: '悬赏已结束或赏金已退还' });
-    }
 
-    const completedShares = await UserBounty.find({
-      bountyId: bounty._id, status: { $in: ['completed', 'claimed'] }
-    }).lean();
-    if (bounty.type === 'buyout' && completedShares.length > 0) {
-      return res.status(400).json({ message: '已有成交记录，不能取消' });
-    }
+    const result = await withLock(`bounty:cancel:${bounty._id}`, async () => {
+      // 原子抢占取消权，避免并发双重退款
+      const claimed = await Bounty.findOneAndUpdate(
+        { _id: bounty._id, isActive: true },
+        { $set: { isActive: false } },
+        { new: true }
+      );
+      if (!claimed) return null;
 
-    const completedAmount = bounty.type === 'batch'
-      ? completedShares.reduce((sum, share) => sum + (share.shareReward || 0), 0)
-      : 0;
-    const refundable = Math.max(0, bounty.escrow.amount - (bounty.escrow.refundedAmount || 0) - completedAmount);
-    if (refundable > 0) await addResource(req.user._id, bounty.escrow.currency, refundable);
-    bounty.escrow.refundedAmount = (bounty.escrow.refundedAmount || 0) + refundable;
-    if (bounty.escrow.refundedAmount >= bounty.escrow.amount) bounty.escrow.refundedAt = new Date();
-    bounty.isActive = false;
-    await bounty.save();
+      const completedShares = await UserBounty.find({
+        bountyId: claimed._id, status: { $in: ['completed', 'claimed'] }
+      }).lean();
+      if (claimed.type === 'buyout' && completedShares.length > 0) {
+        await Bounty.findByIdAndUpdate(claimed._id, { $set: { isActive: true } });
+        return { error: '已有成交记录，不能取消' };
+      }
 
-    await UserBounty.updateMany(
-      { bountyId: bounty._id, status: { $nin: ['completed', 'claimed'] } },
-      { $set: { status: 'cancelled' } }
-    );
+      const completedAmount = claimed.type === 'batch'
+        ? completedShares.reduce((sum, share) => sum + (share.shareReward || 0), 0)
+        : 0;
+      const refundable = Math.max(0, claimed.escrow.amount - (claimed.escrow.refundedAmount || 0) - completedAmount);
+      if (refundable > 0) await addResource(req.user._id, claimed.escrow.currency, refundable);
+      claimed.escrow.refundedAmount = (claimed.escrow.refundedAmount || 0) + refundable;
+      if (claimed.escrow.refundedAmount >= claimed.escrow.amount) claimed.escrow.refundedAt = new Date();
+      await claimed.save();
 
-    res.json({
-      success: true,
-      message: refundable > 0
-        ? `悬赏已取消，退还 ${refundable} ${bounty.escrow.currency === 'points' ? '积分' : '星币'}${completedAmount > 0 ? `；已成交 ${completedAmount} 不退还` : ''}`
-        : '悬赏已取消，赏金已全部用于已成交份额，无退款'
+      await UserBounty.updateMany(
+        { bountyId: claimed._id, status: { $nin: ['completed', 'claimed'] } },
+        { $set: { status: 'cancelled' } }
+      );
+
+      return {
+        message: refundable > 0
+          ? `悬赏已取消，退还 ${refundable} ${claimed.escrow.currency === 'points' ? '积分' : '星币'}${completedAmount > 0 ? `；已成交 ${completedAmount} 不退还` : ''}`
+          : '悬赏已取消，赏金已全部用于已成交份额，无退款'
+      };
     });
+
+    if (!result) return res.status(400).json({ message: '悬赏已结束或赏金已退还' });
+    if (result.error) return res.status(400).json({ message: result.error });
+    res.json({ success: true, message: result.message });
   } catch (error) {
     console.error('取消悬赏失败:', error);
     res.status(500).json({ message: '取消失败' });

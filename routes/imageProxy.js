@@ -1,4 +1,5 @@
 const express = require('express');
+const { rateLimit } = require('../middleware/concurrencyControl');
 
 const router = express.Router();
 
@@ -14,6 +15,8 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 // 同一张卡图只向上游取一次；列表页几十张卡并发时不打爆源站
 const cache = new Map();
 const CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 500;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_CONCURRENT = 4;
 let active = 0;
 const queue = [];
@@ -39,9 +42,13 @@ function fetchImage(url) {
             Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
             Referer: `https://${new URL(url).hostname}/`,
           },
+          redirect: 'manual', // 禁止跟随重定向，避免白名单域名 302 到内网
           signal: AbortSignal.timeout(20000),
         });
 
+        if (upstream.status >= 300 && upstream.status < 400) {
+          throw new Error('源站重定向已拒绝');
+        }
         if (!upstream.ok || !upstream.body) {
           throw new Error(`源站返回 ${upstream.status}`);
         }
@@ -50,9 +57,23 @@ function fetchImage(url) {
         if (!contentType.startsWith('image/')) {
           throw new Error('源站返回的不是图片');
         }
+        const declared = Number(upstream.headers.get('content-length') || 0);
+        if (declared > MAX_IMAGE_BYTES) throw new Error('图片过大');
 
-        const buffer = Buffer.from(await upstream.arrayBuffer());
-        resolve({ buffer, contentType });
+        const reader = upstream.body.getReader();
+        const chunks = [];
+        let size = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.length;
+          if (size > MAX_IMAGE_BYTES) {
+            await reader.cancel();
+            throw new Error('图片过大');
+          }
+          chunks.push(Buffer.from(value));
+        }
+        resolve({ buffer: Buffer.concat(chunks), contentType });
       } catch (error) {
         reject(error);
       }
@@ -80,6 +101,14 @@ function fallbackUrls(url) {
   });
 }
 
+function setCache(url, result) {
+  cache.set(url, { ...result, expires: Date.now() + CACHE_TTL });
+  if (cache.size > MAX_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value;
+    if (oldest) cache.delete(oldest);
+  }
+}
+
 async function getImage(url) {
   const cached = cache.get(url);
   if (cached && cached.expires > Date.now()) return cached;
@@ -90,7 +119,7 @@ async function getImage(url) {
   for (const candidate of candidates) {
     try {
       const result = await fetchImage(candidate);
-      cache.set(url, { ...result, expires: Date.now() + CACHE_TTL });
+      setCache(url, result);
       return result;
     } catch (error) {
       // 只有 404 才尝试下一个文件名；超时/5xx 直接重试同一地址
@@ -100,7 +129,7 @@ async function getImage(url) {
       }
       try {
         const result = await fetchImage(candidate);
-        cache.set(url, { ...result, expires: Date.now() + CACHE_TTL });
+        setCache(url, result);
         return result;
       } catch (retryError) {
         lastError = retryError;
@@ -114,7 +143,7 @@ async function getImage(url) {
 // @route   GET /api/image-proxy?url=<encoded>
 // @desc    卡图代理：源站对无浏览器 UA 的请求返回 404，后端带正常 UA 取图后转发并缓存
 // @access  Public
-router.get('/', async (req, res) => {
+router.get('/', rateLimit({ windowMs: 60 * 1000, max: 120, message: '图片请求过于频繁' }), async (req, res) => {
   try {
     const rawUrl = req.query.url;
     if (typeof rawUrl !== 'string' || !rawUrl) {

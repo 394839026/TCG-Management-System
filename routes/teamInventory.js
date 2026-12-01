@@ -8,12 +8,6 @@ const User = require('../models/User');
 const { protect } = require('../middleware/auth');
 const abac = require('../middleware/abac');
 
-// 测试路由 - 确认路由被正确加载
-router.get('/test', (req, res) => {
-  console.log('✅ team-inventory 路由测试被调用!');
-  res.json({ success: true, message: 'team-inventory 路由工作正常!', time: new Date().toISOString() });
-});
-
 const checkTeamMember = async (user, teamId) => {
   const team = await Team.findById(teamId);
   if (!team) return { isMember: false, isLeader: false, isManager: false, role: null, team };
@@ -187,25 +181,9 @@ router.post('/:teamId/inventory', protect, [
       return res.status(404).json({ message: '库存物品不存在' });
     }
 
-    // 获取用户的库存记录
-    const UserInventory = require('../models/UserInventory');
-    const userInventoryItem = await UserInventory.findOne({
-      userId: req.user._id,
-      inventoryItemId: inventoryItemId
-    });
-
-    if (!userInventoryItem || userInventoryItem.quantity <= 0) {
-      return res.status(403).json({ message: '您没有该物品的库存' });
-    }
-
     // 检查数量是否足够
     if (quantity < 1) {
       return res.status(400).json({ message: '捐赠数量必须大于0' });
-    }
-    if (quantity > userInventoryItem.quantity) {
-      return res.status(400).json({ 
-        message: `库存不足！您只有 ${userInventoryItem.quantity} 个，无法捐赠 ${quantity} 个` 
-      });
     }
 
     // 检查是否有相同的待处理申请
@@ -224,9 +202,16 @@ router.post('/:teamId/inventory', protect, [
       return res.status(400).json({ message: '该物品已在战队库存中' });
     }
 
-    // 扣除用户库存（修改UserInventory，而不是InventoryItem）
-    userInventoryItem.quantity -= quantity;
-    await userInventoryItem.save();
+    // 原子扣减个人库存，避免并发超扣
+    const UserInventory = require('../models/UserInventory');
+    const deducted = await UserInventory.findOneAndUpdate(
+      { userId: req.user._id, inventoryItemId, quantity: { $gte: quantity } },
+      { $inc: { quantity: -quantity } },
+      { new: true }
+    );
+    if (!deducted) {
+      return res.status(400).json({ message: '库存不足或没有该物品' });
+    }
 
     // 创建捐赠申请
     if (!team.donationRequests) {

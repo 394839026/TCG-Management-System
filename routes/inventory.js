@@ -878,7 +878,12 @@ router.post('/',
       }
 
       const { itemName, gameType, itemType, quantity, value, description, tags, rarity, runeCardInfo, cardProperty, isGlobalTemplate } = req.body;
-      
+
+      // 全局卡牌模板会影响所有玩家，仅管理员可创建
+      if (isGlobalTemplate && !['admin', 'superadmin'].includes(req.user.role)) {
+        return res.status(403).json({ message: '只有管理员可以创建全局卡牌模板' });
+      }
+
       const newItem = await InventoryItem.create({
         // 如果是全局模板，不设置 userId
         ...(isGlobalTemplate ? {} : { userId: req.user._id }),

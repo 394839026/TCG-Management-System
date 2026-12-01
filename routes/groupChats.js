@@ -712,4 +712,33 @@ router.put('/read-all', protect, async (req, res) => {
   }
 });
 
+// @route   PUT /api/group-chats/:id/read
+// @desc    标记单个群聊的全部消息为已读
+// @access  Private (群成员)
+router.put('/:id/read', protect, async (req, res) => {
+  try {
+    const group = await GroupChat.findById(req.params.id);
+    if (!group) return res.status(404).json({ message: '群聊不存在' });
+    if (!isMember(group, req.user._id)) {
+      return res.status(403).json({ message: '无权访问此群聊' });
+    }
+
+    const userId = req.user._id;
+    for (const msg of group.messages || []) {
+      if (!msg.readBy?.some(id => id.toString() === userId.toString())) {
+        msg.readBy.push(userId);
+      }
+    }
+    if (group.lastMessage && !group.lastMessage.readBy?.some(id => id.toString() === userId.toString())) {
+      group.lastMessage.readBy.push(userId);
+    }
+    await group.save();
+
+    res.json({ success: true, message: '已标记为已读' });
+  } catch (error) {
+    console.error('标记群聊已读失败:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
 module.exports = router;

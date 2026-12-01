@@ -113,21 +113,20 @@ router.post('/:taskId/claim', protect, async (req, res) => {
       return res.status(404).json({ message: '任务不存在' });
     }
     
-    // 查找用户的任务进度
-    let userTask = await findUserTask(req.user._id, task);
-    
+    // 原子抢占领取状态，避免并发重复发奖
+    const claimQuery = { userId: req.user._id, taskId: task._id, status: 'completed' };
+    if (task.type === 'daily' || task.type === 'weekly') {
+      claimQuery.periodStart = getPeriodStart(task.type);
+    }
+    const userTask = await UserTask.findOneAndUpdate(
+      claimQuery,
+      { $set: { status: 'claimed', claimedAt: new Date() } },
+      { new: true }
+    );
     if (!userTask) {
-      return res.status(404).json({ message: '任务进度不存在' });
+      return res.status(400).json({ message: '任务未完成或奖励已领取' });
     }
-    
-    if (userTask.status !== 'completed') {
-      return res.status(400).json({ message: '任务尚未完成' });
-    }
-    
-    if (userTask.status === 'claimed') {
-      return res.status(400).json({ message: '奖励已经领取' });
-    }
-    
+
     // 获取用户
     const user = await User.findById(req.user._id);
     if (!user) {
@@ -145,11 +144,6 @@ router.post('/:taskId/claim', protect, async (req, res) => {
     if (task.rewards.coins > 0) {
       await user.addCoins(task.rewards.coins);
     }
-    
-    // 更新任务状态为已领取
-    userTask.status = 'claimed';
-    userTask.claimedAt = new Date();
-    await userTask.save();
     
     res.json({
       success: true,
@@ -240,13 +234,18 @@ router.post('/init-default', protect, authorize('admin', 'superadmin'), async (r
       }
     ];
 
-    // 删除现有的默认任务（可选
-    // await Task.deleteMany({});
-
-    console.log('开始创建默认任务...');
-    // 创建新任务
-    const createdTasks = await Task.create(defaultTasks);
-    console.log('默认任务创建成功:', createdTasks.length);
+    console.log('开始同步默认任务...');
+    // 按名称+类型+动作幂等 upsert，避免重复初始化产生多套同名任务
+    const createdTasks = [];
+    for (const definition of defaultTasks) {
+      const task = await Task.findOneAndUpdate(
+        { name: definition.name, type: definition.type, 'target.action': definition.target.action },
+        { $set: definition },
+        { upsert: true, new: true, runValidators: true }
+      );
+      createdTasks.push(task);
+    }
+    console.log('默认任务同步完成:', createdTasks.length);
 
     res.json({
       success: true,
@@ -273,11 +272,16 @@ router.post('/init-default', protect, authorize('admin', 'superadmin'), async (r
 // @route   POST /api/tasks/progress/:action
 // @desc    更新任务进度
 // @access  Private
-router.post('/progress/:action', protect, async (req, res) => {
+router.post('/progress/:action', protect, authorize('admin', 'superadmin'), async (req, res) => {
   try {
     const { action } = req.params;
     const { inventoryItemId, cardType, gameType, count = 1 } = req.body;
-    const result = await updateTaskProgress(req.user._id, action, count, {
+    // 仅供管理端调试/补录；业务动作应在各自路由内直接调用 updateTaskProgress
+    const safeCount = Math.min(10, Math.max(0, Number(count) || 0));
+    if (!Number.isInteger(Number(count)) || Number(count) < 1) {
+      return res.status(400).json({ message: 'count 必须是 1～10 的整数' });
+    }
+    const result = await updateTaskProgress(req.user._id, action, safeCount, {
       inventoryItemId, cardType, gameType
     });
 

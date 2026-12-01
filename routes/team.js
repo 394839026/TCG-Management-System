@@ -1297,34 +1297,33 @@ router.post('/:id/donate', protect, [
       return res.status(403).json({ message: '您不是该战队成员' });
     }
 
-    // 检查用户积分是否足够
-    const user = await User.findById(req.user._id);
+    // 原子扣减用户积分，避免并发双花
+    const user = await User.findOneAndUpdate(
+      { _id: req.user._id, points: { $gte: amount } },
+      { $inc: { points: -amount } },
+      { new: true }
+    );
     if (!user) {
-      return res.status(404).json({ message: '用户不存在' });
+      return res.status(400).json({ message: '用户不存在或积分不足' });
     }
 
-    if (user.points < amount) {
-      return res.status(400).json({ message: '积分不足' });
-    }
-
-    // 扣除用户积分
-    user.points -= amount;
-    await user.save();
-
-    // 增加战队积分
-    team.currentPoints += amount;
-    team.totalPoints += amount;
-
-    // 添加捐赠记录
-    team.donationRecords.push({
-      type: 'points',
-      donor: req.user._id,
-      amount,
-      message: message || '',
-      donatedAt: Date.now()
-    });
-
-    await team.save();
+    // 原子增加战队积分并写入捐赠记录
+    const updatedTeam = await Team.findByIdAndUpdate(
+      req.params.id,
+      {
+        $inc: { currentPoints: amount, totalPoints: amount },
+        $push: {
+          donationRecords: {
+            type: 'points',
+            donor: req.user._id,
+            amount,
+            message: message || '',
+            donatedAt: Date.now()
+          }
+        }
+      },
+      { new: true }
+    );
 
     // 发送通知给队长
     if (team.owner.toString() !== req.user._id.toString()) {
@@ -1343,8 +1342,8 @@ router.post('/:id/donate', protect, [
       message: '捐赠成功',
       data: {
         userPoints: user.points,
-        teamCurrentPoints: team.currentPoints,
-        teamTotalPoints: team.totalPoints
+        teamCurrentPoints: updatedTeam.currentPoints,
+        teamTotalPoints: updatedTeam.totalPoints
       }
     });
   } catch (error) {
@@ -2029,6 +2028,47 @@ router.delete('/:id/signing/sponsors/:sponsorId', protect, abac({ resource: 'tea
     });
   } catch (error) {
     console.error('解除赞助商错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   GET /api/teams/:id/signing/shops
+// @desc    获取与该战队签约的店铺
+// @access  Private (owner/manager)
+router.get('/:id/signing/shops', protect, async (req, res) => {
+  try {
+    const team = await Team.findById(req.params.id);
+    if (!team) return res.status(404).json({ message: '战队不存在' });
+
+    const isOwner = team.owner.toString() === req.user._id.toString();
+    const isManager = team.members.some(m =>
+      m.user.toString() === req.user._id.toString() &&
+      ['owner', 'leader', 'manager'].includes(m.role)
+    );
+    if (!isOwner && !isManager && req.user.role !== 'superadmin') {
+      return res.status(403).json({ message: '只有队长或管理员可以查看签约店铺' });
+    }
+
+    const shops = await Shop.find({ 'signedTeams.team': team._id })
+      .select('name owner signedTeams');
+    const data = [];
+    for (const shop of shops) {
+      for (const signing of shop.signedTeams || []) {
+        if (signing.team.toString() !== team._id.toString()) continue;
+        data.push({
+          _id: signing._id,
+          shop: { _id: shop._id, name: shop.name },
+          signedAt: signing.contractStart || shop.createdAt,
+          sponsorshipAmount: signing.sponsorshipAmount || 0,
+          sponsorshipType: signing.sponsorshipType,
+          status: signing.status || 'active'
+        });
+      }
+    }
+
+    res.json({ success: true, data });
+  } catch (error) {
+    console.error('获取签约店铺错误:', error);
     res.status(500).json({ message: '服务器错误' });
   }
 });

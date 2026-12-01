@@ -5,7 +5,8 @@ const Task = require('../models/Task')
 async function initTasks() {
   try {
     console.log('连接数据库...')
-    await mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/tcg-db')
+    if (!process.env.MONGODB_URI) { console.error('❌ 请在 .env 中配置 MONGODB_URI'); process.exit(1); }
+    await mongoose.connect(process.env.MONGODB_URI)
     console.log('数据库连接成功')
 
     // 清空现有任务（可选）

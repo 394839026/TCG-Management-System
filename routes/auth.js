@@ -152,7 +152,8 @@ router.post('/login', [
 // @access  Private
 router.get('/me', protect, async (req, res) => {
   try {
-    const user = await User.findById(req.user._id);
+    // 不回传密码哈希与登录历史，避免敏感信息泄露
+    const user = await User.findById(req.user._id).select('-password -loginHistory');
     const expNeeded = user.getExpForNextLevel();
     const expProgress = user.getExpProgress();
     const canCheckIn = user.canCheckIn();

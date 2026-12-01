@@ -94,7 +94,7 @@ function toStandardCard(row) {
     originalRarity: rawRarity,
     gameType: ['shadowverse-evolve'],
     itemType: row.type || 'card',
-    cardProperty: TYPE_MAP[row.type] || '',
+    cardProperty: TYPE_MAP[row.type] || undefined,
     manaCost: Number.isFinite(cost) && cost > 0 ? cost : 0,
     keywords: extractKeywords(row.desc_cn),
     colorIdentity: [],
@@ -119,9 +119,19 @@ function toStandardCard(row) {
   const cards = rows.map(toStandardCard).filter(c => c.itemName && c.itemNo);
   console.log(`有效卡牌：${cards.length} 张`);
 
-  await mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/tcg_card_system_test');
+  if (!process.env.MONGODB_URI) { console.error('❌ 请在 .env 中配置 MONGODB_URI'); process.exit(1); }
+    await mongoose.connect(process.env.MONGODB_URI);
 
-  const ops = cards.map(card => ({
+  // 导入前做 schema 校验，避免 bulkWrite 绕过 validators 写入非法枚举
+  const validCards = [];
+  let invalidCount = 0;
+  for (const card of cards) {
+    if (new InventoryItem(card).validateSync()) invalidCount++;
+    else validCards.push(card);
+  }
+  if (invalidCount > 0) console.warn(`跳过 ${invalidCount} 张校验未通过的卡牌`);
+
+  const ops = validCards.map(card => ({
     updateOne: {
       filter: { itemNo: card.itemNo, isTemplate: true },
       update: {
@@ -129,6 +139,7 @@ function toStandardCard(row) {
         $setOnInsert: { quantity: 0, value: 0 },
       },
       upsert: true,
+      runValidators: true,
     },
   }));
 

@@ -3,8 +3,10 @@ const dotenv = require('dotenv');
 const cors = require('cors');
 const compression = require('compression');
 const path = require('path');
+const fs = require('fs');
 const connectDB = require('./config/db');
 const { requireFeature } = require('./config/features');
+const { rateLimit, gachaLimiter } = require('./middleware/concurrencyControl');
 
 // 加载环境变量
 dotenv.config();
@@ -84,9 +86,10 @@ app.use('/api/bounties', require('./routes/bounties'));
 app.use('/api/platform-store', require('./routes/platformStore'));
 // 抽卡模拟器与概率管理：可通过 FEATURE_GACHA_ENABLED=false 暂时禁用
 const gachaGuard = requireFeature('gacha');
-app.use('/api/gacha', gachaGuard, require('./routes/gacha'));
-app.use('/api/gacha-probability', gachaGuard, require('./routes/gachaProbability'));
-app.use('/api/gacha-user', gachaGuard, require('./routes/gachaUser'));
+const gachaRateLimit = rateLimit(gachaLimiter);
+app.use('/api/gacha', gachaGuard, gachaRateLimit, require('./routes/gacha'));
+app.use('/api/gacha-probability', gachaGuard, gachaRateLimit, require('./routes/gachaProbability'));
+app.use('/api/gacha-user', gachaGuard, gachaRateLimit, require('./routes/gachaUser'));
 app.use('/api/inventory-view-requests', require('./routes/inventoryViewRequests'));
 app.use('/api/music', require('./routes/music'));
 app.use('/api/backpack', require('./routes/backpack').router);
@@ -119,40 +122,50 @@ app.listen(PORT, '0.0.0.0', async () => {
   // 启动定时任务：每小时清理一次过期群聊
   startGroupChatCleanup();
   
-  // 确保数据库索引存在（只在启动时执行一次）
-  if (process.env.NODE_ENV === 'development') {
-    console.log('🔧 正在确保数据库索引...');
-    try {
-      await ensureIndexes();
-      console.log('✅ 数据库索引检查完成');
-    } catch (error) {
-      console.error('❌ 索引创建失败:', error);
-    }
+  // 生产环境 autoIndex=false，这里显式同步一次 schema 索引（只执行一次）
+  console.log('🔧 正在确保数据库索引...');
+  try {
+    await ensureIndexes();
+    console.log('✅ 数据库索引检查完成');
+  } catch (error) {
+    console.error('❌ 索引创建失败:', error);
   }
 });
 
 // 确保所有关键索引存在（逐项容错，单个失败不影响其余）
 async function ensureIndexes() {
+  // 补充 schema 中未显式声明、但查询依赖的复合索引
   const specs = [
     ['PlatformStoreItem', [{ isActive: 1, validFrom: 1, validUntil: 1 }, { sortOrder: 1, createdAt: -1 }]],
     ['PlatformStoreRedemption', [{ userId: 1, storeItem: 1 }, { createdAt: -1 }]],
     ['GachaSimulationRecord', [{ userId: 1, createdAt: -1 }, { configId: 1 }]],
     ['GachaProbability', [{ isActive: 1 }]],
-    // userId 已有 schema 级 unique 索引，此处只补复合索引，避免重名冲突
     ['UserCollectionProgress', [{ userId: 1, 'gachaStats.totalDraws': -1 }]],
     ['User', [{ role: 1 }, { lastGiftDate: 1 }]]
   ];
 
   for (const [modelName, indexes] of specs) {
+    const model = require(`./models/${modelName}`);
+    if (!model?.schema) continue;
+    const existing = model.schema.indexes().map(([keys]) => JSON.stringify(keys));
+    for (const keys of indexes) {
+      if (!existing.includes(JSON.stringify(keys))) model.schema.index(keys, {});
+    }
+  }
+
+  const files = fs.readdirSync(path.join(__dirname, 'models')).filter(file => file.endsWith('.js'));
+  for (const file of files) {
+    const model = require(path.join(__dirname, 'models', file));
+    if (!model?.schema) continue;
     try {
-      await require(`./models/${modelName}`).createIndexes(indexes);
-      console.log(`  ✓ ${modelName} 索引就绪`);
+      // Mongoose 9 的 createIndexes(options) 只识别 options.toCreate，不能直接传数组
+      await model.createIndexes();
+      console.log(`  ✓ ${model.modelName || file} 索引就绪`);
     } catch (error) {
-      // 索引已存在且定义一致时 MongoDB 会报 IndexKeySpecsConflict，属可忽略情况
-      if (error.code === 86 || error.codeName === 'IndexKeySpecsConflict') {
-        console.log(`  · ${modelName} 索引已存在，跳过`);
+      if (error.code === 85 || error.code === 86 || error.codeName === 'IndexKeySpecsConflict') {
+        console.log(`  · ${model.modelName || file} 索引已存在，跳过`);
       } else {
-        console.error(`  ✗ ${modelName} 索引创建失败: ${error.message}`);
+        console.error(`  ✗ ${model.modelName || file} 索引创建失败: ${error.message}`);
       }
     }
   }

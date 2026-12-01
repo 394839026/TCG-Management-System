@@ -1,10 +1,10 @@
 const express = require('express')
 const router = express.Router()
-const { protect } = require('../middleware/auth')
+const { protect, authorize } = require('../middleware/auth')
 const Notification = require('../models/Notification')
 const User = require('../models/User')
 
-router.post('/', protect, async (req, res) => {
+router.post('/', protect, authorize('admin', 'superadmin'), async (req, res) => {
   try {
     const { type, title, content, recipientEmail, relatedId } = req.body
 

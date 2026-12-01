@@ -22,7 +22,11 @@ const COLLECTIONS = {
   },
   inventoryitems: {
     drop: [],
-    ensure: [{ key: { itemName: 'text', itemNo: 1 }, name: 'itemName_text_itemNo_1' }]
+    ensure: [{
+      key: { itemName: 'text', itemNo: 1 },
+      name: 'itemName_text_itemNo_1',
+      options: { default_language: 'none', language_override: 'textSearchLanguage' }
+    }]
   }
 };
 
@@ -35,6 +39,7 @@ async function main() {
   console.log('✅ 已连接 MongoDB\n');
 
   const db = mongoose.connection.db;
+  const failures = [];
 
   for (const [collection, config] of Object.entries(COLLECTIONS)) {
     console.log(`--- ${collection} ---`);
@@ -57,11 +62,12 @@ async function main() {
       for (const spec of config.ensure) {
         try {
           // unique 为 undefined 时不能传入，否则 MongoDB 报 unique:null 类型错误
-          const options = { name: spec.name };
+          const options = { name: spec.name, ...(spec.options || {}) };
           if (spec.unique === true) options.unique = true;
           await coll.createIndex(spec.key, options);
           console.log(`  已创建索引: ${spec.name}`);
         } catch (err) {
+          failures.push(`${collection}.${spec.name}: ${err.message}`);
           console.log(`  ⚠ 创建失败 ${spec.name}: ${err.message}`);
         }
       }
@@ -71,6 +77,11 @@ async function main() {
   }
 
   await mongoose.disconnect();
+  if (failures.length > 0) {
+    console.error(`\n❌ 索引迁移存在 ${failures.length} 项失败:`);
+    failures.forEach(item => console.error(`  - ${item}`));
+    process.exit(1);
+  }
   console.log('\n✅ 索引迁移完成');
 }
 

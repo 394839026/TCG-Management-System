@@ -5,6 +5,7 @@ const { protect } = require('../middleware/auth');
 const TradeListing = require('../models/TradeListing');
 const TradeMessage = require('../models/TradeMessage');
 const User = require('../models/User');
+const Notification = require('../models/Notification');
 const { updateTaskProgress } = require('../utils/taskProgress');
 const { body, validationResult } = require('express-validator');
 
@@ -378,6 +379,181 @@ router.put('/messages/read/:userId', protect, async (req, res) => {
     });
   } catch (error) {
     console.error('标记已读错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   PUT /api/trade/listings/:id
+// @desc    编辑自己的交易挂单
+// @access  Private
+router.put('/listings/:id', protect, async (req, res) => {
+  try {
+    const listing = await TradeListing.findById(req.params.id);
+    if (!listing) return res.status(404).json({ message: '交易挂单不存在' });
+    if (listing.seller.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: '只能编辑自己的挂单' });
+    }
+    if (listing.status !== 'active') {
+      return res.status(400).json({ message: '只能编辑招募中的挂单' });
+    }
+
+    const { type, items, requestedItems, price } = req.body;
+    if (type !== undefined) listing.type = type;
+    if (Array.isArray(items) && items.length > 0) {
+      listing.items = items.map(item => ({
+        item: item.item || null,
+        itemName: String(item.itemName || item.item || '未命名物品').trim() || '未命名物品',
+        quantity: Math.max(1, parseInt(item.quantity) || 1),
+        condition: item.condition || 'near_mint'
+      }));
+    }
+    if (Array.isArray(requestedItems)) listing.requestedItems = requestedItems;
+    if (price !== undefined) listing.price = Math.max(0, Number(price) || 0);
+
+    await listing.save();
+    res.json({ success: true, message: '挂单已更新', data: listing });
+  } catch (error) {
+    console.error('编辑挂单错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   DELETE /api/trade/listings/:id
+// @desc    删除自己的交易挂单
+// @access  Private
+router.delete('/listings/:id', protect, async (req, res) => {
+  try {
+    const listing = await TradeListing.findById(req.params.id);
+    if (!listing) return res.status(404).json({ message: '交易挂单不存在' });
+    if (listing.seller.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: '只能删除自己的挂单' });
+    }
+    await listing.deleteOne();
+    res.json({ success: true, message: '挂单已删除' });
+  } catch (error) {
+    console.error('删除挂单错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   POST /api/trade/listings/:id/respond
+// @desc    对挂单表达交易意向，通知卖家
+// @access  Private
+router.post('/listings/:id/respond', protect, async (req, res) => {
+  try {
+    const listing = await TradeListing.findById(req.params.id);
+    if (!listing) return res.status(404).json({ message: '交易挂单不存在' });
+    if (listing.seller.toString() === req.user._id.toString()) {
+      return res.status(400).json({ message: '不能响应自己的挂单' });
+    }
+    if (listing.status !== 'active') return res.status(400).json({ message: '挂单已结束' });
+
+    listing.status = 'pending';
+    await listing.save();
+
+    await Notification.create({
+      recipient: listing.seller,
+      type: 'trade',
+      title: '有人响应了您的挂单',
+      content: `${req.user.username} 对您的交易挂单「${listing.items?.[0]?.itemName || '卡牌'}」表达了意向。`,
+      relatedId: listing._id
+    }).catch(error => console.error('交易响应通知失败:', error.message));
+
+    res.json({ success: true, message: '已向卖家发送交易意向', data: listing });
+  } catch (error) {
+    console.error('响应挂单错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   POST /api/trade/messages/conversations
+// @desc    获取或创建与指定用户的对话（对话由消息派生）
+// @access  Private
+router.post('/messages/conversations', protect, async (req, res) => {
+  try {
+    const { listingId, userId } = req.body;
+    const otherId = userId || (listingId
+      ? (await TradeListing.findById(listingId))?.seller?.toString()
+      : null);
+    if (!otherId || otherId === req.user._id.toString()) {
+      return res.status(400).json({ message: '请选择有效的对话对象' });
+    }
+    const other = await User.findById(otherId).select('username avatar');
+    if (!other) return res.status(404).json({ message: '用户不存在' });
+
+    res.json({
+      success: true,
+      data: {
+        _id: other._id,
+        participants: [
+          { _id: req.user._id, username: req.user.username, avatar: req.user.avatar },
+          { _id: other._id, username: other.username, avatar: other.avatar }
+        ],
+        listingId: listingId || null,
+        unreadCount: 0,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      }
+    });
+  } catch (error) {
+    console.error('创建对话错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   POST /api/trade/messages/conversation/:userId
+// @desc    在与指定用户的对话中发送消息（兼容前端会话 ID = 对方用户 ID）
+// @access  Private
+router.post('/messages/conversation/:userId', protect, async (req, res) => {
+  try {
+    const { content } = req.body;
+    if (!content || !String(content).trim()) {
+      return res.status(400).json({ message: '消息内容不能为空' });
+    }
+    const receiver = await User.findById(req.params.userId).select('_id');
+    if (!receiver) return res.status(404).json({ message: '接收者不存在' });
+
+    const message = new TradeMessage({
+      listing: req.body.listingId || null,
+      sender: req.user._id,
+      receiver: receiver._id,
+      content: String(content).trim().slice(0, 1000)
+    });
+    await message.save();
+    await message.populate('sender', 'username avatar');
+    await message.populate('receiver', 'username avatar');
+    res.status(201).json({ success: true, message: '消息发送成功', data: message });
+  } catch (error) {
+    console.error('发送会话消息错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   PUT /api/trade/messages/conversations/:userId/read
+// @desc    标记与指定用户的对话为已读
+// @access  Private
+router.put('/messages/conversations/:userId/read', protect, async (req, res) => {
+  try {
+    await TradeMessage.updateMany(
+      { sender: req.params.userId, receiver: req.user._id, isRead: false },
+      { isRead: true }
+    );
+    res.json({ success: true, message: '已标记为已读' });
+  } catch (error) {
+    console.error('标记已读错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   PUT /api/trade/messages/read-all
+// @desc    标记所有收到的消息为已读
+// @access  Private
+router.put('/messages/read-all', protect, async (req, res) => {
+  try {
+    await TradeMessage.updateMany({ receiver: req.user._id, isRead: false }, { isRead: true });
+    res.json({ success: true, message: '全部消息已标记为已读' });
+  } catch (error) {
+    console.error('标记全部已读错误:', error);
     res.status(500).json({ message: '服务器错误' });
   }
 });

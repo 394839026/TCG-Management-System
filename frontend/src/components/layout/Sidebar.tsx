@@ -238,7 +238,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
           {/* Navigation */}
           <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4 scrollbar-thin">
             {currentNavigation.map((item) => {
-              const isActive = location.pathname === item.href
+              const isActive = location.pathname.startsWith(item.href)
               return (
                 <Link
                   key={item.name}
@@ -363,7 +363,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
       {/* Navigation */}
       <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4 scrollbar-thin">
         {currentNavigation.map((item) => {
-          const isActive = location.pathname === item.href
+          const isActive = location.pathname.startsWith(item.href)
           return (
             <Link
               key={item.name}

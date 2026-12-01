@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { protect } = require('../middleware/auth');
+const { protect, authorize } = require('../middleware/auth');
 const { concurrencyControl, executeWithUserLock, deductCoinsAtomic, addCoinsAtomic } = require('../middleware/concurrencyControl');
 const User = require('../models/User');
 
@@ -46,7 +46,7 @@ router.post('/spend', protect, async (req, res) => {
 // @route   POST /api/gacha/add
 // @desc    增加金币（比如每日奖励）
 // @access  Private
-router.post('/add', protect, async (req, res) => {
+router.post('/add', protect, authorize('admin', 'superadmin'), async (req, res) => {
   try {
     const { amount } = req.body;
 
@@ -98,9 +98,15 @@ router.get('/gift/status', protect, async (req, res) => {
 
     // 普通用户0.001%概率，超级管理员99.9%概率
     // 只有未在24小时内领取过才可能显示礼包
-    const showGift = !hasClaimedWithin24h && (
+    let showGift = !hasClaimedWithin24h && (
       (isSuperAdmin && Math.random() < 0.999) || (!isSuperAdmin && Math.random() < 0.00001)
     );
+    // 把概率判定结果落到服务端，领取接口据此校验，避免直接调用领取绕过概率
+    if (showGift && !user.giftOfferDate) {
+      await User.findByIdAndUpdate(req.user._id, { $set: { giftOfferDate: new Date() } });
+    } else if (!showGift && user.giftOfferDate) {
+      await User.findByIdAndUpdate(req.user._id, { $unset: { giftOfferDate: 1 } });
+    }
 
     res.json({
       success: true,
@@ -146,11 +152,16 @@ router.post('/gift/claim', protect, async (req, res) => {
       if (hasClaimedWithin24h) {
         throw new Error('24小时内已领取过礼物，请稍后再试');
       }
+      const offerDate = user.giftOfferDate ? new Date(user.giftOfferDate) : null;
+      if (!offerDate || now.getTime() - offerDate.getTime() >= 24 * 60 * 60 * 1000) {
+        throw new Error('当前没有可领取的礼物');
+      }
 
-      // 原子更新：赠送 1000 星币并记录领取时间
+      // 原子更新：赠送 1000 星币并记录领取时间，同时清除礼物标记
       const updateData = {
         $inc: { coins: 1000 },
-        $set: { lastGiftDate: new Date() }
+        $set: { lastGiftDate: new Date() },
+        $unset: { giftOfferDate: 1 }
       };
 
       const updatedUser = await User.findByIdAndUpdate(

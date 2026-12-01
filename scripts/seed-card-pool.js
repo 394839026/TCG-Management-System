@@ -9,7 +9,8 @@ const InventoryItem = require('../models/Inventory');
 
 dotenv.config();
 
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/tcg-management';
+const MONGODB_URI = process.env.MONGODB_URI;
+if (!MONGODB_URI) { console.error('❌ 请在 .env 中配置 MONGODB_URI'); process.exit(1); }
 
 // [名称, 编号, 属性, 费用, 稀有度, 关键词, 色组]
 const CARDS = [

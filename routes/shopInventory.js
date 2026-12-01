@@ -104,7 +104,7 @@ router.get('/:shopId/inventory', protect, abac({ resource: 'shop', actions: ['re
 // @route   POST /api/shops/:shopId/inventory
 // @desc    添加物品到店铺库存
 // @access  Private (manager)
-router.post('/:shopId/inventory', protect, async (req, res) => {
+router.post('/:shopId/inventory', protect, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
   try {
     console.log('=== 添加物品到店铺库存请求:', {
       shopId: req.params.shopId,
@@ -113,7 +113,11 @@ router.post('/:shopId/inventory', protect, async (req, res) => {
     });
     
     const shopId = req.params.shopId;
-    const { inventoryItemId, quantity = 1, price, source = 'personal_inventory', sourceNote = '' } = req.body;
+    const { inventoryItemId, price, source = 'personal_inventory', sourceNote = '' } = req.body;
+    const quantity = Number(req.body.quantity ?? 1);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) {
+      return res.status(400).json({ message: '数量必须是 1～1000 的整数' });
+    }
 
     const shop = await Shop.findById(shopId);
     console.log('找到店铺:', shop ? shop._id : null);
@@ -129,35 +133,15 @@ router.post('/:shopId/inventory', protect, async (req, res) => {
       return res.status(404).json({ message: '物品不存在' });
     }
 
-    // 查找用户的个人库存记录 (使用 UserInventory 模型)
-    const userInventory = await UserInventory.findOne({
-      userId: req.user._id,
-      inventoryItemId: inventoryItemId
-    });
-    console.log('用户个人库存:', userInventory ? userInventory._id : '未找到');
-    
+    // 原子扣减个人库存，避免并发超扣
+    const userInventory = await UserInventory.findOneAndUpdate(
+      { userId: req.user._id, inventoryItemId, quantity: { $gte: quantity } },
+      { $inc: { quantity: -quantity } },
+      { new: true }
+    );
     if (!userInventory) {
-      return res.status(400).json({ message: '您的个人库存中没有这个物品' });
+      return res.status(400).json({ message: '您的个人库存中没有足够数量的该物品' });
     }
-
-    console.log('用户库存数量检查:', {
-      userInventoryQuantity: userInventory.quantity,
-      requestedQuantity: quantity,
-      isEnough: userInventory.quantity >= quantity
-    });
-
-    // 检查数量是否足够
-    if (userInventory.quantity < quantity) {
-      return res.status(400).json({ 
-        message: `您的个人库存中只有 ${userInventory.quantity} 个，不足 ${quantity} 个` 
-      });
-    }
-
-    console.log('开始扣除个人库存数量...');
-    // 扣除个人库存数量
-    userInventory.quantity -= quantity;
-    await userInventory.save();
-    console.log('扣除后个人库存数量:', userInventory.quantity);
 
     // 检查是否已存在店铺库存（使用 shop 和 template 字段）
     console.log('检查店铺库存是否存在:', { shopId, inventoryItemId });
@@ -219,14 +203,15 @@ router.delete('/:shopId/inventory/:itemId', protect, abac({ resource: 'shop', ac
       return res.status(404).json({ message: '店铺不存在' });
     }
 
-    const shopItem = await ShopInventoryItem.findById(itemId);
+    const shopItem = await ShopInventoryItem.findOne({ _id: itemId, shop: shopId });
     if (!shopItem) {
-      return res.status(404).json({ message: '物品不存在' });
+      return res.status(404).json({ message: '物品不存在于该店铺' });
     }
 
-    // 查找用户的个人库存记录 (使用 UserInventory 模型)
+    // 退回原提供者，避免操作者借他人店铺库存套取个人库存
+    const returnUserId = shopItem.addedBy || req.user._id;
     let userInventory = await UserInventory.findOne({
-      userId: req.user._id,
+      userId: returnUserId,
       inventoryItemId: shopItem.template
     });
     
@@ -238,7 +223,7 @@ router.delete('/:shopId/inventory/:itemId', protect, abac({ resource: 'shop', ac
     } else {
       // 如果用户没有个人库存记录，则创建一个
       userInventory = new UserInventory({
-        userId: req.user._id,
+        userId: returnUserId,
         inventoryItemId: shopItem.template,
         quantity: shopItem.quantity
       });
@@ -264,19 +249,42 @@ router.delete('/:shopId/inventory/:itemId', protect, abac({ resource: 'shop', ac
 router.put('/:shopId/inventory/:itemId', protect, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
   try {
     const { shopId, itemId } = req.params;
-    const { quantity, price } = req.body;
+    const { price } = req.body;
+    const quantity = Number(req.body.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) {
+      return res.status(400).json({ message: '数量必须是 1～1000 的整数' });
+    }
 
     const shop = await Shop.findById(shopId);
     if (!shop) {
       return res.status(404).json({ message: '店铺不存在' });
     }
 
-    const shopItem = await ShopInventoryItem.findById(itemId).populate('template');
+    const shopItem = await ShopInventoryItem.findOne({ _id: itemId, shop: shopId }).populate('template');
     if (!shopItem) {
-      return res.status(404).json({ message: '物品不存在' });
+      return res.status(404).json({ message: '物品不存在于该店铺' });
     }
 
-    if (quantity !== undefined) shopItem.quantity = quantity;
+    // 库存变化必须由提供者个人库存背书：增加则原子扣减，减少则原子退回
+    const delta = quantity - shopItem.quantity;
+    if (delta !== 0) {
+      const ownerId = shopItem.addedBy || req.user._id;
+      if (delta > 0) {
+        const updated = await UserInventory.findOneAndUpdate(
+          { userId: ownerId, inventoryItemId: shopItem.template, quantity: { $gte: delta } },
+          { $inc: { quantity: -delta } },
+          { new: true }
+        );
+        if (!updated) return res.status(400).json({ message: '提供者个人库存不足，无法增加店铺库存' });
+      } else {
+        await UserInventory.findOneAndUpdate(
+          { userId: ownerId, inventoryItemId: shopItem.template },
+          { $inc: { quantity: -delta } },
+          { upsert: true, new: true }
+        );
+      }
+      shopItem.quantity = quantity;
+    }
     if (price !== undefined) shopItem.price = price;
 
     await shopItem.save();
@@ -309,9 +317,9 @@ router.put('/:shopId/inventory/:itemId/toggle-listed', protect, abac({ resource:
       return res.status(404).json({ message: '店铺不存在' });
     }
 
-    const shopItem = await ShopInventoryItem.findById(itemId).populate('template');
+    const shopItem = await ShopInventoryItem.findOne({ _id: itemId, shop: shopId }).populate('template');
     if (!shopItem) {
-      return res.status(404).json({ message: '物品不存在' });
+      return res.status(404).json({ message: '物品不存在于该店铺' });
     }
 
     shopItem.isListed = isListed;

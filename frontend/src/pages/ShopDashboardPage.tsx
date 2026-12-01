@@ -99,30 +99,11 @@ export function ShopDashboardPage() {
     }
   }, [shelvesData, activeShelfId]);
 
-  const salesData = [
-    { name: '周一', value: 1200 },
-    { name: '周二', value: 1900 },
-    { name: '周三', value: 1400 },
-    { name: '周四', value: 2100 },
-    { name: '周五', value: 2800 },
-    { name: '周六', value: 3500 },
-    { name: '周日', value: 2900 },
-  ];
-
-  const categoryData = [
-    { name: '卡牌', value: 45, color: '#8b5cf6' },
-    { name: '补充包', value: 30, color: '#06b6d4' },
-    { name: '周边', value: 15, color: '#10b981' },
-    { name: '其他', value: 10, color: '#6b7280' },
-  ];
-
-  const recentOrders = [
-    { id: 'ORD001', customer: '玩家A', amount: 250, date: '今天 14:30', status: 'completed' },
-    { id: 'ORD002', customer: '玩家B', amount: 180, date: '今天 11:20', status: 'completed' },
-    { id: 'ORD003', customer: '玩家C', amount: 320, date: '昨天 16:45', status: 'pending' },
-    { id: 'ORD004', customer: '玩家D', amount: 150, date: '昨天 09:10', status: 'completed' },
-    { id: 'ORD005', customer: '玩家E', amount: 480, date: '2天前', status: 'completed' },
-  ];
+  const dashboard = dashboardData?.data || {};
+  const salesData: Array<{ name: string; value: number }> = dashboard.salesData || [];
+  const categoryData: Array<{ name: string; value: number; color: string }> = dashboard.categoryData || [];
+  const recentOrders: Array<{ id: string; customer: string; amount: number; date: string; status: string }> =
+    dashboard.recentOrders || [];
 
   if (isLoading) {
     return (
@@ -273,7 +254,7 @@ export function ShopDashboardPage() {
               <CardContent>
                 <div className="flex items-end justify-between">
                   <div className="text-2xl font-bold" style={{ color: 'hsl(35 90% 65%)' }}>
-                    {formatCurrency(dashboardData?.data?.todaySales || 12580)}
+                    {formatCurrency(dashboardData?.data?.todaySales || 0)}
                   </div>
                   <div className="flex items-center gap-1 text-green-600 text-sm">
                     <TrendingUp className="w-4 h-4" />
@@ -290,7 +271,7 @@ export function ShopDashboardPage() {
               <CardContent>
                 <div className="flex items-end justify-between">
                   <div className="text-2xl font-bold">
-                    {formatCurrency(dashboardData?.data?.monthSales || 89500)}
+                    {formatCurrency(dashboardData?.data?.monthlySales || 0)}
                   </div>
                   <div className="flex items-center gap-1 text-green-600 text-sm">
                     <TrendingUp className="w-4 h-4" />
@@ -307,7 +288,7 @@ export function ShopDashboardPage() {
               <CardContent>
                 <div className="flex items-end justify-between">
                   <div className="text-2xl font-bold">
-                    {dashboardData?.data?.orderCount || 42}
+                    {dashboardData?.data?.transactionCount || 0}
                   </div>
                   <div className="flex items-center gap-1 text-green-600 text-sm">
                     <TrendingUp className="w-4 h-4" />
@@ -324,7 +305,7 @@ export function ShopDashboardPage() {
               <CardContent>
                 <div className="flex items-end justify-between">
                   <div className="text-2xl font-bold text-amber-500">
-                    {dashboardData?.data?.lowStockCount || 5}
+                    {dashboardData?.data?.lowStockCount || 0}
                   </div>
                   <div className="flex items-center gap-1 text-amber-600 text-sm">
                     <TrendingDown className="w-4 h-4" />

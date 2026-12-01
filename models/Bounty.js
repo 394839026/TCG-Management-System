@@ -31,6 +31,7 @@ const bountySchema = new mongoose.Schema({
     currency: { type: String, enum: ['points', 'coins'], default: 'coins' },
     amount: { type: Number, default: 0, min: 0 },
     deductedAt: Date,
+    paidAmount: { type: Number, default: 0, min: 0 },
     refundedAmount: { type: Number, default: 0, min: 0 },
     refundedAt: Date
   },

@@ -9,7 +9,7 @@ const notificationSchema = new mongoose.Schema({
   },
   type: {
     type: String,
-    enum: ['welcome', 'friend_request', 'friend_accepted', 'system', 'trade', 'order_created', 'order_cancelled', 'order_confirmed', 'order_completed', 'group_invite', 'inventory_view_request', 'inventory_view_accepted', 'inventory_view_rejected', 'level_up', 'check_in', 'task_reward'],
+    enum: ['welcome', 'friend_request', 'friend_accepted', 'system', 'trade', 'order_created', 'order_cancelled', 'order_confirmed', 'order_completed', 'group_invite', 'inventory_view_request', 'inventory_view_accepted', 'inventory_view_rejected', 'level_up', 'check_in', 'task_reward', 'points_change', 'bounty_reward'],
     default: 'system',
   },
   title: {

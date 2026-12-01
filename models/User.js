@@ -156,6 +156,8 @@ const userSchema = new mongoose.Schema({
   },
   // 每日礼物领取记录
   lastGiftDate: Date,
+  // 服务端判定出现的每日礼物，领取时必须校验该标记，防止直接调用领取接口
+  giftOfferDate: Date,
   // 任务/悬赏发放的非卡牌类奖励（徽章、称号等）
   customRewards: [{
     type: { type: String, enum: ['badge', 'title', 'other'], default: 'other' },

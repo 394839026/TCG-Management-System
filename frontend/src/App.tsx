@@ -166,7 +166,7 @@ function App() {
               <Route path="/gacha" element={featureFlags.gacha ? <GachaPage /> : <FeatureDisabledPage title="抽卡模拟器" />} />
               {/* 对战工具 */}
               <Route path="/battle-tools" element={<BattleToolsPage />} />
-              <Route path="/rune-battle-calculator" element={<BattleToolsPage />} />
+              <Route path="/rune-battle-calculator" element={<Navigate to="/battle-tools" replace />} />
               {/* 交易市场页面 */}
               <Route path="marketplace" element={<MarketplacePage />} />
               {/* 交易历史页面 */}
@@ -272,6 +272,8 @@ function App() {
                   </AnalyticsProtectedRoute>
                 }
               />
+              {/* 未知路径兜底 */}
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Route>
           </Routes>
           </Suspense>

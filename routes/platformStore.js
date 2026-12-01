@@ -48,13 +48,9 @@ router.get('/', async (req, res) => {
     
     const items = await PlatformStoreItem.find({
       isActive: true,
-      $or: [
-        { validFrom: { $exists: false } },
-        { validFrom: { $lte: now } }
-      ],
-      $or: [
-        { validUntil: { $exists: false } },
-        { validUntil: { $gte: now } }
+      $and: [
+        { $or: [{ validFrom: { $exists: false } }, { validFrom: { $lte: now } }] },
+        { $or: [{ validUntil: { $exists: false } }, { validUntil: { $gte: now } }] }
       ]
     })
       .sort({ sortOrder: 1, createdAt: -1 })
@@ -221,7 +217,10 @@ router.delete('/:id', protect, authorize('admin', 'superadmin'), async (req, res
 // @access  Private
 router.post('/:id/redeem', protect, rateLimit(redeemLimiter), async (req, res) => {
   try {
-    const { quantity = 1 } = req.body;
+    const quantity = Number(req.body.quantity ?? 1);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
+      return res.status(400).json({ success: false, message: '兑换数量必须是 1～10 的整数' });
+    }
     const storeItemId = req.params.id;
     const userId = req.user._id;
 
@@ -462,7 +461,11 @@ router.get('/redemptions/my', protect, async (req, res) => {
 // @access  Private
 router.post('/:id/team-redeem', protect, rateLimit(redeemLimiter), async (req, res) => {
   try {
-    const { quantity = 1, teamId } = req.body;
+    const quantity = Number(req.body.quantity ?? 1);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
+      return res.status(400).json({ success: false, message: '兑换数量必须是 1～10 的整数' });
+    }
+    const { teamId } = req.body;
     const storeItemId = req.params.id;
     const userId = req.user._id;
 
