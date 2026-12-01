@@ -89,6 +89,7 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
   const [keywordFilter, setKeywordFilter] = useState<string[]>([])
   const [colorFilter, setColorFilter] = useState('')
   const [saving, setSaving] = useState(false)
+  const [useInventory, setUseInventory] = useState(false)
 
   const queryClient = useQueryClient()
   const { data: poolData, isLoading } = useQuery({
@@ -148,9 +149,25 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
     if (totalOf(sideDeck) > 10) list.push('备牌最多 10 张')
     if (counts.maxSameName > MAX_COPIES) list.push(`同名卡（主牌+备牌）最多 3 张，当前最多 ${counts.maxSameName} 张`)
     if (counts.exclusive > 3) list.push(`专属卡全卡组合计最多 3 张（当前 ${counts.exclusive}）`)
+    if (useInventory) {
+      const allEntries = [
+        ...(legendId ? [{ card: legendId, quantity: 1 }] : []),
+        ...mainEntries,
+        ...sideDeck,
+      ]
+      const invalid = allEntries.find(entry => {
+        const owned = cardById.get(entry.card)?.ownedQuantity || 0
+        return owned <= 0 || entry.quantity > owned
+      })
+      if (invalid) {
+        const owned = cardById.get(invalid.card)?.ownedQuantity || 0
+        const cardName = cardById.get(invalid.card)?.itemName || '卡牌'
+        list.push(owned <= 0 ? `「${cardName}」不在你的电子卡册中` : `「${cardName}」电子卡册仅有 ${owned} 张，卡组中使用了 ${invalid.quantity} 张`)
+      }
+    }
     if (!name.trim()) list.push('请填写卡组名称')
     return list
-  }, [legendId, heroId, mainEntries, runes, battlefield, sideDeck, counts, name])
+  }, [legendId, heroId, mainEntries, runes, battlefield, sideDeck, counts, name, useInventory, cardById])
 
   const currentStep = STEPS[step - 1]
 
@@ -164,6 +181,7 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
       battlefield: ['战场'],
     }
     return cards.filter(card => {
+      if (useInventory && (card.ownedQuantity || 0) <= 0) return false
       if (hasPropertyData && !allowedBySlot[currentStep.key].includes(card.cardProperty)) return false
       if (!matchesColor(card, colorFilter)) return false
       if (typeFilter && card.cardProperty !== typeFilter) return false
@@ -178,7 +196,7 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
       }
       return true
     })
-  }, [cards, hasPropertyData, currentStep.key, colorFilter, typeFilter, costFilter, keywordFilter, search])
+  }, [cards, hasPropertyData, currentStep.key, colorFilter, typeFilter, costFilter, keywordFilter, search, useInventory])
 
   const entriesFor = (slot: SlotKey): DeckEntry[] => {
     if (slot === 'mainDeck') return mainDeck
@@ -206,6 +224,10 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
   const changeQuantity = (cardId: string, delta: number) => {
     const slot = currentStep.key
     if (slot === 'legend' || slot === 'hero') {
+      if (delta > 0 && useInventory && (cardById.get(cardId)?.ownedQuantity || 0) <= 0) {
+        toast.warning('你的电子卡册中没有这张卡')
+        return
+      }
       const target = delta > 0 ? cardId : ''
       if (slot === 'legend') setLegendId(target)
       else {
@@ -232,6 +254,13 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
     if (nextQty > MAX_COPIES && slot !== 'runes') {
       toast.warning(`同名卡最多 ${MAX_COPIES} 张`)
       return
+    }
+    if (delta > 0 && useInventory) {
+      const owned = cardById.get(cardId)?.ownedQuantity || 0
+      if (nextQty > owned) {
+        toast.warning(`你的电子卡册中只有 ${owned} 张「${cardById.get(cardId)?.itemName || '该卡'}」`)
+        return
+      }
     }
 
     setEntries(slot, existing
@@ -381,8 +410,21 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
                 {COLOR_OPTIONS.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             )}
+            <Button
+              variant={useInventory ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setUseInventory(value => !value)}
+            >
+              使用我的库存：{useInventory ? '是' : '否'}
+            </Button>
             <Button variant="ghost" size="sm" onClick={resetFilters}>重置</Button>
           </div>
+
+          {useInventory && (
+            <p className="text-xs text-muted-foreground flex items-center gap-1">
+              <Info className="w-3 h-3" />已限制为电子卡册中的卡牌，且每种卡的使用数量不超过持有量。
+            </p>
+          )}
 
           {['mainDeck', 'sideDeck'].includes(currentStep.key) && (
             <div className="flex flex-wrap gap-1.5">
