@@ -172,10 +172,10 @@ export function RuneBattleCalculatorPage() {
 
     return (
       <Card className={`${theme.border} ${theme.bg}`}>
-        <CardHeader className="pb-2">
+        <CardHeader className="pb-1 pt-3">
           <div className="flex items-center justify-between">
-            <CardTitle className={`${theme.text} flex items-center gap-2`}>
-              <Swords className="w-5 h-5" />
+            <CardTitle className={`${theme.text} flex items-center gap-2 text-base`}>
+              <Swords className="w-4 h-4" />
               {playerName}
             </CardTitle>
             {playerColor.confirmed && (
@@ -187,14 +187,14 @@ export function RuneBattleCalculatorPage() {
           </div>
           <CardDescription>选择两个符能颜色</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-2 pt-2">
           {/* 已选颜色显示 */}
           <div className="flex items-center justify-center gap-2">
             {[0, 1].map(index => (
-              <div key={index} className="w-12 h-12 rounded-full border-2 border-dashed border-gray-300 flex items-center justify-center">
+              <div key={index} className="w-9 h-9 rounded-full border-2 border-dashed border-gray-300 flex items-center justify-center">
                 {playerColor.colors[index] ? (
                   <div 
-                    className={`w-10 h-10 rounded-full ${RUNE_COLORS.find(c => c.value === playerColor.colors[index])?.bg}`}
+                    className={`w-7 h-7 rounded-full ${RUNE_COLORS.find(c => c.value === playerColor.colors[index])?.bg}`}
                   />
                 ) : (
                   <span className="text-gray-400">?</span>
@@ -213,10 +213,10 @@ export function RuneBattleCalculatorPage() {
                     <Button
                       key={color.value}
                       variant={isSelected ? "default" : "outline"}
-                      className={`h-12 ${isSelected ? color.bg : ''}`}
+                      className={`h-9 text-xs ${isSelected ? color.bg : ''}`}
                       onClick={() => toggleColor(playerIndex, color.value)}
                     >
-                      <div className={`w-6 h-6 rounded-full ${color.bg} mr-2`} />
+                      <div className={`w-4 h-4 rounded-full ${color.bg} mr-2`} />
                       {color.name}
                     </Button>
                   )
@@ -433,7 +433,7 @@ export function RuneBattleCalculatorPage() {
     className?: string
     compact?: boolean
   }) => (
-    <div className={`${compact ? 'space-y-1' : 'space-y-2'} ${className}`}>
+    <div className={`${compact ? 'space-y-0.5' : 'space-y-2'} ${className}`}>
       <div className="flex items-center justify-between">
         <Label className={`flex items-center gap-2 ${compact ? 'text-sm' : ''}`}>
           <Icon className={compact ? 'w-3 h-3' : 'w-4 h-4'} />
@@ -441,22 +441,22 @@ export function RuneBattleCalculatorPage() {
         </Label>
       </div>
       <div className="relative flex items-center justify-center">
-        <div className={`text-center ${compact ? 'text-2xl' : 'text-4xl'} font-bold absolute z-10 select-none text-white`}>
+        <div className={`text-center ${compact ? 'text-xl' : 'text-4xl'} font-bold absolute z-10 select-none text-white`}>
           {value}
         </div>
         <div className="flex items-center gap-0 w-full">
           <Button
-            className={`${compact ? 'h-10' : 'h-16'} flex-1 bg-slate-600 hover:bg-slate-700 opacity-90 hover:opacity-100 transition-opacity rounded-r-none border-r-0 border-slate-700 disabled:!bg-slate-600 disabled:hover:!bg-slate-600 disabled:!opacity-90 disabled:hover:!opacity-90 disabled:!cursor-default disabled:!pointer-events-auto`}
+            className={`${compact ? 'h-8' : 'h-16'} flex-1 bg-slate-600 hover:bg-slate-700 opacity-90 hover:opacity-100 transition-opacity rounded-r-none border-r-0 border-slate-700 disabled:!bg-slate-600 disabled:hover:!bg-slate-600 disabled:!opacity-90 disabled:hover:!opacity-90 disabled:!cursor-default disabled:!pointer-events-auto`}
             onClick={() => updatePlayerValue(playerIndex, field, -1)}
             disabled={value <= 0}
           >
-            <Minus className={`${compact ? 'w-5 h-5' : 'w-8 h-8'} text-slate-200`} />
+            <Minus className={`${compact ? 'w-4 h-4' : 'w-8 h-8'} text-slate-200`} />
           </Button>
           <Button
-            className={`${compact ? 'h-10' : 'h-16'} flex-1 bg-slate-600 hover:bg-slate-700 opacity-90 hover:opacity-100 transition-opacity rounded-l-none border-l-0 border-slate-700`}
+            className={`${compact ? 'h-8' : 'h-16'} flex-1 bg-slate-600 hover:bg-slate-700 opacity-90 hover:opacity-100 transition-opacity rounded-l-none border-l-0 border-slate-700`}
             onClick={() => updatePlayerValue(playerIndex, field, 1)}
           >
-            <Plus className={`${compact ? 'w-5 h-5' : 'w-8 h-8'} text-slate-200`} />
+            <Plus className={`${compact ? 'w-4 h-4' : 'w-8 h-8'} text-slate-200`} />
           </Button>
         </div>
       </div>
@@ -485,7 +485,7 @@ export function RuneBattleCalculatorPage() {
     const textColor = colorData?.text || 'text-gray-600'
     
     return (
-      <div className={`${compact ? 'space-y-1' : 'space-y-2'} ${className}`}>
+      <div className={`${compact ? 'space-y-0.5' : 'space-y-2'} ${className}`}>
         <div className="flex items-center justify-between">
           <Label className={`flex items-center gap-2 ${textColor} ${compact ? 'text-sm' : ''}`}>
             <div className={`${compact ? 'w-3 h-3' : 'w-4 h-4'} rounded-full ${bgColor}`} />
@@ -493,22 +493,22 @@ export function RuneBattleCalculatorPage() {
           </Label>
         </div>
         <div className="relative flex items-center justify-center">
-          <div className={`text-center ${compact ? 'text-2xl' : 'text-4xl'} font-bold absolute z-10 select-none ${textColor}`}>
+          <div className={`text-center ${compact ? 'text-xl' : 'text-4xl'} font-bold absolute z-10 select-none ${textColor}`}>
             {value}
           </div>
           <div className="flex items-center gap-0 w-full">
             <Button
-              className={`${compact ? 'h-10' : 'h-16'} flex-1 bg-slate-600 hover:bg-slate-700 opacity-90 hover:opacity-100 transition-opacity rounded-r-none border-r-0 border-slate-700 disabled:!bg-slate-600 disabled:hover:!bg-slate-600 disabled:!opacity-90 disabled:hover:!opacity-90 disabled:!cursor-default disabled:!pointer-events-auto`}
+              className={`${compact ? 'h-8' : 'h-16'} flex-1 bg-slate-600 hover:bg-slate-700 opacity-90 hover:opacity-100 transition-opacity rounded-r-none border-r-0 border-slate-700 disabled:!bg-slate-600 disabled:hover:!bg-slate-600 disabled:!opacity-90 disabled:hover:!opacity-90 disabled:!cursor-default disabled:!pointer-events-auto`}
               onClick={() => updateRuneValue(playerIndex, runeField, -1)}
               disabled={value <= 0}
             >
-              <Minus className={`${compact ? 'w-5 h-5' : 'w-8 h-8'} text-slate-200`} />
+              <Minus className={`${compact ? 'w-4 h-4' : 'w-8 h-8'} text-slate-200`} />
             </Button>
             <Button
-              className={`${compact ? 'h-10' : 'h-16'} flex-1 bg-slate-600 hover:bg-slate-700 opacity-90 hover:opacity-100 transition-opacity rounded-l-none border-l-0 border-slate-700`}
+              className={`${compact ? 'h-8' : 'h-16'} flex-1 bg-slate-600 hover:bg-slate-700 opacity-90 hover:opacity-100 transition-opacity rounded-l-none border-l-0 border-slate-700`}
               onClick={() => updateRuneValue(playerIndex, runeField, 1)}
             >
-              <Plus className={`${compact ? 'w-5 h-5' : 'w-8 h-8'} text-slate-200`} />
+              <Plus className={`${compact ? 'w-4 h-4' : 'w-8 h-8'} text-slate-200`} />
             </Button>
           </div>
         </div>
@@ -529,7 +529,7 @@ export function RuneBattleCalculatorPage() {
     className?: string
     compact?: boolean
   }) => (
-    <div className={`${compact ? 'space-y-1' : 'space-y-2'} ${className}`}>
+    <div className={`${compact ? 'space-y-0.5' : 'space-y-2'} ${className}`}>
       <div className="flex items-center justify-between">
         <Label className={`flex items-center gap-2 ${compact ? 'text-sm' : ''}`}>
           <div className={`${compact ? 'w-3 h-3' : 'w-4 h-4'} rounded-full bg-gradient-to-r from-red-500 via-yellow-500 to-blue-500`} />
@@ -544,22 +544,22 @@ export function RuneBattleCalculatorPage() {
         </Label>
       </div>
       <div className="relative flex items-center justify-center">
-        <div className={`text-center ${compact ? 'text-2xl' : 'text-4xl'} font-bold absolute z-10 select-none bg-gradient-to-r from-red-600 via-yellow-600 to-blue-600 bg-clip-text text-transparent`}>
+        <div className={`text-center ${compact ? 'text-xl' : 'text-4xl'} font-bold absolute z-10 select-none bg-gradient-to-r from-red-600 via-yellow-600 to-blue-600 bg-clip-text text-transparent`}>
           {value}
         </div>
         <div className="flex items-center gap-0 w-full">
           <Button
-            className={`${compact ? 'h-10' : 'h-16'} flex-1 bg-slate-600 hover:bg-slate-700 opacity-90 hover:opacity-100 transition-opacity rounded-r-none border-r-0 border-slate-700 disabled:!bg-slate-600 disabled:hover:!bg-slate-600 disabled:!opacity-90 disabled:hover:!opacity-90 disabled:!cursor-default disabled:!pointer-events-auto`}
+            className={`${compact ? 'h-8' : 'h-16'} flex-1 bg-slate-600 hover:bg-slate-700 opacity-90 hover:opacity-100 transition-opacity rounded-r-none border-r-0 border-slate-700 disabled:!bg-slate-600 disabled:hover:!bg-slate-600 disabled:!opacity-90 disabled:hover:!opacity-90 disabled:!cursor-default disabled:!pointer-events-auto`}
             onClick={() => updateTotalRunes(playerIndex, -1)}
             disabled={value <= minValue}
           >
-            <Minus className={`${compact ? 'w-5 h-5' : 'w-8 h-8'} text-slate-200`} />
+            <Minus className={`${compact ? 'w-4 h-4' : 'w-8 h-8'} text-slate-200`} />
           </Button>
           <Button
-            className={`${compact ? 'h-10' : 'h-16'} flex-1 bg-slate-600 hover:bg-slate-700 opacity-90 hover:opacity-100 transition-opacity rounded-l-none border-l-0 border-slate-700`}
+            className={`${compact ? 'h-8' : 'h-16'} flex-1 bg-slate-600 hover:bg-slate-700 opacity-90 hover:opacity-100 transition-opacity rounded-l-none border-l-0 border-slate-700`}
             onClick={() => updateTotalRunes(playerIndex, 1)}
           >
-            <Plus className={`${compact ? 'w-5 h-5' : 'w-8 h-8'} text-slate-200`} />
+            <Plus className={`${compact ? 'w-4 h-4' : 'w-8 h-8'} text-slate-200`} />
           </Button>
         </div>
       </div>
@@ -596,7 +596,7 @@ export function RuneBattleCalculatorPage() {
           </div>
           {!compact && <CardDescription>当前战斗状态</CardDescription>}
         </CardHeader>
-        <CardContent className={`${compact ? 'px-3 py-2 flex-1' : 'space-y-6'}`}>
+        <CardContent className={`${compact ? 'px-3 py-1 flex-1' : 'space-y-6'}`}>
           <div className={`grid grid-cols-2 ${compact ? 'gap-2' : 'gap-4'}`}>
             <ValueControl
               label="经验值"
@@ -618,7 +618,7 @@ export function RuneBattleCalculatorPage() {
             )}
           </div>
           {!compact && <Separator />}
-          <div className={`grid grid-cols-2 ${compact ? 'gap-2 mt-2' : 'gap-4'}`}>
+          <div className={`grid grid-cols-2 ${compact ? 'gap-2 mt-1' : 'gap-4'}`}>
             <ValueControl
               label="法力"
               value={player.mana}
@@ -635,7 +635,7 @@ export function RuneBattleCalculatorPage() {
             />
           </div>
           {!compact && <Separator />}
-          <div className={`grid grid-cols-2 ${compact ? 'gap-2 mt-2' : 'gap-4'}`}>
+          <div className={`grid grid-cols-2 ${compact ? 'gap-2 mt-1' : 'gap-4'}`}>
             {playerColor?.colors[0] && (
               <RuneControl
                 label={`${RUNE_COLORS.find(c => c.value === playerColor.colors[0])?.name}符能`}
@@ -662,32 +662,32 @@ export function RuneBattleCalculatorPage() {
     )
   }
 
-  const TeamScoreControl = ({ teamIndex, teamName, score, compact = false }: { teamIndex: number; teamName: string; score: number; compact?: boolean }) => {
+  const TeamScoreControl = ({ teamIndex, teamName, score, compact = true }: { teamIndex: number; teamName: string; score: number; compact?: boolean }) => {
     const colors = teamIndex === 0 ? playerThemes[0] : playerThemes[1]
     
     return (
-      <div className={`${compact ? 'space-y-1' : 'space-y-2'}`}>
+      <div className={`${compact ? 'space-y-0.5' : 'space-y-2'}`}>
         <Label className={`flex items-center justify-center gap-2 font-semibold ${colors.text} ${compact ? 'text-sm' : ''}`}>
           <Trophy className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
           {teamName} 分数
         </Label>
         <div className="relative flex items-center justify-center">
-          <div className={`text-center ${compact ? 'text-2xl' : 'text-5xl'} font-bold absolute z-10 select-none text-white`}>
+          <div className={`text-center ${compact ? 'text-xl' : 'text-5xl'} font-bold absolute z-10 select-none text-white`}>
             {score}
           </div>
           <div className={`flex items-center gap-0 w-full ${compact ? '' : 'max-w-md'}`}>
             <Button
-              className={`${compact ? 'h-10' : 'h-20'} flex-1 bg-slate-600 hover:bg-slate-700 opacity-90 hover:opacity-100 transition-opacity rounded-r-none border-r-0 border-slate-700 disabled:!bg-slate-600 disabled:hover:!bg-slate-600 disabled:!opacity-90 disabled:hover:!opacity-90 disabled:!cursor-default disabled:!pointer-events-auto`}
+              className={`${compact ? 'h-8' : 'h-20'} flex-1 bg-slate-600 hover:bg-slate-700 opacity-90 hover:opacity-100 transition-opacity rounded-r-none border-r-0 border-slate-700 disabled:!bg-slate-600 disabled:hover:!bg-slate-600 disabled:!opacity-90 disabled:hover:!opacity-90 disabled:!cursor-default disabled:!pointer-events-auto`}
               onClick={() => updateTeamScore(teamIndex, -1)}
               disabled={score <= 0}
             >
-              <Minus className={`${compact ? 'w-5 h-5' : 'w-10 h-10'} text-slate-200`} />
+              <Minus className={`${compact ? 'w-4 h-4' : 'w-10 h-10'} text-slate-200`} />
             </Button>
             <Button
-              className={`${compact ? 'h-10' : 'h-20'} flex-1 bg-slate-600 hover:bg-slate-700 opacity-90 hover:opacity-100 transition-opacity rounded-l-none border-l-0 border-slate-700`}
+              className={`${compact ? 'h-8' : 'h-20'} flex-1 bg-slate-600 hover:bg-slate-700 opacity-90 hover:opacity-100 transition-opacity rounded-l-none border-l-0 border-slate-700`}
               onClick={() => updateTeamScore(teamIndex, 1)}
             >
-              <Plus className={`${compact ? 'w-5 h-5' : 'w-10 h-10'} text-slate-200`} />
+              <Plus className={`${compact ? 'w-4 h-4' : 'w-10 h-10'} text-slate-200`} />
             </Button>
           </div>
         </div>
@@ -698,16 +698,16 @@ export function RuneBattleCalculatorPage() {
   // 模式选择界面
   if (appStep === 'mode') {
     return (
-      <div className="space-y-6">
+      <div className="space-y-3">
         <div className="flex items-center justify-between">
           <div>
-          <h1 className="text-2xl font-bold">对战工具</h1>
+          <h1 className="text-xl font-bold">对战工具</h1>
           <p className="text-muted-foreground">选择游戏模式开始</p>
         </div>
           <DiceButton />
         </div>
 
-        <div className="grid gap-4">
+        <div className="grid gap-3 md:grid-cols-3">
           <Card className="cursor-pointer hover:bg-accent/50 transition-colors" onClick={() => selectMode('1v1')}>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -758,7 +758,7 @@ export function RuneBattleCalculatorPage() {
     const is2v2 = gameMode === '2v2'
 
     return (
-      <div className="space-y-6">
+      <div className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
             <Button variant="outline" size="icon" onClick={goBack}>
@@ -777,7 +777,7 @@ export function RuneBattleCalculatorPage() {
           </div>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-3 lg:grid-cols-2">
           {playerNames.map((name, index) => (
             <ColorSelectionCard 
               key={index} 
@@ -793,17 +793,17 @@ export function RuneBattleCalculatorPage() {
   }
 
   return (
-    <div className={isFullscreen ? "fixed inset-0 bg-background z-50" : "space-y-6"}>
+    <div className={isFullscreen ? "fixed inset-0 bg-background z-50" : "space-y-3"}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Button variant="outline" size="icon" onClick={goBack}>
             <ArrowLeft className="w-4 h-4" />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold">
+            <h1 className="text-lg font-bold">
               对战工具 - {gameMode === '1v1' ? '1v1模式' : gameMode === '2v2' ? '2v2模式' : '4人混战'}
             </h1>
-            <p className="text-muted-foreground">实时追踪各方的分数、法力和符能状态</p>
+            <p className="text-xs text-muted-foreground">实时追踪各方的分数、法力和符能状态</p>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -811,17 +811,17 @@ export function RuneBattleCalculatorPage() {
           <Button variant="outline" size="icon" onClick={() => setIsFullscreen(!isFullscreen)}>
             {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
           </Button>
-          <Button variant="outline" onClick={resetBattle}>
-            <RotateCcw className="w-4 h-4 mr-2" />
+          <Button variant="outline" size="sm" onClick={resetBattle}>
+            <RotateCcw className="w-3 h-3 mr-1" />
             重置战斗
           </Button>
         </div>
       </div>
 
       {gameMode === '1v1' && (
-        <div className={isFullscreen ? "h-[calc(100vh-120px)] flex flex-col justify-between" : "space-y-6 max-w-2xl mx-auto"}>
+        <div className={isFullscreen ? "h-[calc(100vh-120px)] flex flex-col justify-between" : "space-y-3 max-w-2xl mx-auto"}>
           <div className={isFullscreen ? "h-[45%]" : ""}>
-            <PlayerCard playerIndex={0} name="对手" compact={isFullscreen} />
+            <PlayerCard playerIndex={0} name="对手" compact />
           </div>
           <div className="flex items-center justify-center py-2">
             <Separator className="flex-1" />
@@ -829,51 +829,51 @@ export function RuneBattleCalculatorPage() {
             <Separator className="flex-1" />
           </div>
           <div className={isFullscreen ? "h-[45%]" : ""}>
-            <PlayerCard playerIndex={1} name="我方" compact={isFullscreen} />
+            <PlayerCard playerIndex={1} name="我方" compact />
           </div>
         </div>
       )}
 
       {gameMode === '2v2' && (
-        <div className={isFullscreen ? "h-[calc(100vh-120px)] flex flex-col" : "space-y-6"}>
+        <div className={isFullscreen ? "h-[calc(100vh-120px)] flex flex-col" : "space-y-3"}>
           {/* 阵营分数显示 */}
-          <Card className={isFullscreen ? "max-w-3xl mx-auto mb-2" : "max-w-3xl mx-auto"}>
-            <CardHeader className={isFullscreen ? "py-2" : ""}>
+          <Card className="max-w-3xl mx-auto">
+            <CardHeader className="py-2">
               <CardTitle className="text-center">阵营比分</CardTitle>
             </CardHeader>
-            <CardContent className={isFullscreen ? "py-2" : ""}>
+            <CardContent className="py-1">
               <div className="flex items-center justify-center gap-8">
                 <TeamScoreControl 
                   teamIndex={0} 
                   teamName="红方" 
                   score={battleState.teamScores?.[0] || 0} 
-                  compact={isFullscreen}
+                  compact
                 />
-                <div className="text-4xl font-bold text-muted-foreground">VS</div>
+                <div className="text-2xl font-bold text-muted-foreground">VS</div>
                 <TeamScoreControl 
                   teamIndex={1} 
                   teamName="绿方" 
                   score={battleState.teamScores?.[1] || 0} 
-                  compact={isFullscreen}
+                  compact
                 />
               </div>
             </CardContent>
           </Card>
 
           {/* 玩家信息 */}
-          <div className={isFullscreen ? "grid grid-cols-2 gap-2 flex-1" : "grid gap-4 lg:grid-cols-2"}>
-            <div className={isFullscreen ? "space-y-2 h-full flex flex-col" : "space-y-4"}>
+          <div className="grid grid-cols-2 gap-2 flex-1">
+            <div className="space-y-2 h-full flex flex-col">
               <div className="text-center font-semibold text-red-600">红方成员</div>
-              <div className={isFullscreen ? "flex-1 flex flex-col gap-2" : ""}>
-                <PlayerCard playerIndex={0} name="红方1" hideScore is2v2 compact={isFullscreen} />
-                <PlayerCard playerIndex={1} name="红方2" hideScore is2v2 compact={isFullscreen} />
+              <div className="flex-1 flex flex-col gap-2">
+                <PlayerCard playerIndex={0} name="红方1" hideScore is2v2 compact />
+                <PlayerCard playerIndex={1} name="红方2" hideScore is2v2 compact />
               </div>
             </div>
-            <div className={isFullscreen ? "space-y-2 h-full flex flex-col" : "space-y-4"}>
+            <div className="space-y-2 h-full flex flex-col">
               <div className="text-center font-semibold text-green-600">绿方成员</div>
-              <div className={isFullscreen ? "flex-1 flex flex-col gap-2" : ""}>
-                <PlayerCard playerIndex={2} name="绿方1" hideScore is2v2 compact={isFullscreen} />
-                <PlayerCard playerIndex={3} name="绿方2" hideScore is2v2 compact={isFullscreen} />
+              <div className="flex-1 flex flex-col gap-2">
+                <PlayerCard playerIndex={2} name="绿方1" hideScore is2v2 compact />
+                <PlayerCard playerIndex={3} name="绿方2" hideScore is2v2 compact />
               </div>
             </div>
           </div>
@@ -881,11 +881,11 @@ export function RuneBattleCalculatorPage() {
       )}
 
       {gameMode === '4player' && (
-        <div className={isFullscreen ? "h-[calc(100vh-120px)] grid grid-cols-2 gap-2" : "space-y-6"}>
-          <PlayerCard playerIndex={0} name="玩家1" compact={isFullscreen} />
-          <PlayerCard playerIndex={1} name="玩家2" compact={isFullscreen} />
-          <PlayerCard playerIndex={2} name="玩家3" compact={isFullscreen} />
-          <PlayerCard playerIndex={3} name="玩家4" compact={isFullscreen} />
+        <div className="grid grid-cols-2 gap-2">
+          <PlayerCard playerIndex={0} name="玩家1" compact />
+          <PlayerCard playerIndex={1} name="玩家2" compact />
+          <PlayerCard playerIndex={2} name="玩家3" compact />
+          <PlayerCard playerIndex={3} name="玩家4" compact />
         </div>
       )}
       <DiceDialog />

@@ -28,7 +28,7 @@ export function BattleToolsPage() {
   const visibleGames = UPCOMING_GAMES.filter(game => isGameVisible(game.id))
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2 max-h-[calc(100vh-150px)] overflow-y-auto pr-1">
       <Tabs defaultValue="rune" className="w-full">
         <TabsList
           className="grid w-full"
@@ -47,12 +47,12 @@ export function BattleToolsPage() {
           ))}
         </TabsList>
 
-        <TabsContent value="rune" className="mt-4">
+        <TabsContent value="rune" className="mt-2 md:mt-3">
           <RuneBattleCalculatorPage />
         </TabsContent>
 
         {visibleGames.map(game => (
-          <TabsContent key={game.id} value={game.id} className="mt-4">
+          <TabsContent key={game.id} value={game.id} className="mt-2 md:mt-3">
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
