@@ -4,6 +4,104 @@ const { protect, authorize } = require('../middleware/auth');
 const InventoryItem = require('../models/Inventory');
 const TradeListing = require('../models/TradeListing');
 const User = require('../models/User');
+const { GroupChat } = require('../models/GroupChat');
+const Order = require('../models/Order');
+const Deck = require('../models/Deck');
+const Bounty = require('../models/Bounty');
+const Team = require('../models/Team');
+const Shop = require('../models/Shop');
+const UserInventory = require('../models/UserInventory');
+const TradeMessage = require('../models/TradeMessage');
+const Friendship = require('../models/Friendship');
+const FavoriteListing = require('../models/FavoriteListing');
+const PlatformStoreRedemption = require('../models/PlatformStoreRedemption');
+
+// @route   GET /api/analytics/platform-overview
+// @desc    平台全业务数据总览（群聊/订单/交易/悬赏/战队/店铺等）
+// @access  Private (admin/superadmin)
+router.get('/platform-overview', protect, authorize('admin', 'superadmin'), async (req, res) => {
+  try {
+    const now = new Date();
+    const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+    // 群聊统计：总数、按等级分布、近30天新建
+    const [chatOverall] = await GroupChat.aggregate([
+      { $group: { _id: null, total: { $sum: 1 }, totalMembers: { $sum: { $size: '$members' } }, totalMessages: { $sum: { $size: '$messages' } } } }
+    ]);
+    const chatByLevel = await GroupChat.aggregate([
+      { $group: { _id: '$level', count: { $sum: 1 } } }, { $sort: { _id: 1 } }
+    ]);
+    const chatRecent = await GroupChat.countDocuments({ createdAt: { $gte: monthAgo } });
+
+    // 店铺订单：总数、状态分布、总收入、近30天订单
+    const [orderOverall] = await Order.aggregate([
+      { $group: { _id: null, total: { $sum: 1 }, totalAmount: { $sum: '$totalAmount' } } }
+    ]);
+    const orderByStatus = await Order.aggregate([
+      { $group: { _id: '$status', count: { $sum: 1 } } }, { $sort: { count: -1 } }
+    ]);
+    const orderRecent = await Order.countDocuments({ createdAt: { $gte: monthAgo } });
+
+    // 星网挂单：总数、类型分布、状态分布、总浏览量
+    const [tradeOverall] = await TradeListing.aggregate([
+      { $group: { _id: null, total: { $sum: 1 }, totalViews: { $sum: '$views' } } }
+    ]);
+    const tradeByType = await TradeListing.aggregate([
+      { $group: { _id: '$type', count: { $sum: 1 } } }, { $sort: { count: -1 } }
+    ]);
+    const tradeByStatus = await TradeListing.aggregate([
+      { $group: { _id: '$status', count: { $sum: 1 } } }
+    ]);
+
+    // 悬赏：总数、按类型分布
+    const [bountyOverall] = await Bounty.aggregate([
+      { $group: { _id: null, total: { $sum: 1 }, totalEscrow: { $sum: '$escrow.amount' } } }
+    ]);
+    const bountyByType = await Bounty.aggregate([
+      { $group: { _id: '$type', count: { $sum: 1 } } }
+    ]);
+
+    // 战队与店铺
+    const [teamOverall] = await Team.aggregate([
+      { $group: { _id: null, total: { $sum: 1 }, totalMembers: { $sum: { $size: '$members' } }, totalPoints: { $sum: '$currentPoints' } } }
+    ]);
+    const [shopOverall] = await Shop.aggregate([
+      { $group: { _id: null, total: { $sum: 1 }, totalEmployees: { $sum: { $size: '$employees' } } } }
+    ]);
+
+    // 卡组、库存、消息、好友、收藏、兑换
+    const [deckOverall] = await Deck.aggregate([
+      { $group: { _id: null, total: { $sum: 1 }, public: { $sum: { $cond: ['$isPublic', 1, 0] } } } }
+    ]);
+    const [inventoryOverall] = await UserInventory.aggregate([
+      { $group: { _id: null, total: { $sum: 1 }, totalQuantity: { $sum: '$quantity' }, totalValue: { $sum: { $multiply: ['$quantity', '$value'] } } } }
+    ]);
+    const tradeMessages = await TradeMessage.countDocuments({});
+    const friendships = await Friendship.countDocuments({});
+    const favorites = await FavoriteListing.countDocuments({});
+    const [redemptionOverall] = await PlatformStoreRedemption.aggregate([
+      { $group: { _id: null, total: { $sum: 1 } } }
+    ]);
+
+    res.json({
+      success: true,
+      data: {
+        chats: { overall: chatOverall || { total: 0, totalMembers: 0, totalMessages: 0 }, byLevel: chatByLevel, recent: chatRecent },
+        orders: { overall: orderOverall || { total: 0, totalAmount: 0 }, byStatus: orderByStatus, recent: orderRecent },
+        trades: { overall: tradeOverall || { total: 0, totalViews: 0 }, byType: tradeByType, byStatus: tradeByStatus },
+        bounties: { overall: bountyOverall || { total: 0, totalEscrow: 0 }, byType: bountyByType },
+        teams: teamOverall || { total: 0, totalMembers: 0, totalPoints: 0 },
+        shops: shopOverall || { total: 0, totalEmployees: 0 },
+        decks: deckOverall || { total: 0, public: 0 },
+        inventory: inventoryOverall || { total: 0, totalQuantity: 0, totalValue: 0 },
+        misc: { tradeMessages, friendships, favorites, redemptions: redemptionOverall?.total || 0 }
+      }
+    });
+  } catch (error) {
+    console.error('平台业务数据总览错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
 
 // @route   GET /api/analytics/platform-users
 // @desc    平台用户数据分析（面向管理员，统计全平台用户而非个人卡牌）

@@ -990,6 +990,12 @@ export const analyticsService = {
     return response.data
   },
 
+  // 平台全业务数据总览（管理员）
+  getPlatformOverview: async () => {
+    const response = await apiClient.get('/analytics/platform-overview')
+    return response.data
+  },
+
   getInventory: async (): Promise<{ success: boolean; data: AnalyticsData }> => {
     const response = await apiClient.get('/analytics/inventory')
     return response.data
