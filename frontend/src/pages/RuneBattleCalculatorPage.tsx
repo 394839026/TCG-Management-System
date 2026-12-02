@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
-import { Swords, Zap, Sparkles, RotateCcw, Minus, Plus, Users, ArrowLeft, Trophy, Check, Star, Maximize, Minimize } from 'lucide-react'
+import { Swords, Zap, Sparkles, RotateCcw, Minus, Plus, Users, ArrowLeft, Trophy, Check, Star, Maximize, Minimize, History, Undo2, Redo2, Clock, ChevronRight } from 'lucide-react'
 
 type GameMode = '1v1' | '2v2' | '4player' | null
 type AppStep = 'mode' | 'colors' | 'battle'
@@ -30,6 +30,15 @@ interface BattleState {
   playerColors?: PlayerColorSelection[]
 }
 
+// 单条操作记录：保存操作完成后的完整状态快照，用于回溯
+interface BattleAction {
+  id: number
+  time: number
+  description: string
+  playerName?: string
+  after: BattleState
+}
+
 const RUNE_COLORS = [
   { name: '红色', value: 'red', bg: 'bg-red-500', border: 'border-red-500', text: 'text-red-600' },
   { name: '黄色', value: 'yellow', bg: 'bg-yellow-500', border: 'border-yellow-500', text: 'text-yellow-600' },
@@ -48,6 +57,79 @@ export function RuneBattleCalculatorPage() {
   const [diceResult, setDiceResult] = useState<number | null>(null)
   const [diceOpen, setDiceOpen] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  // 操作记录与回溯：actions 保存每次操作完成后的状态快照，historyIndex 指向当前所处记录（-1 为初始状态）
+  const [actions, setActions] = useState<BattleAction[]>([])
+  const [historyIndex, setHistoryIndex] = useState(-1)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const battleStateRef = useRef(battleState)
+  const historyIndexRef = useRef(historyIndex)
+  useEffect(() => { battleStateRef.current = battleState }, [battleState])
+  useEffect(() => { historyIndexRef.current = historyIndex }, [historyIndex])
+
+  // 统一的状态提交：计算新状态 → 更新界面 → 记录操作（撤销后产生新操作时截断未来分支）
+  const commitState = (
+    updater: (prev: BattleState) => BattleState,
+    description: string,
+    playerName?: string,
+  ) => {
+    const next = updater(battleStateRef.current)
+    battleStateRef.current = next
+    setBattleState(next)
+    setActions(prev => {
+      const trimmed = prev.slice(0, historyIndexRef.current + 1)
+      const updated = [...trimmed, {
+        id: Date.now() + Math.random(),
+        time: Date.now(),
+        description,
+        playerName,
+        after: next,
+      }]
+      historyIndexRef.current = updated.length - 1
+      setHistoryIndex(updated.length - 1)
+      return updated
+    })
+  }
+
+  // 回溯到指定记录：恢复该操作完成后的状态
+  const jumpToAction = (index: number) => {
+    const target = actions[index]
+    if (!target) return
+    battleStateRef.current = target.after
+    setBattleState(target.after)
+    historyIndexRef.current = index
+    setHistoryIndex(index)
+  }
+
+  // 回到初始状态（操作开始前）
+  const jumpToStart = () => {
+    // 从第一条记录的操作前快照恢复：若第一条记录存在，其 after 是第一次操作后的状态；
+    // 初始状态需要从 selectMode 的干净状态推导，这里用第一条记录重建：直接清零
+    const resetState: BattleState = {
+      players: battleState.players.map(() => ({
+        score: 0, mana: 0, rune1: 0, rune2: 0, coloredRunes: 0, experience: 0,
+      })),
+      teamScores: battleState.teamScores ? [0, 0] : undefined,
+      playerColors: battleState.playerColors,
+    }
+    battleStateRef.current = resetState
+    setBattleState(resetState)
+    historyIndexRef.current = -1
+    setHistoryIndex(-1)
+  }
+
+  const undo = () => {
+    if (historyIndex < 0) return
+    if (historyIndex === 0) {
+      jumpToStart()
+      return
+    }
+    jumpToAction(historyIndex - 1)
+  }
+
+  const redo = () => {
+    if (historyIndex >= actions.length - 1) return
+    jumpToAction(historyIndex + 1)
+  }
 
   const playerThemes = [
     { border: 'border-red-200', bg: 'bg-red-50/50', text: 'text-red-700', score: 'text-red-600' },
@@ -90,6 +172,10 @@ export function RuneBattleCalculatorPage() {
     })
     setGameMode(mode)
     setAppStep('colors')
+    // 新对局清空操作记录
+    setActions([])
+    setHistoryIndex(-1)
+    historyIndexRef.current = -1
   }
 
   const toggleColor = (playerIndex: number, colorValue: string) => {
@@ -238,15 +324,21 @@ export function RuneBattleCalculatorPage() {
     )
   }
 
+  const FIELD_LABELS: Partial<Record<keyof PlayerState, string>> = {
+    experience: '经验值', score: '分数', mana: '法力',
+    rune1: '符能1', rune2: '符能2', coloredRunes: '总符能',
+  }
+
   const updatePlayerValue = (playerIndex: number, field: keyof PlayerState, delta: number) => {
-    setBattleState(prev => ({
+    const playerName = getPlayerNames(gameMode)[playerIndex] || `玩家${playerIndex + 1}`
+    commitState(prev => ({
       ...prev,
       players: prev.players.map((player, idx) => {
         if (idx === playerIndex) {
           let updates: Partial<PlayerState> = {}
           const newValue = Math.max(0, player[field] + delta)
           updates[field] = newValue
-          
+
           // 如果修改的是符能，需要更新总符能
           if (field === 'rune1' || field === 'rune2') {
             const otherRuneField = field === 'rune1' ? 'rune2' : 'rune1'
@@ -259,15 +351,12 @@ export function RuneBattleCalculatorPage() {
             }
             updates.coloredRunes = newColoredRunes
           }
-          
-          return {
-            ...player,
-            ...updates,
-          }
+
+          return { ...player, ...updates }
         }
         return player
       }),
-    }))
+    }), `${playerName} ${FIELD_LABELS[field] || field} ${delta > 0 ? '+' : ''}${delta}`, playerName)
   }
 
   const setPlayerValue = (playerIndex: number, field: keyof PlayerState, value: number) => {
@@ -308,20 +397,20 @@ export function RuneBattleCalculatorPage() {
   }
 
   const updateRuneValue = (playerIndex: number, runeField: 'rune1' | 'rune2', delta: number) => {
-    setBattleState(prev => ({
+    const playerName = getPlayerNames(gameMode)[playerIndex] || `玩家${playerIndex + 1}`
+    const color = battleState.playerColors?.[playerIndex]?.colors[runeField === 'rune1' ? 0 : 1]
+    const colorLabel = RUNE_COLORS.find(c => c.value === color)?.name || (runeField === 'rune1' ? '符能1' : '符能2')
+    commitState(prev => ({
       ...prev,
       players: prev.players.map((player, idx) => {
         if (idx === playerIndex) {
           const newValue = Math.max(0, player[runeField] + delta)
           const otherRuneField = runeField === 'rune1' ? 'rune2' : 'rune1'
           const totalRunes = newValue + player[otherRuneField]
-          // 如果是增加符能，确保总符能不小于当前符能总量
-          // 如果是减少符能，总符能也要相应减少
           let newColoredRunes
           if (delta > 0) {
             newColoredRunes = Math.max(player.coloredRunes, totalRunes)
           } else {
-            // 减少时，总符能不能小于当前符能总量，也不能超过原来的值
             newColoredRunes = Math.max(totalRunes, player.coloredRunes + delta)
           }
           return {
@@ -332,34 +421,33 @@ export function RuneBattleCalculatorPage() {
         }
         return player
       }),
-    }))
+    }), `${playerName} ${colorLabel} ${delta > 0 ? '+' : ''}${delta}`, playerName)
   }
 
   const updateTotalRunes = (playerIndex: number, delta: number) => {
-    setBattleState(prev => ({
+    const playerName = getPlayerNames(gameMode)[playerIndex] || `玩家${playerIndex + 1}`
+    commitState(prev => ({
       ...prev,
       players: prev.players.map((player, idx) => {
         if (idx === playerIndex) {
           const totalRunes = player.rune1 + player.rune2
           const newValue = Math.max(totalRunes, player.coloredRunes + delta)
-          return {
-            ...player,
-            coloredRunes: newValue,
-          }
+          return { ...player, coloredRunes: newValue }
         }
         return player
       }),
-    }))
+    }), `${playerName} 总符能 ${delta > 0 ? '+' : ''}${delta}`, playerName)
   }
 
   const updateTeamScore = (teamIndex: number, delta: number) => {
-    setBattleState(prev => ({
+    const teamName = teamIndex === 0 ? '红方' : '绿方'
+    commitState(prev => ({
       ...prev,
       teamScores: prev.teamScores ? [
         teamIndex === 0 ? Math.max(0, prev.teamScores[0] + delta) : prev.teamScores[0],
         teamIndex === 1 ? Math.max(0, prev.teamScores[1] + delta) : prev.teamScores[1],
       ] : undefined,
-    }))
+    }), `${teamName} 阵营分数 ${delta > 0 ? '+' : ''}${delta}`, teamName)
   }
 
   const setTeamScore = (teamIndex: number, value: number) => {
@@ -376,6 +464,8 @@ export function RuneBattleCalculatorPage() {
     const result = Math.floor(Math.random() * 6) + 1
     setDiceResult(result)
     setDiceOpen(true)
+    // 骰子也记入操作记录（不改变战斗状态，仅保留快照）
+    commitState(prev => prev, `掷骰子：${result} 点`)
   }
 
   const DiceButton = () => (
@@ -411,6 +501,73 @@ export function RuneBattleCalculatorPage() {
           >
             确定
           </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+
+  // 操作记录查看与回溯对话框
+  const HistoryDialog = () => (
+    <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+      <DialogContent className="sm:max-w-lg max-h-[80vh] flex flex-col">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <History className="w-5 h-5" />
+            操作记录
+          </DialogTitle>
+          <DialogDescription>
+            共 {actions.length} 条记录，点击任意记录可回溯到该时刻的战斗状态
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex-1 overflow-y-auto min-h-0 space-y-1 pr-1">
+          {/* 初始状态入口 */}
+          <button
+            type="button"
+            onClick={() => { jumpToStart(); setHistoryOpen(false) }}
+            className={`w-full flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+              historyIndex === -1 ? 'border-primary bg-primary/10' : 'border-border hover:bg-muted/50'
+            }`}
+          >
+            <div className="h-7 w-7 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
+              <RotateCcw className="w-3.5 h-3.5" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-medium">初始状态</div>
+              <div className="text-xs text-muted-foreground">对局开始，所有数值归零</div>
+            </div>
+            {historyIndex === -1 && <Badge variant="default">当前</Badge>}
+          </button>
+
+          {actions.map((action, index) => (
+            <button
+              key={action.id}
+              type="button"
+              onClick={() => { jumpToAction(index); setHistoryOpen(false) }}
+              className={`w-full flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                historyIndex === index ? 'border-primary bg-primary/10' : 'border-border hover:bg-muted/50'
+              }`}
+            >
+              <div className="h-7 w-7 rounded-full bg-muted flex items-center justify-center text-xs font-semibold flex-shrink-0">
+                {index + 1}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium truncate">{action.description}</div>
+                <div className="text-xs text-muted-foreground flex items-center gap-1">
+                  <Clock className="w-3 h-3" />
+                  {new Date(action.time).toLocaleTimeString('zh-CN', { hour12: false })}
+                  {action.playerName && <span>· {action.playerName}</span>}
+                </div>
+              </div>
+              {historyIndex === index ? (
+                <Badge variant="default">当前</Badge>
+              ) : (
+                <ChevronRight className="w-4 h-4 text-muted-foreground" />
+              )}
+            </button>
+          ))}
+          {actions.length === 0 && (
+            <div className="py-8 text-center text-muted-foreground text-sm">暂无操作记录</div>
+          )}
         </div>
       </DialogContent>
     </Dialog>
@@ -806,8 +963,18 @@ export function RuneBattleCalculatorPage() {
             <p className="text-xs text-muted-foreground">实时追踪各方的分数、法力和符能状态</p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <DiceButton />
+          <Button variant="outline" size="icon" onClick={undo} disabled={historyIndex < 0} title="撤销上一步">
+            <Undo2 className="w-4 h-4" />
+          </Button>
+          <Button variant="outline" size="icon" onClick={redo} disabled={historyIndex >= actions.length - 1} title="重做">
+            <Redo2 className="w-4 h-4" />
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
+            <History className="w-3 h-3 mr-1" />
+            操作记录{actions.length > 0 ? ` (${actions.length})` : ''}
+          </Button>
           <Button variant="outline" size="icon" onClick={() => setIsFullscreen(!isFullscreen)}>
             {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
           </Button>
@@ -889,6 +1056,7 @@ export function RuneBattleCalculatorPage() {
         </div>
       )}
       <DiceDialog />
+      <HistoryDialog />
     </div>
   )
 }
