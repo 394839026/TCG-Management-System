@@ -622,28 +622,27 @@ export function RuneBattleCalculatorPage() {
   const ExperienceBar = ({ value, playerIndex, compact = false }: { value: number; playerIndex: number; compact?: boolean }) => {
     const pct = Math.min(100, Math.max(0, (value / EXP_BAR_MAX) * 100))
     const isFull = value >= EXP_BAR_MAX
+    const barH = compact ? 'h-8' : 'h-11'
     return (
-      <div className={`${compact ? 'space-y-0.5' : 'space-y-2'} w-full`}>
+      <div className={`${compact ? 'space-y-1' : 'space-y-2'} w-full`}>
         <div className="flex items-center justify-between">
-          <Label className={`flex items-center gap-1.5 text-muted-foreground ${compact ? 'text-xs' : 'text-sm'}`}>
-            <div className={`${compact ? 'h-5 w-5' : 'h-6 w-6'} rounded-md bg-violet-500/15 flex items-center justify-center`}>
-              <Star className={`${compact ? 'h-3 w-3' : 'h-4 w-4'} text-violet-500 fill-violet-500`} />
-            </div>
-            经验值
+          <Label className={`flex items-center gap-1.5 ${compact ? 'text-xs' : 'text-sm'}`}>
+            <Star className={`${compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} text-lime-500 fill-lime-400`} />
+            <span className="font-medium">经验值</span>
           </Label>
           {!compact && <span className="text-xs text-muted-foreground">每级 {EXP_BAR_MAX}</span>}
         </div>
         <div className="flex items-center gap-1.5">
           <Button
             variant="outline"
-            className={`${compact ? 'h-9 w-9' : 'h-11 w-11'} flex-shrink-0 rounded-xl border-2 border-border/60 bg-background/80 text-foreground shadow-sm transition-all hover:border-violet-400 hover:bg-violet-100 hover:text-violet-700 dark:hover:bg-violet-500/20 active:scale-95 disabled:opacity-40 disabled:hover:border-border/60 disabled:hover:bg-background/80 disabled:hover:text-foreground`}
+            className={`${barH} w-9 flex-shrink-0 rounded-lg border-2 border-slate-800 bg-slate-700 text-white shadow-sm transition-all hover:bg-slate-600 active:scale-95 disabled:opacity-40`}
             onClick={() => updatePlayerValue(playerIndex, 'experience', -1)}
             disabled={value <= 0}
           >
-            <Minus className={`${compact ? 'h-4 w-4' : 'h-5 w-5'}`} />
+            <Minus className="h-4 w-4" />
           </Button>
           <div
-            className={`relative flex-1 overflow-hidden rounded-md border border-black/40 bg-slate-950 shadow-inner ${compact ? 'h-6' : 'h-9'}`}
+            className={`relative flex-1 overflow-hidden rounded-lg border-2 border-slate-800 bg-slate-950 shadow-inner ${barH}`}
             title={`经验值 ${value}`}
           >
             <div
@@ -671,10 +670,10 @@ export function RuneBattleCalculatorPage() {
           </div>
           <Button
             variant="outline"
-            className={`${compact ? 'h-9 w-9' : 'h-11 w-11'} flex-shrink-0 rounded-xl border-2 border-border/60 bg-background/80 text-foreground shadow-sm transition-all hover:border-violet-400 hover:bg-violet-100 hover:text-violet-700 dark:hover:bg-violet-500/20 active:scale-95`}
+            className={`${barH} w-9 flex-shrink-0 rounded-lg border-2 border-slate-800 bg-slate-700 text-white shadow-sm transition-all hover:bg-slate-600 active:scale-95`}
             onClick={() => updatePlayerValue(playerIndex, 'experience', 1)}
           >
-            <Plus className={`${compact ? 'h-4 w-4' : 'h-5 w-5'}`} />
+            <Plus className="h-4 w-4" />
           </Button>
         </div>
       </div>
