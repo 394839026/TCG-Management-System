@@ -17,7 +17,7 @@ const RARITIES = [
 ];
 const RARITIES_COMMON = ['common', 'uncommon', 'rare', 'super_rare', 'ultra_rare', 'secret_rare', 'other'];
 
-// 品相（Inventory / TradeListing）
+// 卡牌成色枚举（历史数据兼容字段，界面不再展示）
 const CARD_CONDITIONS = ['mint', 'near_mint', 'excellent', 'good', 'fair', 'poor'];
 
 // 交易类型（TradeListing / Shop / Inventory）

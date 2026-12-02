@@ -78,7 +78,7 @@ const inventoryItemSchema = new mongoose.Schema({
     min: [0, '价值不能为负数'],
     default: 0
   },
-  // 物品品相
+  // 物品成色（历史数据兼容字段，界面不再展示）
   condition: {
     type: String,
     enum: CARD_CONDITIONS,

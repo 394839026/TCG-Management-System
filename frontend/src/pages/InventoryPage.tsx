@@ -870,7 +870,6 @@ export function InventoryPage() {
                     <div><span className="text-muted-foreground">版本：</span>{detailItem.version || detailItem.runeCardInfo?.version || '-'}</div>
                   )}
                   <div><span className="text-muted-foreground">语言：</span>{detailItem.language || '-'}</div>
-                  <div><span className="text-muted-foreground">品相：</span>{detailItem.condition || '-'}</div>
                   <div><span className="text-muted-foreground">持有数量：</span>{getDisplayQuantity(detailItem)}</div>
                   <div><span className="text-muted-foreground">使用中：</span>{getUsedQuantity(detailItem)}</div>
                   <div><span className="text-muted-foreground">可用：</span>{getAvailableQuantity(detailItem)}</div>

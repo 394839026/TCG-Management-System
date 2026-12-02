@@ -50,10 +50,10 @@ router.get('/:shopId/inventory', protect, abac({ resource: 'shop', actions: ['re
     console.log('找到', inventory.length, '个店铺库存项');
     console.log('第一项数据:', inventory[0] ? JSON.stringify(inventory[0], null, 2) : '无数据');
 
-    // 确保返回的数据中没有品相字段
+    // 移除内部字段，避免对外暴露
     const sanitizedInventory = inventory.map(item => {
       const obj = item.toObject();
-      delete obj.condition; // 明确删除品相字段
+      delete obj.condition;
       return obj;
     });
 
@@ -147,7 +147,7 @@ router.post('/:shopId/inventory', protect, abac({ resource: 'shop', actions: ['w
     
     console.log('物品已保存到店铺库存');
 
-    // 确保返回的数据中没有品相字段
+    // 移除内部字段，避免对外暴露
     const sanitizedItem = shopItem.toObject();
     delete sanitizedItem.condition;
 
@@ -245,7 +245,7 @@ router.put('/:shopId/inventory/:itemId', protect, abac({ resource: 'shop', actio
 
     await shopItem.save();
 
-    // 确保返回的数据中没有品相字段
+    // 移除内部字段，避免对外暴露
     const sanitizedItem = shopItem.toObject();
     delete sanitizedItem.condition;
 
@@ -281,7 +281,7 @@ router.put('/:shopId/inventory/:itemId/toggle-listed', protect, abac({ resource:
     shopItem.isListed = isListed;
     await shopItem.save();
 
-    // 确保返回的数据中没有品相字段
+    // 移除内部字段，避免对外暴露
     const sanitizedItem = shopItem.toObject();
     delete sanitizedItem.condition;
 

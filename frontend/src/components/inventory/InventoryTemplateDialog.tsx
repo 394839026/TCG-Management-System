@@ -459,22 +459,6 @@ export function InventoryTemplateDialog({ open, onOpenChange, item }: InventoryT
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="condition">品相</Label>
-                    <Select value={formData.condition} onValueChange={(value) => setFormData({ ...formData, condition: value })}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="选择品相" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="mint">Mint (完美)</SelectItem>
-                        <SelectItem value="near_mint">Near Mint (近完美)</SelectItem>
-                        <SelectItem value="excellent">Excellent (优秀)</SelectItem>
-                        <SelectItem value="good">Good (良好)</SelectItem>
-                        <SelectItem value="fair">Fair (一般)</SelectItem>
-                        <SelectItem value="poor">Poor (不良)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="colorIdentity">色组（可多选，最多2种，无色与其他颜色互斥）</Label>

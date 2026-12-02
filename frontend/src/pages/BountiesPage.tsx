@@ -575,7 +575,6 @@ export function BountiesPage() {
                   </div>
                   {field('cardNo', '卡牌编号')}
                   {field('gameType', '游戏', 'rune')}
-                  {field('condition', '品相要求', '近 mint')}
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
@@ -616,7 +615,6 @@ export function BountiesPage() {
                       />
                       <Input placeholder="卡牌编号" value={item.cardNo} onChange={e => updateBatchItem(index, 'cardNo', e.target.value)} />
                       <Input placeholder="游戏，如 rune" value={item.gameType} onChange={e => updateBatchItem(index, 'gameType', e.target.value)} />
-                      <Input placeholder="品相要求" value={item.condition} onChange={e => updateBatchItem(index, 'condition', e.target.value)} />
                       <Input type="number" min={1} max={50} placeholder="需求份数" value={item.quantity} onChange={e => updateBatchItem(index, 'quantity', Number(e.target.value) || 1)} />
                       <Input type="number" min={1} placeholder="每份赏金" value={item.unitReward} onChange={e => updateBatchItem(index, 'unitReward', Number(e.target.value) || 1)} />
                     </div>

@@ -59,19 +59,6 @@ export function AddTeamInventoryDialog({ open, onOpenChange, onAddItem }: Omit<P
     }
   }
 
-  const getConditionLabel = (condition: string) => {
-    switch (condition) {
-      case 'mint': return '完美'
-      case 'near_mint': return '近完美'
-      case 'excellent': return '优秀'
-      case 'good': return '良好'
-      case 'light_played': return '轻微プレイ'
-      case 'played': return 'プレイ済'
-      case 'poor': return '不良'
-      default: return condition
-    }
-  }
-
   const handleAdd = () => {
     if (!selectedItem) {
       toast.error('请选择要添加的物品')
@@ -190,11 +177,6 @@ export function AddTeamInventoryDialog({ open, onOpenChange, onAddItem }: Omit<P
                                item.rarity === 'ultra_rare' ? '极稀有' :
                                item.rarity === 'secret_rare' ? '秘密稀有' : item.rarity}
                             </Badge>
-                            {item.condition && (
-                              <Badge variant="outline" className="text-xs">
-                                {getConditionLabel(item.condition)}
-                              </Badge>
-                            )}
                           </div>
                         </div>
                       </div>
