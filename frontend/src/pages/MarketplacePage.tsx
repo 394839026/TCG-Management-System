@@ -61,6 +61,8 @@ export function MarketplacePage() {
     mutationFn: (id: string) => tradeService.cancel(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tradeListings'] })
+      queryClient.invalidateQueries({ queryKey: ['tradeUsage'] })
+      queryClient.invalidateQueries({ queryKey: ['inventory'], exact: false })
       toast.success('交易已取消')
     },
     onError: () => {
@@ -72,6 +74,8 @@ export function MarketplacePage() {
     mutationFn: (id: string) => tradeService.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tradeListings'] })
+      queryClient.invalidateQueries({ queryKey: ['tradeUsage'] })
+      queryClient.invalidateQueries({ queryKey: ['inventory'], exact: false })
       toast.success('交易已删除')
     },
     onError: () => {

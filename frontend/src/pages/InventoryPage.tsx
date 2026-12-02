@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { Search, Grid3X3, List, Edit, SlidersHorizontal, Eye, EyeOff, Trash2, AlertTriangle } from 'lucide-react'
 import { inventoryService, InventoryItem } from '@/services/inventory'
-import { deckService } from '@/services/api'
+import { deckService, tradeService } from '@/services/api'
 import { formatCurrency } from '@/lib/utils'
 import { toast } from 'sonner'
 import { InventoryFilterDialog } from '@/components/inventory/InventoryFilterDialog'
@@ -241,6 +241,12 @@ export function InventoryPage() {
     queryFn: () => deckService.getUsage(),
   })
 
+  // 当前被星网订单（出售/交换挂单）占用的卡牌数量
+  const { data: tradeUsageData } = useQuery({
+    queryKey: ['tradeUsage'],
+    queryFn: () => tradeService.getUsage(),
+  })
+
   // 清空用户库存 mutation
   const clearUserInventoryMutation = useMutation({
     mutationFn: () => inventoryService.clearAll(),
@@ -249,6 +255,7 @@ export function InventoryPage() {
       queryClient.invalidateQueries({ queryKey: ['inventory'], exact: false })
       queryClient.invalidateQueries({ queryKey: ['inventoryStats'] })
       queryClient.invalidateQueries({ queryKey: ['deckUsage'] })
+      queryClient.invalidateQueries({ queryKey: ['tradeUsage'] })
       setClearConfirmOpen(false)
     },
     onError: (error) => {
@@ -289,6 +296,7 @@ export function InventoryPage() {
         queryClient.invalidateQueries({ queryKey: ['inventory'] })
         queryClient.invalidateQueries({ queryKey: ['inventoryStats'] })
         queryClient.invalidateQueries({ queryKey: ['deckUsage'] })
+        queryClient.invalidateQueries({ queryKey: ['tradeUsage'] })
       }, 1000)
     },
   })
@@ -301,15 +309,21 @@ export function InventoryPage() {
     updateQuantityMutation.mutate({ itemId, quantity: newQuantity })
   }
 
-  const getDisplayQuantity = (item: InventoryItem) => {
+  // 卡册中实际剩余数量：卡组构筑与星网挂单在创建时已从此数量中扣减
+  const getRemainingQuantity = (item: InventoryItem) => {
     const itemId = item._id?.toString() || String(item.id)
     return pendingUpdates[itemId] ?? item.userQuantity ?? item.quantity ?? 0
   }
 
   const deckUsage = deckUsageData?.data?.usage || {}
+  const tradeUsage = tradeUsageData?.data?.usage || {}
+  const deckUsedTotal = deckUsageData?.data?.totalUsed || 0
+  const tradeUsedTotal = tradeUsageData?.data?.totalUsed || 0
+  const totalUsed = deckUsedTotal + tradeUsedTotal
   const getItemId = (item: InventoryItem) => item._id?.toString() || String(item.id)
-  const getUsedQuantity = (item: InventoryItem) => deckUsage[getItemId(item)] || 0
-  const getAvailableQuantity = (item: InventoryItem) => Math.max(0, getDisplayQuantity(item) - getUsedQuantity(item))
+  const getUsedQuantity = (item: InventoryItem) => (deckUsage[getItemId(item)] || 0) + (tradeUsage[getItemId(item)] || 0)
+  const getDisplayQuantity = (item: InventoryItem) => getRemainingQuantity(item) + getUsedQuantity(item)
+  const getAvailableQuantity = (item: InventoryItem) => Math.max(0, getRemainingQuantity(item))
 
   const items: InventoryItem[] = inventoryData?.data || []
   const stats = statsData?.data
@@ -351,15 +365,16 @@ export function InventoryPage() {
             <CardTitle className="text-sm font-medium text-muted-foreground">总库存</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{isLoading ? '...' : stats?.totalQuantity || 0}</div>
+            <div className="text-2xl font-bold">{isLoading ? '...' : (stats?.totalQuantity || 0) + totalUsed}</div>
           </CardContent>
         </Card>
         <Card className="border-amber-500/30 hover:border-amber-400">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-amber-600">使用中（卡组构筑）</CardTitle>
+            <CardTitle className="text-sm font-medium text-amber-600">使用中（卡组 / 挂单）</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{deckUsageData?.data?.totalUsed || 0}</div>
+            <div className="text-2xl font-bold">{totalUsed}</div>
+            <div className="text-xs text-muted-foreground mt-1">卡组 {deckUsedTotal} · 挂单 {tradeUsedTotal}</div>
           </CardContent>
         </Card>
         <Card>

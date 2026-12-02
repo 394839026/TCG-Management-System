@@ -850,6 +850,14 @@ export const tradeService = {
     const response = await apiClient.get('/trade/stats')
     return response.data
   },
+
+  // 当前用户被星网挂单占用的卡牌数量（编辑时排除自身挂单）
+  getUsage: async (excludeListingId?: string) => {
+    const response = await apiClient.get('/trade/usage', {
+      params: excludeListingId ? { excludeListingId } : undefined
+    })
+    return response.data as { success: boolean; data: { usage: Record<string, number>; totalUsed: number } }
+  },
 }
 
 export interface TradeMessage {

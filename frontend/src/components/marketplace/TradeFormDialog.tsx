@@ -74,17 +74,19 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
   useEffect(() => {
     if (listing) {
       const items: TradeItem[] = listing.items?.map((i: any) => {
-        const item = inventoryItems.find(inv => inv._id === i.item || inv.id === i.item)
+        const rawId = i.item && typeof i.item === 'object' ? (i.item._id || i.item.id) : i.item
+        const itemId = typeof rawId === 'string' ? rawId : ''
+        const item = inventoryItems.find(inv => (inv._id?.toString() || String(inv.id)) === itemId)
         return {
-          itemId: typeof i.item === 'string' ? i.item : '',
-          itemName: item?.itemName || item?.name || `物品 ${i.item}`,
+          itemId,
+          itemName: i.itemName || item?.itemName || item?.name || (itemId ? `卡牌 #${itemId.slice(0, 8)}` : '未命名物品'),
           quantity: i.quantity || 1,
           value: item?.value || 0,
         }
       }) || []
       const requestedItems: TradeItem[] = listing.requestedItems?.map((i: any) => ({
-        itemId: typeof i.item === 'string' ? i.item : '',
-        itemName: `物品 ${i.item}`,
+        itemId: '',
+        itemName: i.itemName || '未指定物品',
         quantity: i.quantity || 1,
         value: 0,
       })) || []
@@ -106,12 +108,14 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
         description: '',
       })
     }
-  }, [listing, open])
+  }, [listing, open, inventoryItems.length])
 
   const createMutation = useMutation({
     mutationFn: (data: Partial<TradeListing>) => tradeService.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tradeListings'] })
+      queryClient.invalidateQueries({ queryKey: ['tradeUsage'] })
+      queryClient.invalidateQueries({ queryKey: ['inventory'], exact: false })
       toast.success('交易发布成功')
       onOpenChange(false)
     },
@@ -127,6 +131,8 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
       tradeService.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tradeListings'] })
+      queryClient.invalidateQueries({ queryKey: ['tradeUsage'] })
+      queryClient.invalidateQueries({ queryKey: ['inventory'], exact: false })
       toast.success('交易更新成功')
       onOpenChange(false)
     },
@@ -148,6 +154,23 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
     if (formData.type === 'trade' && formData.requestedItems.length === 0) {
       toast.error('交换类型需要选择期望获得的物品')
       return
+    }
+
+    // 出售/交换的物品必须来自电子卡册，且数量不超过当前可用量
+    if (formData.type !== 'buy') {
+      const requestedByItem = new Map<string, number>()
+      for (const item of formData.items) {
+        if (!item.itemId) continue
+        requestedByItem.set(item.itemId, (requestedByItem.get(item.itemId) || 0) + item.quantity)
+      }
+      for (const [itemId, quantity] of requestedByItem) {
+        const owned = inventoryItems.find(inv => (inv._id?.toString() || String(inv.id)) === itemId)
+        const available = owned?.userQuantity ?? 0
+        if (quantity > available) {
+          toast.error(`「${owned?.itemName || owned?.name || '卡牌'}」可用数量不足，当前可用 ${available} 张`)
+          return
+        }
+      }
     }
 
     let itemsData;
@@ -238,10 +261,20 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
   const updateItemQuantity = (index: number, delta: number, isRequested = false) => {
     const array = isRequested ? 'requestedItems' : 'items'
     const newArray = [...formData[array]]
-    newArray[index] = {
-      ...newArray[index],
-      quantity: Math.max(1, newArray[index].quantity + delta),
+    let nextQuantity = Math.max(1, newArray[index].quantity + delta)
+    if (!isRequested && newArray[index].itemId) {
+      const owned = inventoryItems.find(inv => (inv._id?.toString() || String(inv.id)) === newArray[index].itemId)
+      const available = owned?.userQuantity ?? 0
+      if (available <= 0) {
+        toast.error('该卡牌已无可用库存')
+        return
+      }
+      if (nextQuantity > available) {
+        toast.error(`当前可用 ${available} 张`)
+        nextQuantity = available
+      }
     }
+    newArray[index] = { ...newArray[index], quantity: nextQuantity }
     setFormData({ ...formData, [array]: newArray })
   }
 
@@ -298,7 +331,7 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
           <div className="grid gap-4 py-4">
             <div className="grid gap-2">
               <Label htmlFor="type">交易类型</Label>
-              <Select value={formData.type} onValueChange={(value: 'sell' | 'buy' | 'trade') => setFormData({ ...formData, type: value, requestedItems: [] })}>
+              <Select value={formData.type} onValueChange={(value: 'sell' | 'buy' | 'trade') => setFormData({ ...formData, type: value, items: [], requestedItems: [] })}>
                 <SelectTrigger>
                   <SelectValue placeholder="选择交易类型" />
                 </SelectTrigger>
@@ -435,7 +468,7 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
                           <SelectContent>
                             {filteredInventoryItems.map(inv => (
                               <SelectItem key={inv._id || inv.id} value={inv._id?.toString() || inv.id.toString()}>
-                                {inv.itemName || inv.name} (¥{inv.value}) - x{inv.userQuantity || 0}
+                                {inv.itemName || inv.name} (¥{inv.userValue ?? inv.value}) - 可用 x{inv.userQuantity || 0}
                               </SelectItem>
                             ))}
                           </SelectContent>

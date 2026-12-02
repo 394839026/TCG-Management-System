@@ -5,9 +5,153 @@ const { protect } = require('../middleware/auth');
 const TradeListing = require('../models/TradeListing');
 const TradeMessage = require('../models/TradeMessage');
 const User = require('../models/User');
+const UserInventory = require('../models/UserInventory');
+const InventoryItem = require('../models/Inventory');
 const Notification = require('../models/Notification');
 const { updateTaskProgress } = require('../utils/taskProgress');
+const { executeWithUserLock } = require('../middleware/concurrencyControl');
 const { body, validationResult } = require('express-validator');
+
+// 将挂单物品规范化：出售/交换会记录卡牌 ID，用于电子卡册占用与释放
+function normalizeTradeItems(items, type) {
+  return (Array.isArray(items) ? items : []).map(item => {
+    const rawId = item && (item.item ?? item.itemId ?? item._id);
+    let itemId = null;
+    if (type !== 'buy' && rawId && mongoose.Types.ObjectId.isValid(String(rawId))) {
+      itemId = new mongoose.Types.ObjectId(String(rawId));
+    }
+    const itemName = String(
+      item?.itemName ||
+      (item?.item && typeof item.item === 'object' ? (item.item.itemName || item.item.name) : '') ||
+      ''
+    ).trim() || '未命名物品';
+    return {
+      item: itemId,
+      itemName,
+      quantity: Math.max(1, parseInt(item?.quantity) || 1),
+      condition: item?.condition || 'near_mint'
+    };
+  });
+}
+
+function normalizeRequestedItems(items) {
+  return (Array.isArray(items) ? items : []).map(item => ({
+    itemName: String(item?.itemName || '').trim() || '未指定物品',
+    quantity: Math.max(1, parseInt(item?.quantity) || 1)
+  }));
+}
+
+function totalsByItem(items) {
+  const totals = new Map();
+  for (const item of items || []) {
+    if (!item?.item) continue;
+    const id = String(item.item);
+    totals.set(id, (totals.get(id) || 0) + (Number(item.quantity) || 0));
+  }
+  return totals;
+}
+
+const inventoryError = (message) => {
+  const error = new Error(message);
+  error.code = 'INSUFFICIENT_INVENTORY';
+  return error;
+};
+
+// 按新旧挂单差异调整电子卡册：正数扣减，负数退回。与卡组构筑共用用户锁。
+async function applyTradeInventoryChange(userId, oldTotals, newTotals) {
+  return executeWithUserLock(userId, async () => {
+    const returns = new Map();
+    const deductions = new Map();
+    for (const id of new Set([...oldTotals.keys(), ...newTotals.keys()])) {
+      const delta = (newTotals.get(id) || 0) - (oldTotals.get(id) || 0);
+      if (delta > 0) deductions.set(id, delta);
+      else if (delta < 0) returns.set(id, -delta);
+    }
+
+    if (deductions.size > 0) {
+      const records = await UserInventory.find({
+        userId,
+        inventoryItemId: { $in: [...deductions.keys()] }
+      }).lean();
+      const owned = new Map(records.map(record => [String(record.inventoryItemId), record.quantity || 0]));
+      for (const [id, quantity] of deductions) {
+        if ((owned.get(id) || 0) < quantity) {
+          const card = await InventoryItem.findById(id).select('itemName').lean();
+          throw inventoryError(`电子卡册中「${card?.itemName || '卡牌'}」不足，需要 ${quantity} 张`);
+        }
+      }
+    }
+
+    const applied = [];
+    for (const [id, quantity] of returns) {
+      await UserInventory.findOneAndUpdate(
+        { userId, inventoryItemId: id },
+        { $inc: { quantity } },
+        { upsert: true }
+      );
+      applied.push({ id, delta: quantity });
+    }
+    for (const [id, quantity] of deductions) {
+      const updated = await UserInventory.findOneAndUpdate(
+        { userId, inventoryItemId: id, quantity: { $gte: quantity } },
+        { $inc: { quantity: -quantity } },
+        { new: true }
+      );
+      if (!updated) {
+        for (const op of applied.reverse()) {
+          await UserInventory.findOneAndUpdate(
+            { userId, inventoryItemId: op.id },
+            { $inc: { quantity: -op.delta } }
+          );
+        }
+        throw inventoryError('电子卡册库存不足');
+      }
+      applied.push({ id, delta: -quantity });
+    }
+    return applied;
+  });
+}
+
+async function rollbackTradeInventoryChange(userId, applied) {
+  if (!applied?.length) return;
+  await executeWithUserLock(userId, async () => {
+    for (const op of applied) {
+      await UserInventory.findOneAndUpdate(
+        { userId, inventoryItemId: op.id },
+        { $inc: { quantity: -op.delta } }
+      );
+    }
+  });
+}
+
+// 当前用户被星网挂单占用的卡牌数量（编辑挂单时可排除自身）
+async function collectTradeUsage(userId, excludeListingId = null) {
+  const filter = {
+    seller: userId,
+    status: { $in: ['active', 'pending'] },
+    'items.item': { $exists: true, $ne: null }
+  };
+  if (excludeListingId && mongoose.Types.ObjectId.isValid(String(excludeListingId))) {
+    filter._id = { $ne: new mongoose.Types.ObjectId(String(excludeListingId)) };
+  }
+  const listings = await TradeListing.find(filter).select('items').lean();
+  const usage = {};
+  let totalUsed = 0;
+  for (const listing of listings) {
+    for (const [id, quantity] of totalsByItem(listing.items)) {
+      usage[id] = (usage[id] || 0) + quantity;
+      totalUsed += quantity;
+    }
+  }
+  return { usage, totalUsed };
+}
+
+const respondInventoryError = (res, error) => {
+  if (error?.code === 'INSUFFICIENT_INVENTORY') {
+    return res.status(400).json({ message: error.message });
+  }
+  throw error;
+};
 
 // @route   POST /api/trade/listings
 // @desc    发布交易信息
@@ -16,7 +160,7 @@ router.post('/listings', protect, [], async (req, res) => {
   try {
     console.log('📝 收到创建订单请求:', req.body);
 
-    const { type, items, price } = req.body;
+    const { type, items, price, requestedItems, expiresAt } = req.body;
 
     if (!type) {
       return res.status(400).json({ message: '交易类型是必填项' });
@@ -26,19 +170,34 @@ router.post('/listings', protect, [], async (req, res) => {
       return res.status(400).json({ message: '请至少提供一个物品' });
     }
 
-    // 简化创建，避免复杂的验证问题
+    const normalizedItems = normalizeTradeItems(items, type);
+    const newTotals = totalsByItem(normalizedItems);
+
+    // 出售/交换的物品从电子卡册扣减，库存不足时直接拒绝发布
+    let applied = [];
+    try {
+      applied = await applyTradeInventoryChange(req.user._id, new Map(), newTotals);
+    } catch (error) {
+      return respondInventoryError(res, error);
+    }
+
     const listing = new TradeListing({
       seller: req.user._id,
       type,
-      items: items.map(item => ({
-        itemName: String(item.itemName || item.item || '未命名物品').trim() || '未命名物品',
-        quantity: Math.max(1, parseInt(item.quantity) || 1)
-      })),
+      items: normalizedItems,
+      requestedItems: normalizeRequestedItems(requestedItems),
       price: price || 0,
+      expiresAt: expiresAt || undefined,
       status: 'active'
     });
 
-    const savedListing = await listing.save();
+    let savedListing;
+    try {
+      savedListing = await listing.save();
+    } catch (saveError) {
+      await rollbackTradeInventoryChange(req.user._id, applied);
+      throw saveError;
+    }
     await updateTaskProgress(req.user._id, 'create_trade', 1);
 
     console.log('✅ 订单创建成功:', savedListing._id);
@@ -142,8 +301,19 @@ router.put('/listings/:id/cancel', protect, async (req, res) => {
       return res.status(403).json({ message: '您没有权限取消此交易' });
     }
 
-    listing.status = 'cancelled';
-    await listing.save();
+    const occupied = ['active', 'pending'].includes(listing.status);
+    if (occupied) {
+      await applyTradeInventoryChange(listing.seller, totalsByItem(listing.items), new Map());
+    }
+    try {
+      listing.status = 'cancelled';
+      await listing.save();
+    } catch (saveError) {
+      if (occupied) {
+        await applyTradeInventoryChange(listing.seller, new Map(), totalsByItem(listing.items));
+      }
+      throw saveError;
+    }
 
     res.json({
       success: true,
@@ -171,6 +341,19 @@ router.get('/my-listings', protect, async (req, res) => {
     });
   } catch (error) {
     console.error('获取我的交易错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   GET /api/trade/usage
+// @desc    当前用户被星网挂单占用的卡牌数量
+// @access  Private
+router.get('/usage', protect, async (req, res) => {
+  try {
+    const result = await collectTradeUsage(req.user._id, req.query.excludeListingId);
+    res.json({ success: true, data: result });
+  } catch (error) {
+    console.error('获取星网挂单占用失败:', error);
     res.status(500).json({ message: '服务器错误' });
   }
 });
@@ -397,20 +580,33 @@ router.put('/listings/:id', protect, async (req, res) => {
       return res.status(400).json({ message: '只能编辑招募中的挂单' });
     }
 
-    const { type, items, requestedItems, price } = req.body;
-    if (type !== undefined) listing.type = type;
-    if (Array.isArray(items) && items.length > 0) {
-      listing.items = items.map(item => ({
-        item: item.item || null,
-        itemName: String(item.itemName || item.item || '未命名物品').trim() || '未命名物品',
-        quantity: Math.max(1, parseInt(item.quantity) || 1),
-        condition: item.condition || 'near_mint'
-      }));
-    }
-    if (Array.isArray(requestedItems)) listing.requestedItems = requestedItems;
-    if (price !== undefined) listing.price = Math.max(0, Number(price) || 0);
+    const { type, items, requestedItems, price, expiresAt } = req.body;
+    const newType = type !== undefined ? type : listing.type;
+    const normalizedItems = (Array.isArray(items) && items.length > 0)
+      ? normalizeTradeItems(items, newType)
+      : listing.items;
+    const oldTotals = totalsByItem(listing.items);
+    const newTotals = totalsByItem(normalizedItems);
 
-    await listing.save();
+    let applied = [];
+    try {
+      applied = await applyTradeInventoryChange(listing.seller, oldTotals, newTotals);
+    } catch (error) {
+      return respondInventoryError(res, error);
+    }
+
+    listing.type = newType;
+    listing.items = normalizedItems;
+    if (Array.isArray(requestedItems)) listing.requestedItems = normalizeRequestedItems(requestedItems);
+    if (price !== undefined) listing.price = Math.max(0, Number(price) || 0);
+    if (expiresAt !== undefined) listing.expiresAt = expiresAt || undefined;
+
+    try {
+      await listing.save();
+    } catch (saveError) {
+      await rollbackTradeInventoryChange(listing.seller, applied);
+      throw saveError;
+    }
     res.json({ success: true, message: '挂单已更新', data: listing });
   } catch (error) {
     console.error('编辑挂单错误:', error);
@@ -428,7 +624,18 @@ router.delete('/listings/:id', protect, async (req, res) => {
     if (listing.seller.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: '只能删除自己的挂单' });
     }
-    await listing.deleteOne();
+    const occupied = ['active', 'pending'].includes(listing.status);
+    if (occupied) {
+      await applyTradeInventoryChange(listing.seller, totalsByItem(listing.items), new Map());
+    }
+    try {
+      await listing.deleteOne();
+    } catch (deleteError) {
+      if (occupied) {
+        await applyTradeInventoryChange(listing.seller, new Map(), totalsByItem(listing.items));
+      }
+      throw deleteError;
+    }
     res.json({ success: true, message: '挂单已删除' });
   } catch (error) {
     console.error('删除挂单错误:', error);
