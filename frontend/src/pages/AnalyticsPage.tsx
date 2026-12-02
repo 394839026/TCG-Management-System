@@ -5,7 +5,7 @@ import {
   AreaChart, Area, PieChart, Pie, Cell, BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
-import { Download, Users, Activity, Award, BarChart3, UserCheck, RefreshCw, TrendingUp, Store, MessageSquare, ShoppingCart, ArrowLeftRight, ScrollText, BookOpen, Layers } from 'lucide-react'
+import { Download, Users, Activity, Award, BarChart3, UserCheck, RefreshCw, Store, MessageSquare, ShoppingCart, ArrowLeftRight, ScrollText, BookOpen, Layers } from 'lucide-react'
 import { analyticsService } from '@/services/api'
 import { toast } from 'sonner'
 
@@ -204,52 +204,43 @@ export function AnalyticsPage() {
         ))}
       </div>
 
-      {/* 注册趋势 */}
-      <Card className="border-0 shadow-sm">
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-indigo-500/10 flex items-center justify-center">
-              <TrendingUp className="h-4 w-4 text-indigo-600" />
-            </div>
-            <div>
-              <CardTitle className="text-base">用户注册趋势</CardTitle>
-              <CardDescription>近 6 个月每月新增用户</CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {registrationData.length > 0 ? (
-            <ResponsiveContainer width="100%" height={240}>
-              <AreaChart data={registrationData} margin={{ top: 10, right: 12, left: -18, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="regGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#6366f1" stopOpacity={0.35} />
-                    <stop offset="100%" stopColor="#6366f1" stopOpacity={0.02} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="4 4" stroke="hsl(var(--border))" vertical={false} />
-                <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={12} tickLine={false} axisLine={false} />
-                <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} tickLine={false} axisLine={false} allowDecimals={false} />
-                <Tooltip contentStyle={tooltipStyle} formatter={(value: number) => [`${value} 人`, '新增用户']} />
-                <Area
-                  type="monotone"
-                  dataKey="count"
-                  stroke="#6366f1"
-                  strokeWidth={3}
-                  fill="url(#regGradient)"
-                  dot={{ r: 4, fill: '#6366f1', strokeWidth: 2, stroke: '#fff' }}
-                  activeDot={{ r: 6 }}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="h-[240px] flex items-center justify-center text-muted-foreground">暂无数据</div>
-          )}
-        </CardContent>
-      </Card>
-
       {/* 分布图表 */}
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+        <Card className="border-0 shadow-sm">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">用户注册趋势</CardTitle>
+            <CardDescription>近 6 个月每月新增用户</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {registrationData.length > 0 ? (
+              <ResponsiveContainer width="100%" height={170}>
+                <AreaChart data={registrationData} margin={{ top: 8, right: 8, left: -26, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="regGradient" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#6366f1" stopOpacity={0.35} />
+                      <stop offset="100%" stopColor="#6366f1" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="4 4" stroke="hsl(var(--border))" vertical={false} />
+                  <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} width={42} />
+                  <Tooltip contentStyle={tooltipStyle} formatter={(value: number) => [`${value} 人`, '新增用户']} />
+                  <Area
+                    type="monotone"
+                    dataKey="count"
+                    stroke="#6366f1"
+                    strokeWidth={2.5}
+                    fill="url(#regGradient)"
+                    dot={{ r: 3, fill: '#6366f1', strokeWidth: 2, stroke: '#fff' }}
+                    activeDot={{ r: 5 }}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-[180px] flex items-center justify-center text-muted-foreground">暂无数据</div>
+            )}
+          </CardContent>
+        </Card>
         <Card className="border-0 shadow-sm">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">角色分布</CardTitle>
@@ -258,7 +249,7 @@ export function AnalyticsPage() {
           <CardContent>
             {roleData.length > 0 ? (
               <>
-                <ResponsiveContainer width="100%" height={190}>
+                <ResponsiveContainer width="100%" height={165}>
                   <PieChart>
                     <Pie data={roleData} cx="50%" cy="50%" innerRadius={52} outerRadius={76} paddingAngle={4} dataKey="value" stroke="none">
                       {roleData.map((entry: any, index: number) => (
@@ -278,7 +269,7 @@ export function AnalyticsPage() {
                 </div>
               </>
             ) : (
-              <div className="h-[220px] flex items-center justify-center text-muted-foreground">暂无数据</div>
+              <div className="h-[180px] flex items-center justify-center text-muted-foreground">暂无数据</div>
             )}
           </CardContent>
         </Card>
@@ -290,7 +281,7 @@ export function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             {levelData.length > 0 ? (
-              <ResponsiveContainer width="100%" height={220}>
+              <ResponsiveContainer width="100%" height={180}>
                 <BarChart data={levelData} margin={{ top: 8, right: 4, left: -22, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="4 4" stroke="hsl(var(--border))" vertical={false} />
                   <XAxis dataKey="range" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
@@ -304,7 +295,7 @@ export function AnalyticsPage() {
                 </BarChart>
               </ResponsiveContainer>
             ) : (
-              <div className="h-[220px] flex items-center justify-center text-muted-foreground">暂无数据</div>
+              <div className="h-[180px] flex items-center justify-center text-muted-foreground">暂无数据</div>
             )}
           </CardContent>
         </Card>
@@ -317,7 +308,7 @@ export function AnalyticsPage() {
           <CardContent>
             {typeData.length > 0 ? (
               <>
-                <ResponsiveContainer width="100%" height={190}>
+                <ResponsiveContainer width="100%" height={165}>
                   <PieChart>
                     <Pie data={typeData} cx="50%" cy="50%" innerRadius={52} outerRadius={76} paddingAngle={4} dataKey="value" stroke="none">
                       {typeData.map((_: any, index: number) => (
@@ -337,7 +328,7 @@ export function AnalyticsPage() {
                 </div>
               </>
             ) : (
-              <div className="h-[220px] flex items-center justify-center text-muted-foreground">暂无数据</div>
+              <div className="h-[180px] flex items-center justify-center text-muted-foreground">暂无数据</div>
             )}
           </CardContent>
         </Card>
