@@ -37,8 +37,18 @@ const CURRENCY_TYPES = ['points', 'coins'];
 // 用户角色
 const USER_ROLES = ['user', 'admin', 'superadmin'];
 
+// 暂时隐藏的游戏 IP（与前端 VITE_HIDDEN_GAMES 保持一致），默认隐藏数码宝贝/宝可梦
+const HIDDEN_GAMES = String(process.env.HIDDEN_GAMES ?? 'digimon,pokemon')
+  .split(',')
+  .map(g => g.trim())
+  .filter(Boolean);
+
+const isGameVisible = (gameType) => !gameType || !HIDDEN_GAMES.includes(gameType);
+
 module.exports = {
   GAME_TYPES,
+  HIDDEN_GAMES,
+  isGameVisible,
   CARD_PROPERTIES,
   RARITIES,
   RARITIES_COMMON,

@@ -6,6 +6,7 @@ const xlsx = require('xlsx');
 const InventoryItem = require('../models/Inventory');
 const User = require('../models/User');
 const { protect, authorize } = require('../middleware/auth');
+const { HIDDEN_GAMES } = require('../utils/constants');
 
 const excelUpload = multer({
   storage: multer.memoryStorage(),
@@ -85,9 +86,11 @@ router.get('/', protect, async (req, res) => {
       }
     }
 
-    // 游戏类型筛选
+    // 游戏类型筛选；未显式指定时排除暂时隐藏的游戏 IP
     if (gameType && gameType !== 'all') {
       query.gameType = gameType;
+    } else if (HIDDEN_GAMES.length > 0) {
+      query.gameType = { $nin: HIDDEN_GAMES };
     }
 
     // 版本筛选（符文战场特有）

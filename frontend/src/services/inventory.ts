@@ -205,7 +205,8 @@ export const inventoryService = {
   },
 
   exportExcel: async (allTemplates: boolean = false) => {
-    const response = await axios.get(`${API_BASE_URL}/inventory/export`, {
+    // 导出接口需 superadmin 鉴权，必须使用带 Authorization 拦截器的 apiClient
+    const response = await apiClient.get('/inventory/export', {
       responseType: 'blob',
       params: allTemplates ? { allTemplates: 'true' } : {}
     })

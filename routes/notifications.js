@@ -1,4 +1,5 @@
 const express = require('express')
+const { parsePagination } = require('../utils/pagination');
 const router = express.Router()
 const { protect, authorize } = require('../middleware/auth')
 const Notification = require('../models/Notification')
@@ -38,9 +39,7 @@ router.post('/', protect, authorize('admin', 'superadmin'), async (req, res) => 
 
 router.get('/', protect, async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1
-    const limit = parseInt(req.query.limit) || 20
-    const skip = (page - 1) * limit
+    const { page, limit, skip } = parsePagination(req.query, 20);
 
     const notifications = await Notification.find({ recipient: req.user._id })
       .sort({ createdAt: -1 })

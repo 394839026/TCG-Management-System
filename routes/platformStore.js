@@ -275,30 +275,16 @@ router.post('/:id/redeem', protect, rateLimit(redeemLimiter), async (req, res) =
           throw new Error('用户不存在');
         }
 
-        // 检查并扣除货币
-        if (storeItem.currencyType === 'points') {
-          if (user.points < totalCost) {
-            throw new Error('积分不足');
-          }
-          // 原子更新用户积分
-          const updatedUser = await User.findByIdAndUpdate(
-            userId,
-            { $inc: { points: -totalCost } },
-            { new: true, session }
-          );
-          user.points = updatedUser.points;
-        } else {
-          if (!user.coins || user.coins < totalCost) {
-            throw new Error('星币不足');
-          }
-          // 原子更新用户星币
-          const updatedUser = await User.findByIdAndUpdate(
-            userId,
-            { $inc: { coins: -totalCost } },
-            { new: true, session }
-          );
-          user.coins = updatedUser.coins;
-        }
+        // 检查并扣除货币：使用带余额条件的原子更新，防止并发/事务降级下扣成负数
+        const currencyField = storeItem.currencyType === 'points' ? 'points' : 'coins';
+        const insufficientMessage = storeItem.currencyType === 'points' ? '积分不足' : '星币不足';
+        const updatedUser = await User.findOneAndUpdate(
+          { _id: userId, [currencyField]: { $gte: totalCost } },
+          { $inc: { [currencyField]: -totalCost } },
+          { new: true, session }
+        );
+        if (!updatedUser) throw new Error(insufficientMessage);
+        user[currencyField] = updatedUser[currencyField];
 
         const actualItemQuantity = (storeItem.itemQuantity || 1) * quantity;
         let userInventoryItem = null;
@@ -307,14 +293,22 @@ router.post('/:id/redeem', protect, rateLimit(redeemLimiter), async (req, res) =
         if (storeItem.itemType === 'inventory_item' && storeItem.inventoryItem) {
           const templateItem = await InventoryItem.findById(storeItem.inventoryItem).session(session);
           if (templateItem) {
-            userInventoryItem = await UserInventory.create([{
-              userId,
-              inventoryItemId: templateItem._id,
-              quantity: actualItemQuantity,
-              addedBy: userId,
-              acquisitionSource: 'platform_store'
-            }], { session });
-            userInventoryItem = userInventoryItem[0];
+            // 已持有该卡时用 upsert + $inc，避免违反 (userId, inventoryItemId) 唯一索引
+            const upserted = await UserInventory.findOneAndUpdate(
+              { userId, inventoryItemId: templateItem._id },
+              {
+                $inc: { quantity: actualItemQuantity },
+                $setOnInsert: {
+                  userId,
+                  inventoryItemId: templateItem._id,
+                  addedBy: userId,
+                  acquisitionSource: 'platform_store',
+                  value: storeItem.price || 0
+                }
+              },
+              { new: true, upsert: true, session }
+            );
+            userInventoryItem = Array.isArray(upserted) ? upserted[0] : upserted;
           }
         } else if (storeItem.itemType === 'points') {
           await User.findByIdAndUpdate(
@@ -534,18 +528,13 @@ router.post('/:id/team-redeem', protect, rateLimit(redeemLimiter), async (req, r
 
         const totalCost = storeItem.price * quantity;
 
-        // 检查并扣除战队积分
-        if (team.currentPoints < totalCost) {
-          throw new Error('战队积分不足');
-        }
-        
-        // 原子更新战队积分
-        const updatedTeam = await Team.findByIdAndUpdate(
-          teamId,
+        // 带余额条件的原子扣分，防止并发/事务降级下扣成负数
+        const updatedTeam = await Team.findOneAndUpdate(
+          { _id: teamId, currentPoints: { $gte: totalCost } },
           { $inc: { currentPoints: -totalCost } },
           { new: true, session }
         );
-        
+        if (!updatedTeam) throw new Error('战队积分不足');
         team.currentPoints = updatedTeam.currentPoints;
 
         const actualItemQuantity = (storeItem.itemQuantity || 1) * quantity;
@@ -555,14 +544,21 @@ router.post('/:id/team-redeem', protect, rateLimit(redeemLimiter), async (req, r
         if (storeItem.itemType === 'inventory_item' && storeItem.inventoryItem) {
           const templateItem = await InventoryItem.findById(storeItem.inventoryItem).session(session);
           if (templateItem) {
-            userInventoryItem = await UserInventory.create([{
-              userId,
-              inventoryItemId: templateItem._id,
-              quantity: actualItemQuantity,
-              addedBy: userId,
-              acquisitionSource: 'team_platform_store'
-            }], { session });
-            userInventoryItem = userInventoryItem[0];
+            const upserted = await UserInventory.findOneAndUpdate(
+              { userId, inventoryItemId: templateItem._id },
+              {
+                $inc: { quantity: actualItemQuantity },
+                $setOnInsert: {
+                  userId,
+                  inventoryItemId: templateItem._id,
+                  addedBy: userId,
+                  acquisitionSource: 'team_platform_store',
+                  value: storeItem.price || 0
+                }
+              },
+              { new: true, upsert: true, session }
+            );
+            userInventoryItem = Array.isArray(upserted) ? upserted[0] : upserted;
           }
         } else if (storeItem.itemType === 'points') {
           await Team.findByIdAndUpdate(

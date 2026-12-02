@@ -21,36 +21,7 @@ router.get('/:shopId/inventory', protect, abac({ resource: 'shop', actions: ['re
       return res.status(404).json({ message: '店铺不存在' });
     }
 
-    // 先检查旧格式的数据
-    const oldInventory = await Inventory.find({ relatedShop: shopId });
-    console.log('找到旧格式的店铺库存项:', oldInventory.length);
-    
-    // 如果有旧数据，先还回电子卡册，然后删除旧数据
-    if (oldInventory.length > 0) {
-      console.log('开始清理旧数据...');
-      for (const oldItem of oldInventory) {
-        // 把物品还回电子卡册
-        const userInventory = await Inventory.findOne({
-          _id: oldItem._id,
-          userId: req.user._id
-        });
-        
-        if (userInventory) {
-          // 恢复电子卡册的 inShop 状态
-          userInventory.inShop = false;
-          userInventory.relatedShop = undefined;
-          await userInventory.save();
-          console.log('已还回电子卡册:', oldItem.itemName);
-        }
-        
-        // 然后删除旧格式的店铺库存标记
-        const updateResult = await Inventory.updateOne(
-          { _id: oldItem._id },
-          { $unset: { relatedShop: 1, inShop: 1 } }
-        );
-        console.log('删除 oldItem 的 relatedShop/inShop 标记');
-      }
-    }
+    // GET 接口保持纯读：旧格式数据迁移已由一次性脚本处理，不在此处写入
 
     let filter = { shop: shopId };
     
@@ -97,7 +68,7 @@ router.get('/:shopId/inventory', protect, abac({ resource: 'shop', actions: ['re
     });
   } catch (error) {
     console.error('获取店铺库存错误:', error);
-    res.status(500).json({ message: '服务器错误', error: error.message });
+    res.status(500).json({ message: '服务器错误' });
   }
 });
 
@@ -187,7 +158,7 @@ router.post('/:shopId/inventory', protect, abac({ resource: 'shop', actions: ['w
     });
   } catch (error) {
     console.error('添加店铺库存错误:', error);
-    res.status(500).json({ message: '服务器错误', error: error.message });
+    res.status(500).json({ message: '服务器错误' });
   }
 });
 
@@ -208,28 +179,13 @@ router.delete('/:shopId/inventory/:itemId', protect, abac({ resource: 'shop', ac
       return res.status(404).json({ message: '物品不存在于该店铺' });
     }
 
-    // 退回原提供者，避免操作者借他人店铺库存套取电子卡册
+    // 退回原提供者，避免操作者借他人店铺库存套取电子卡册（原子 upsert，避免并发丢失更新）
     const returnUserId = shopItem.addedBy || req.user._id;
-    let userInventory = await UserInventory.findOne({
-      userId: returnUserId,
-      inventoryItemId: shopItem.template
-    });
-    
-    if (userInventory) {
-      // 把数量还回电子卡册
-      userInventory.quantity += shopItem.quantity;
-      await userInventory.save();
-      console.log('已将物品还回电子卡册');
-    } else {
-      // 如果用户没有电子卡册记录，则创建一个
-      userInventory = new UserInventory({
-        userId: returnUserId,
-        inventoryItemId: shopItem.template,
-        quantity: shopItem.quantity
-      });
-      await userInventory.save();
-      console.log('已为用户创建电子卡册记录');
-    }
+    await UserInventory.findOneAndUpdate(
+      { userId: returnUserId, inventoryItemId: shopItem.template },
+      { $inc: { quantity: shopItem.quantity }, $setOnInsert: { userId: returnUserId, inventoryItemId: shopItem.template } },
+      { upsert: true, new: true }
+    );
 
     await ShopInventoryItem.findByIdAndDelete(itemId);
 

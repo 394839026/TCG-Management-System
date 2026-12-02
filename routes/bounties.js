@@ -149,7 +149,7 @@ async function checkEligibility(user, bounty) {
   }
   
   // 检查排除用户
-  if (eligibility.excludeUsers && eligibility.excludeUsers.includes(user._id)) {
+  if (eligibility.excludeUsers && eligibility.excludeUsers.some(id => id.toString() === user._id.toString())) {
     return { eligible: false, reason: '您无法接取此悬赏令' };
   }
   
@@ -987,11 +987,7 @@ router.post('/admin', protect, authorize('admin', 'superadmin'), async (req, res
         errors 
       });
     }
-    res.status(500).json({ 
-      success: false, 
-      message: '服务器错误',
-      error: error.message 
-    });
+    res.status(500).json({ success: false, message: '服务器错误' });
   }
 });
 
@@ -1023,11 +1019,7 @@ router.put('/admin/:id', protect, authorize('admin', 'superadmin'), async (req, 
         errors 
       });
     }
-    res.status(500).json({ 
-      success: false, 
-      message: '服务器错误',
-      error: error.message 
-    });
+    res.status(500).json({ success: false, message: '服务器错误' });
   }
 });
 
@@ -1048,11 +1040,7 @@ router.delete('/admin/:id', protect, authorize('admin', 'superadmin'), async (re
     });
   } catch (error) {
     console.error('删除悬赏令失败:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: '服务器错误',
-      error: error.message 
-    });
+    res.status(500).json({ success: false, message: '服务器错误' });
   }
 });
 

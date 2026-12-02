@@ -12,6 +12,7 @@ const { GroupChat } = require('../models/GroupChat');
 const Notification = require('../models/Notification');
 const { body, validationResult } = require('express-validator');
 const { withLock } = require('../middleware/concurrencyControl');
+const { parsePagination } = require('../utils/pagination');
 
 const createNotification = async (recipient, type, title, content, data = {}) => {
   try {
@@ -220,18 +221,14 @@ router.post('/', protect, [
     });
   } catch (error) {
     console.error('创建订单错误:', error);
-    res.status(500).json({ 
-      success: false,
-      message: '服务器错误', 
-      error: error.message 
-    });
+    res.status(500).json({ success: false, message: '服务器错误' });
   }
 });
 
 router.get('/', protect, async (req, res) => {
   try {
-    const { status, page = 1, limit = 20 } = req.query;
-    const skip = (page - 1) * limit;
+    const { status } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, 20);
 
     const filter = { user: req.user._id };
     if (status) {
@@ -434,6 +431,15 @@ router.put('/:orderId/cancel', protect, async (req, res) => {
   }
 });
 
+// 校验订单所属店铺与 URL 中的 shopId 一致，防止跨店铺越权操作
+const assertOrderShop = (order, req, res) => {
+  if (req.params.shopId && order.shop && order.shop.toString() !== req.params.shopId) {
+    res.status(403).json({ message: '订单不属于当前店铺' });
+    return false;
+  }
+  return true;
+};
+
 router.put('/:orderId/confirm', protect, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
   try {
     const order = await Order.findById(req.params.orderId);
@@ -441,6 +447,7 @@ router.put('/:orderId/confirm', protect, abac({ resource: 'shop', actions: ['wri
     if (!order) {
       return res.status(404).json({ message: '订单不存在' });
     }
+    if (!assertOrderShop(order, req, res)) return;
 
     if (order.status !== 'pending') {
       return res.status(400).json({ message: '只能确认待确认的订单' });
@@ -487,6 +494,14 @@ router.put('/:orderId/confirm', protect, abac({ resource: 'shop', actions: ['wri
 router.put('/:orderId/complete', protect, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
   try {
     const orderId = req.params.orderId;
+    // 在锁外先做跨店铺越权校验（ABAC 只校验 URL 中的 shopId）
+    if (req.params.shopId) {
+      const targetOrder = await Order.findById(orderId).select('shop').lean();
+      if (!targetOrder) return res.status(404).json({ message: '订单不存在' });
+      if (targetOrder.shop && targetOrder.shop.toString() !== req.params.shopId) {
+        return res.status(403).json({ message: '订单不属于当前店铺' });
+      }
+    }
     const result = await withLock(`order:complete:${orderId}`, async () => {
       // 原子抢占订单状态，避免并发重复完成
       const claimed = await Order.findOneAndUpdate(
@@ -518,35 +533,51 @@ router.put('/:orderId/complete', protect, abac({ resource: 'shop', actions: ['wr
         return { error: error.message };
       }
 
-      // 获取店铺库存物品信息，用于添加物品到用户电子卡册
-      for (const item of claimed.items) {
-        const shopInventoryItem = await ShopInventoryItem.findById(item.shopInventoryItem);
-        if (!shopInventoryItem) continue;
-        let userInventory = await UserInventory.findOne({
-          userId: claimed.user,
-          inventoryItemId: shopInventoryItem.template
-        });
-        if (userInventory) {
-          userInventory.quantity += item.quantity;
-          if (!userInventory.value || userInventory.value === 0) userInventory.value = item.price;
-          await userInventory.save();
-        } else {
-          await UserInventory.create({
-            userId: claimed.user,
-            inventoryItemId: shopInventoryItem.template,
-            quantity: item.quantity,
-            value: item.price
-          });
+      // 获取店铺库存物品信息，用于添加物品到用户电子卡册（原子 upsert，避免并发丢失更新）
+      const credited = [];
+      try {
+        for (const item of claimed.items) {
+          const shopInventoryItem = await ShopInventoryItem.findById(item.shopInventoryItem);
+          if (!shopInventoryItem) continue;
+          await UserInventory.findOneAndUpdate(
+            { userId: claimed.user, inventoryItemId: shopInventoryItem.template },
+            {
+              $inc: { quantity: item.quantity },
+              $setOnInsert: {
+                userId: claimed.user,
+                inventoryItemId: shopInventoryItem.template,
+                value: item.price
+              }
+            },
+            { upsert: true, new: true }
+          );
+          credited.push({ userId: claimed.user, inventoryItemId: shopInventoryItem.template, quantity: item.quantity });
         }
+      } catch (creditError) {
+        // 卡册入账失败：回滚店铺库存、已入账物品与订单状态
+        for (const entry of deducted) {
+          await ShopInventoryItem.findByIdAndUpdate(entry.id, { $inc: { quantity: entry.quantity } });
+        }
+        for (const entry of credited) {
+          await UserInventory.findOneAndUpdate(
+            { userId: entry.userId, inventoryItemId: entry.inventoryItemId },
+            { $inc: { quantity: -entry.quantity } }
+          );
+        }
+        await Order.findByIdAndUpdate(orderId, {
+          $set: { status: 'confirmed' }, $unset: { completedBy: 1, completedAt: 1 }
+        });
+        return { error: `入账失败：${creditError.message}` };
       }
 
-      const shop = await Shop.findById(claimed.shop);
-      if (shop) {
-        shop.financialStats.totalRevenue += claimed.totalAmount;
-        shop.financialStats.monthlyRevenue += claimed.totalAmount;
-        shop.financialStats.lastUpdated = new Date();
-        await shop.save();
-      }
+      // 店铺营收原子累加，避免并发丢失更新
+      await Shop.findByIdAndUpdate(claimed.shop, {
+        $inc: {
+          'financialStats.totalRevenue': claimed.totalAmount,
+          'financialStats.monthlyRevenue': claimed.totalAmount
+        },
+        $set: { 'financialStats.lastUpdated': new Date() }
+      });
 
       await createNotification(
         claimed.user,
@@ -581,8 +612,8 @@ router.put('/:orderId/complete', protect, abac({ resource: 'shop', actions: ['wr
 router.get('/shop/list', protect, abac({ resource: 'shop', actions: ['read'] }), async (req, res) => {
   try {
     const shopId = req.params.shopId;
-    const { status, page = 1, limit = 20 } = req.query;
-    const skip = (page - 1) * limit;
+    const { status } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, 20);
 
     const filter = { shop: shopId };
     if (status) {

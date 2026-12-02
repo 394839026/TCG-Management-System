@@ -289,7 +289,8 @@ const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
    return likeId && String(likeId) === String(currentUserId);
  });
  const handleCopyDeck = () => {
- const deckText = `${deck.name} (${GAME_TYPES[deck.game] || deck.game} - ${deck.format ? FORMAT_TYPES[deck.format] || deck.format : '无定位'})\n\n卡牌列表:\n${deck.cards?.map((c: any) => `${c.quantity}x ${resolveCard(c.card).name}`).join('\n') || '暂无卡牌'}`;
+ const copyEntries = (deck.cards?.length ? deck.cards : (['legend', 'mainDeck', 'sideDeck', 'battlefield', 'runes', 'tokens'] as const).flatMap(slot => (deck as any)[slot] || [])) as any[];
+ const deckText = `${deck.name} (${GAME_TYPES[deck.game] || deck.game} - ${deck.format ? FORMAT_TYPES[deck.format] || deck.format : '无定位'})\n\n卡牌列表:\n${copyEntries.map((c: any) => `${c.quantity}x ${resolveCard(c.card).name}`).join('\n') || '暂无卡牌'}`;
  navigator.clipboard.writeText(deckText);
  setCopied(true);
  setTimeout(() => setCopied(false), 2000);
@@ -351,7 +352,14 @@ const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
  {copied ? <Check className="w-4 h-4"/> : <Copy className="w-4 h-4"/>}
  {copied ? '已复制' : '复制卡组'}
  </Button>
- <Button variant="outline">
+ <Button variant="outline" onClick={() => {
+ const url = window.location.href
+ if (navigator.clipboard?.writeText) {
+ navigator.clipboard.writeText(url).then(() => toast.success('分享链接已复制')).catch(() => toast.error('复制失败'))
+ } else {
+ toast.error('当前环境不支持复制链接')
+ }
+ }}>
  <Share2 className="w-4 h-4"/>
  分享
  </Button>
@@ -590,14 +598,7 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
  <div className="grid grid-cols-2 gap-4">
  <div className="p-4 rounded-lg bg-muted/50">
  <p className="text-sm text-muted-foreground mb-1">卡牌总数</p>
- <p className="text-2xl font-bold">{
- (deck as any).legend?.reduce((sum: number, c: any) => sum + c.quantity, 0) +
- (deck as any).mainDeck?.reduce((sum: number, c: any) => sum + c.quantity, 0) +
- (deck as any).sideDeck?.reduce((sum: number, c: any) => sum + c.quantity, 0) +
- (deck as any).battlefield?.reduce((sum: number, c: any) => sum + c.quantity, 0) +
- (deck as any).runes?.reduce((sum: number, c: any) => sum + c.quantity, 0) +
- (deck as any).tokens?.reduce((sum: number, c: any) => sum + c.quantity, 0)
- } 张</p>
+ <p className="text-2xl font-bold">{totalCards} 张</p>
  </div>
  <div className="p-4 rounded-lg bg-muted/50">
  <p className="text-sm text-muted-foreground mb-1">卡牌种类</p>

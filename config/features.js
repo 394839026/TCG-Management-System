@@ -2,10 +2,15 @@
 // 本模块可能在 server.js 的 dotenv.config() 之前被 require，这里确保环境变量先加载
 require('dotenv').config();
 
+// 与前端保持同一白名单解析：仅 true/1/on/yes 视为开启，其它值（含空/非法）一律关闭
 function envFlag(name, defaultValue = false) {
   const value = process.env[name];
   if (value === undefined || value === '') return defaultValue;
-  return !['false', '0', 'off', 'no'].includes(String(value).toLowerCase());
+  const normalized = String(value).trim().toLowerCase();
+  if (['true', '1', 'on', 'yes'].includes(normalized)) return true;
+  if (['false', '0', 'off', 'no'].includes(normalized)) return false;
+  console.warn(`⚠️  ${name} 的值 "${value}" 不是合法布尔值，已按关闭处理`);
+  return false;
 }
 
 const featureFlags = {

@@ -19,12 +19,9 @@ const abac = (options) => {
     
     const resourceId = req.params.id || req.params.teamId || req.params.shopId || req.params.deckId || req.params.inventoryId || req.params.shelfId;
     
-    console.log('=== ABAC 调试 ===');
-    console.log('用户:', user.username, user._id);
-    console.log('资源类型:', options.resource);
-    console.log('操作:', options.actions);
-    console.log('路由参数:', req.params);
-    console.log('找到的资源ID:', resourceId);
+    if (process.env.DEBUG === 'true') {
+      console.log('[ABAC]', { user: user.username, userId: user._id, resource: options.resource, actions: options.actions, resourceId });
+    }
     
     try {
       // 超级管理员拥有所有权限
@@ -190,11 +187,8 @@ async function checkInventoryPermission(user, itemId, actions) {
     return true;
   }
   
-  // 非所有者只能读取(如果物品是公开的)
-  if (actions.includes('read')) {
-    return true; // 简化处理,实际可能需要更复杂的逻辑
-  }
-  
+  // 非所有者默认拒绝；如需开放公开物品读取，应在此显式校验公开标记，
+  // 而非无条件放行（避免后续路由复用时形成越权）
   return false;
 }
 

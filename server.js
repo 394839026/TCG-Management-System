@@ -11,6 +11,18 @@ const { rateLimit, gachaLimiter } = require('./middleware/concurrencyControl');
 // 加载环境变量
 dotenv.config();
 
+// JWT 密钥安全检查：生产环境拒绝弱口令/占位符，开发环境仅告警
+const WEAK_JWT_SECRETS = ['local-dev-secret-for-testing-only', 'secret', 'changeme', 'test', 'dev'];
+const activeJwtSecret = process.env.JWT_SECRET || '';
+if (!activeJwtSecret || WEAK_JWT_SECRETS.includes(activeJwtSecret) || activeJwtSecret.length < 16) {
+  const warning = '⚠️  JWT_SECRET 未设置或为弱口令，请设置为 32 字节以上随机值（openssl rand -hex 32）';
+  if (process.env.NODE_ENV === 'production') {
+    console.error(warning + '；生产环境拒绝启动。');
+    process.exit(1);
+  }
+  console.warn(warning + '；当前为非生产环境，已放行。');
+}
+
 // 预加载所有模型（防止 Schema hasn't been registered 错误）
 require('./models/Inventory');
 require('./models/ShopInventoryItem');
@@ -103,6 +115,13 @@ app.get('/', (req, res) => {
 // 错误处理中间件
 app.use((err, req, res, next) => {
   console.error(err.stack);
+  // 非法 ObjectId / 类型转换失败属于客户端错误，返回 400 而非 500
+  if (err && err.name === 'CastError') {
+    return res.status(400).json({ message: '请求参数格式不正确' });
+  }
+  if (err && err.name === 'ValidationError') {
+    return res.status(400).json({ message: err.message || '数据校验失败' });
+  }
   res.status(500).json({ message: '服务器内部错误' });
 });
 
@@ -208,7 +227,21 @@ function startGroupChatCleanup() {
   
   // 立即执行一次
   cleanupExpiredGroupChats();
-  
+  cleanupExpiredTradeListings();
+
   // 设置定时器，每小时执行一次 (3600000 毫秒 = 1 小时)
   setInterval(cleanupExpiredGroupChats, 3600000);
+  setInterval(cleanupExpiredTradeListings, 3600000);
+}
+
+// 清理过期星网挂单并退回占用的卡牌
+async function cleanupExpiredTradeListings() {
+  try {
+    const tradeRoutes = require('./routes/trade');
+    if (typeof tradeRoutes.cleanupExpiredListings === 'function') {
+      await tradeRoutes.cleanupExpiredListings();
+    }
+  } catch (error) {
+    console.error('[定时任务] 清理过期挂单失败:', error);
+  }
 }

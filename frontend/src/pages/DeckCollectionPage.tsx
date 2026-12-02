@@ -69,8 +69,13 @@ export function DeckCollectionPage() {
   })
 
   const decks: Deck[] = useMemo(() => {
-    return decksData?.data || []
-  }, [decksData])
+    const all = decksData?.data || []
+    // 收藏页签只展示自己标记为收藏的卡组（收藏状态存于 deck.isFavorite）
+    if (activeTab === 'favorites') {
+      return all.filter((d: Deck) => (d as any).isFavorite === true)
+    }
+    return all
+  }, [decksData, activeTab])
 
   // 符文战场卡组封面：取卡组内所选传奇卡的卡图
   const { data: runePoolData } = useQuery({

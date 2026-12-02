@@ -1,4 +1,5 @@
 const express = require('express');
+const { parsePagination } = require('../utils/pagination');
 const router = express.Router();
 const { protect } = require('../middleware/auth');
 const { GroupChat, GROUP_LEVEL_CONFIG } = require('../models/GroupChat');
@@ -22,9 +23,7 @@ const isAdminUser = (req, res, next) => {
 // @access  Private
 router.get('/', protect, async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePagination(req.query, 20);
 
     const groupChats = await GroupChat.find({
       'members.user': req.user._id
@@ -82,9 +81,7 @@ router.get('/', protect, async (req, res) => {
 // @access  Private, Admin only
 router.get('/all', protect, isAdminUser, async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePagination(req.query, 20);
 
     const groupChats = await GroupChat.find()
       .populate('creator', 'username avatar')
@@ -582,9 +579,7 @@ router.post('/:id/messages', protect, async (req, res) => {
 // @access  Private
 router.get('/:id/messages', protect, async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 50;
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePagination(req.query, 20);
 
     const groupChat = await GroupChat.findById(req.params.id);
 
@@ -719,7 +714,7 @@ router.put('/:id/read', protect, async (req, res) => {
   try {
     const group = await GroupChat.findById(req.params.id);
     if (!group) return res.status(404).json({ message: '群聊不存在' });
-    if (!isMember(group, req.user._id)) {
+    if (!GroupChat.isMember(group, req.user._id)) {
       return res.status(403).json({ message: '无权访问此群聊' });
     }
 

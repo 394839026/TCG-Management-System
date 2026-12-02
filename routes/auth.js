@@ -6,6 +6,15 @@ const User = require('../models/User');
 const Notification = require('../models/Notification');
 const { protect, authorize } = require('../middleware/auth');
 const { filterSensitiveFields, USER_PROFILE_ALLOWED, USER_SETTINGS_ALLOWED } = require('../utils/security');
+const { rateLimit } = require('../middleware/concurrencyControl');
+
+// 认证接口限流：按 IP + 账号，防止暴力破解/批量撞库
+const authLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  message: '登录/注册请求过于频繁，请稍后再试',
+  keyGenerator: (req) => `${req.ip}:${req.body?.username || req.body?.email || ''}`
+});
 
 // 生成JWT令牌
 const generateToken = (id) => {
@@ -32,7 +41,7 @@ const sendNotification = async (recipient, type, title, content, data = {}) => {
 // @route   POST /api/auth/register
 // @desc    用户注册
 // @access  Public
-router.post('/register', [
+router.post('/register', authLimiter, [
   body('username')
     .trim()
     .isLength({ min: 3, max: 20 })
@@ -101,7 +110,7 @@ router.post('/register', [
 // @route   POST /api/auth/login
 // @desc    用户登录
 // @access  Public
-router.post('/login', [
+router.post('/login', authLimiter, [
   body('email').isEmail().withMessage('请输入有效的邮箱地址'),
   body('password').notEmpty().withMessage('请输入密码')
 ], async (req, res) => {

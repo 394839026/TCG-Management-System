@@ -1,4 +1,5 @@
 const express = require('express');
+const { parsePagination } = require('../utils/pagination');
 const router = express.Router();
 const mongoose = require('mongoose');
 const { protect } = require('../middleware/auth');
@@ -57,58 +58,91 @@ const inventoryError = (message) => {
   return error;
 };
 
-// 按新旧挂单差异调整电子卡册：正数扣减，负数退回。与卡组构筑共用用户锁。
-async function applyTradeInventoryChange(userId, oldTotals, newTotals) {
-  return executeWithUserLock(userId, async () => {
-    const returns = new Map();
-    const deductions = new Map();
-    for (const id of new Set([...oldTotals.keys(), ...newTotals.keys()])) {
-      const delta = (newTotals.get(id) || 0) - (oldTotals.get(id) || 0);
-      if (delta > 0) deductions.set(id, delta);
-      else if (delta < 0) returns.set(id, -delta);
-    }
+// 无锁核心：按新旧挂单差异调整电子卡册；调用方必须持有对应用户锁
+async function applyTradeInventoryChangeUnlocked(userId, oldTotals, newTotals) {
+  const returns = new Map();
+  const deductions = new Map();
+  for (const id of new Set([...oldTotals.keys(), ...newTotals.keys()])) {
+    const delta = (newTotals.get(id) || 0) - (oldTotals.get(id) || 0);
+    if (delta > 0) deductions.set(id, delta);
+    else if (delta < 0) returns.set(id, -delta);
+  }
 
-    if (deductions.size > 0) {
-      const records = await UserInventory.find({
-        userId,
-        inventoryItemId: { $in: [...deductions.keys()] }
-      }).lean();
-      const owned = new Map(records.map(record => [String(record.inventoryItemId), record.quantity || 0]));
-      for (const [id, quantity] of deductions) {
-        if ((owned.get(id) || 0) < quantity) {
-          const card = await InventoryItem.findById(id).select('itemName').lean();
-          throw inventoryError(`电子卡册中「${card?.itemName || '卡牌'}」不足，需要 ${quantity} 张`);
-        }
-      }
-    }
-
-    const applied = [];
-    for (const [id, quantity] of returns) {
-      await UserInventory.findOneAndUpdate(
-        { userId, inventoryItemId: id },
-        { $inc: { quantity } },
-        { upsert: true }
-      );
-      applied.push({ id, delta: quantity });
-    }
+  if (deductions.size > 0) {
+    const records = await UserInventory.find({
+      userId,
+      inventoryItemId: { $in: [...deductions.keys()] }
+    }).lean();
+    const owned = new Map(records.map(record => [String(record.inventoryItemId), record.quantity || 0]));
     for (const [id, quantity] of deductions) {
-      const updated = await UserInventory.findOneAndUpdate(
-        { userId, inventoryItemId: id, quantity: { $gte: quantity } },
-        { $inc: { quantity: -quantity } },
-        { new: true }
-      );
-      if (!updated) {
-        for (const op of applied.reverse()) {
-          await UserInventory.findOneAndUpdate(
-            { userId, inventoryItemId: op.id },
-            { $inc: { quantity: -op.delta } }
-          );
-        }
-        throw inventoryError('电子卡册库存不足');
+      if ((owned.get(id) || 0) < quantity) {
+        const card = await InventoryItem.findById(id).select('itemName').lean();
+        throw inventoryError(`电子卡册中「${card?.itemName || '卡牌'}」不足，需要 ${quantity} 张`);
       }
-      applied.push({ id, delta: -quantity });
     }
-    return applied;
+  }
+
+  const applied = [];
+  for (const [id, quantity] of returns) {
+    await UserInventory.findOneAndUpdate(
+      { userId, inventoryItemId: id },
+      { $inc: { quantity } },
+      { upsert: true }
+    );
+    applied.push({ id, delta: quantity });
+  }
+  for (const [id, quantity] of deductions) {
+    const updated = await UserInventory.findOneAndUpdate(
+      { userId, inventoryItemId: id, quantity: { $gte: quantity } },
+      { $inc: { quantity: -quantity } },
+      { new: true }
+    );
+    if (!updated) {
+      for (const op of applied.reverse()) {
+        await UserInventory.findOneAndUpdate(
+          { userId, inventoryItemId: op.id },
+          { $inc: { quantity: -op.delta } }
+        );
+      }
+      throw inventoryError('电子卡册库存不足');
+    }
+    applied.push({ id, delta: -quantity });
+  }
+  return applied;
+}
+
+// 带用户锁的库存调整包装
+async function applyTradeInventoryChange(userId, oldTotals, newTotals) {
+  return executeWithUserLock(userId, () =>
+    applyTradeInventoryChangeUnlocked(userId, oldTotals, newTotals)
+  );
+}
+
+// 原子释放挂单占用：在用户锁内重新读取状态，仅当仍占用时才退回，防止并发重复退回
+// 返回 { released:boolean, listing }；released=false 表示已被其他请求处理
+async function releaseListingOccupation(listingId, mutate, { mutateWhenIdle = false } = {}) {
+  const listing = await TradeListing.findById(listingId);
+  if (!listing) return { released: false, listing: null };
+  const sellerId = listing.seller;
+  return executeWithUserLock(sellerId, async () => {
+    // 锁内重新读取，确保状态判断与库存退回串行
+    const current = await TradeListing.findById(listingId);
+    if (!current) return { released: false, listing: null };
+    const occupied = ['active', 'pending'].includes(current.status);
+    if (!occupied) {
+      // 非占用状态：默认不改；删除等场景可通过 mutateWhenIdle 强制执行
+      if (mutateWhenIdle) await mutate(current);
+      return { released: false, listing: current };
+    }
+    await applyTradeInventoryChangeUnlocked(sellerId, totalsByItem(current.items), new Map());
+    try {
+      await mutate(current);
+    } catch (mutateError) {
+      // 状态变更失败时把已退回的卡牌重新扣回，避免库存凭空增加
+      await applyTradeInventoryChangeUnlocked(sellerId, new Map(), totalsByItem(current.items));
+      throw mutateError;
+    }
+    return { released: true, listing: current };
   });
 }
 
@@ -212,11 +246,7 @@ router.post('/listings', protect, [], async (req, res) => {
     console.error('❌ 错误名称:', error.name);
     console.error('❌ 错误消息:', error.message);
     
-    res.status(500).json({ 
-      success: false,
-      message: '服务器错误', 
-      error: error.message
-    });
+    res.status(500).json({ success: false, message: '服务器错误' });
   }
 });
 
@@ -225,9 +255,7 @@ router.post('/listings', protect, [], async (req, res) => {
 // @access  Public
 router.get('/listings', async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePagination(req.query, 20);
 
     let filter = { status: 'active' };
     
@@ -254,11 +282,7 @@ router.get('/listings', async (req, res) => {
     });
   } catch (error) {
     console.error('获取交易列表错误:', error);
-    res.status(500).json({ 
-      success: false,
-      message: '服务器错误', 
-      error: error.message 
-    });
+    res.status(500).json({ success: false, message: '服务器错误' });
   }
 });
 
@@ -301,24 +325,21 @@ router.put('/listings/:id/cancel', protect, async (req, res) => {
       return res.status(403).json({ message: '您没有权限取消此交易' });
     }
 
-    const occupied = ['active', 'pending'].includes(listing.status);
-    if (occupied) {
-      await applyTradeInventoryChange(listing.seller, totalsByItem(listing.items), new Map());
-    }
-    try {
-      listing.status = 'cancelled';
-      await listing.save();
-    } catch (saveError) {
-      if (occupied) {
-        await applyTradeInventoryChange(listing.seller, new Map(), totalsByItem(listing.items));
-      }
-      throw saveError;
+    // 若已非占用状态，视为已取消（幂等），不再重复退回库存
+    if (!['active', 'pending'].includes(listing.status)) {
+      return res.json({ success: true, message: '交易已取消', data: listing });
     }
 
+    await releaseListingOccupation(req.params.id, async (current) => {
+      current.status = 'cancelled';
+      await current.save();
+    });
+
+    const updated = await TradeListing.findById(req.params.id);
     res.json({
       success: true,
       message: '交易已取消',
-      data: listing
+      data: updated
     });
   } catch (error) {
     console.error('取消交易错误:', error);
@@ -624,18 +645,11 @@ router.delete('/listings/:id', protect, async (req, res) => {
     if (listing.seller.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: '只能删除自己的挂单' });
     }
-    const occupied = ['active', 'pending'].includes(listing.status);
-    if (occupied) {
-      await applyTradeInventoryChange(listing.seller, totalsByItem(listing.items), new Map());
-    }
-    try {
-      await listing.deleteOne();
-    } catch (deleteError) {
-      if (occupied) {
-        await applyTradeInventoryChange(listing.seller, new Map(), totalsByItem(listing.items));
-      }
-      throw deleteError;
-    }
+    // 复用原子释放：在同一用户锁内完成「占用判断 → 退回 → 删除」，失败自动补偿
+    // 已取消/已完成的挂单也要能删除（mutateWhenIdle）
+    await releaseListingOccupation(req.params.id, async (current) => {
+      await current.deleteOne();
+    }, { mutateWhenIdle: true });
     res.json({ success: true, message: '挂单已删除' });
   } catch (error) {
     console.error('删除挂单错误:', error);
@@ -765,4 +779,29 @@ router.put('/messages/read-all', protect, async (req, res) => {
   }
 });
 
+// 定时清理过期挂单：取消并退回占用的卡牌，避免用户永远拿不回卡
+async function cleanupExpiredListings() {
+  try {
+    const now = new Date();
+    const expired = await TradeListing.find({
+      status: { $in: ['active', 'pending'] },
+      expiresAt: { $exists: true, $ne: null, $lte: now }
+    });
+    for (const listing of expired) {
+      await releaseListingOccupation(listing._id, async (current) => {
+        current.status = 'cancelled';
+        await current.save();
+      });
+    }
+    if (expired.length) {
+      console.log(`[定时任务] 已清理 ${expired.length} 个过期挂单并退回占用卡牌`);
+    }
+    return expired.length;
+  } catch (error) {
+    console.error('[定时任务] 清理过期挂单失败:', error);
+    return 0;
+  }
+}
+
 module.exports = router;
+module.exports.cleanupExpiredListings = cleanupExpiredListings;

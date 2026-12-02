@@ -328,6 +328,9 @@ export function DeckFormDialog({ open, onOpenChange, deck, mode = 'building' }: 
         queryClient.invalidateQueries({ queryKey: ['decks'] });
         queryClient.invalidateQueries({ queryKey: ['decks', 'building'] });
         queryClient.invalidateQueries({ queryKey: ['inventory'] });
+        queryClient.invalidateQueries({ queryKey: ['inventoryStats'] });
+        queryClient.invalidateQueries({ queryKey: ['deckUsage'] });
+        queryClient.invalidateQueries({ queryKey: ['tradeUsage'] });
         if (deck?._id) {
           queryClient.invalidateQueries({ queryKey: ['deck', deck._id] });
         }
@@ -363,6 +366,9 @@ export function DeckFormDialog({ open, onOpenChange, deck, mode = 'building' }: 
           await deckService.create(submitData);
           queryClient.invalidateQueries({ queryKey: ['decks'] });
         }
+        queryClient.invalidateQueries({ queryKey: ['inventory'] });
+        queryClient.invalidateQueries({ queryKey: ['deckUsage'] });
+        queryClient.invalidateQueries({ queryKey: ['tradeUsage'] });
         toast.success('卡组保存成功');
         onOpenChange(false);
       } catch (error: any) {

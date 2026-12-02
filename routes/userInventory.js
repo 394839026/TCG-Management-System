@@ -9,6 +9,8 @@ const UserTask = require('../models/UserTask');
 const InventoryViewRequest = require('../models/InventoryViewRequest');
 const User = require('../models/User');
 const { filterSensitiveFields, USER_INVENTORY_ALLOWED } = require('../utils/security');
+const TradeListing = require('../models/TradeListing');
+const Deck = require('../models/Deck');
 
 const { getPeriodStart, getPeriodEnd, updateTaskProgress } = require('../utils/taskProgress');
 
@@ -224,6 +226,18 @@ router.get('/', protect, async (req, res) => {
 
 router.delete('/clear-all', protect, async (req, res) => {
   try {
+    // 存在占用中的卡牌时拒绝清空，否则取消挂单/删除卡组会凭空重建卡册记录
+    const activeTrade = await TradeListing.countDocuments({
+      seller: req.user._id,
+      status: { $in: ['active', 'pending'] },
+      'items.item': { $exists: true, $ne: null }
+    });
+    const activeDeck = await Deck.countDocuments({ owner: req.user._id, builtFromInventory: true });
+    if (activeTrade > 0 || activeDeck > 0) {
+      return res.status(400).json({
+        message: `仍有 ${activeTrade} 个进行中的星网挂单和 ${activeDeck} 个库存构筑卡组占用卡牌，请先取消挂单或删除卡组后再清空`
+      });
+    }
     const result = await UserInventory.deleteMany({ userId: req.user._id });
     res.json({
       success: true,

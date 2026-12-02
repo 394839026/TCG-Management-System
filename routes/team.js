@@ -1,4 +1,5 @@
 const express = require('express');
+const { parsePagination } = require('../utils/pagination');
 const router = express.Router();
 const { protect } = require('../middleware/auth');
 const abac = require('../middleware/abac');
@@ -156,9 +157,7 @@ router.get('/my', protect, async (req, res) => {
 // @access  Public
 router.get('/', async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePagination(req.query, 20);
 
     const searchQuery = req.query.search ? {
       $or: [
@@ -1178,7 +1177,7 @@ router.put('/:id/shared-inventory/:itemId/return', protect, async (req, res) => 
 // @access  Private (owner/manager)
 router.post('/:id/investments', protect, abac({ resource: 'team', actions: ['write'] }), [
   body('description').trim().notEmpty().withMessage('描述不能为空'),
-  body('amount').isNumeric().withMessage('金额必须是数字'),
+  body('amount').isFloat({ min: 0.01 }).withMessage('金额必须是大于0的数字'),
   body('type').isIn(['income', 'expense']).withMessage('类型必须是income或expense')
 ], async (req, res) => {
   try {
@@ -1187,7 +1186,8 @@ router.post('/:id/investments', protect, abac({ resource: 'team', actions: ['wri
       return res.status(400).json({ errors: errors.array() });
     }
 
-    const { description, amount, type, date } = req.body;
+    const { description, type, date } = req.body;
+    const amount = Number(req.body.amount);
     const team = await Team.findById(req.params.id);
     
     if (!team) {

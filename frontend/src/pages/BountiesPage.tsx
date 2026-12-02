@@ -260,7 +260,8 @@ export function BountiesPage() {
     return !b.userProgress || ['available', 'rejected'].includes(b.userProgress.status)
   })
   const activeBounties = bounties.filter(b => hasShareStatus(b, ['accepted', 'in-progress', 'submitted', 'completed']))
-  const completedBounties = bounties.filter(b => hasShareStatus(b, ['claimed', 'completed']))
+  // 已完成页只展示已领取(claimed)的，避免与进行中页的 completed 状态重复
+  const completedBounties = bounties.filter(b => hasShareStatus(b, ['claimed']))
 
   const refreshUser = async () => {
     if (!setUser) return
@@ -454,7 +455,7 @@ export function BountiesPage() {
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {completedBounties.map(b => (
-                  <BountyCard key={b._id} bounty={b} onAccept={() => {}} onSubmitProof={() => {}} onClaim={() => {}} />
+                  <BountyCard key={b._id} bounty={b} onAccept={(bounty, itemIndex) => acceptMutation.mutate({ bountyId: bounty._id, itemIndex })} onSubmitProof={openProof} onClaim={b => claimMutation.mutate(b._id)} />
                 ))}
               </div>
             )}

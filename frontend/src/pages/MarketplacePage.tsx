@@ -89,11 +89,17 @@ export function MarketplacePage() {
       const message = `我对你的挂牌【${itemNames}】有意向，想和你聊聊交易细节。`
       await messageService.sendMessage(sellerId, message)
     },
-    onSuccess: () => {
+    onSuccess: (_, variables) => {
+      setSentInterests(prev => new Set([...prev, variables.listing._id]))
       toast.success('已发送意向，可以在消息中心与对方沟通')
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
     },
-    onError: () => {
+    onError: (_, variables) => {
+      setSentInterests(prev => {
+        const next = new Set(prev)
+        next.delete(variables.listing._id)
+        return next
+      })
       toast.error('发送意向失败')
     },
   })
@@ -161,7 +167,6 @@ export function MarketplacePage() {
       return
     }
     sendInterestMutation.mutate({ listing, sellerId })
-    setSentInterests(prev => new Set([...prev, listing._id]))
   }
 
   return (
@@ -436,10 +441,16 @@ export function MarketplacePage() {
                     </>
                   )}
                   {listing.status !== 'cancelled' && isOwnListing(listing) && (
-                    <Button className="flex-1" disabled variant="outline">
-                      <ShoppingCart className="w-4 h-4 mr-2" />
-                      自己的挂牌
-                    </Button>
+                    <>
+                      <Button
+                        variant="outline"
+                        className="flex-1"
+                        onClick={() => { setEditingListing(listing); setFormOpen(true) }}
+                      >
+                        <ShoppingCart className="w-4 h-4 mr-2" />
+                        编辑
+                      </Button>
+                    </>
                   )}
                   {(isOwnListing(listing) || isAdmin) && listing.status !== 'cancelled' && (
                     <>
@@ -581,9 +592,9 @@ export function MarketplacePage() {
                           </>
                         )}
                         {listing.status !== 'cancelled' && isOwnListing(listing) && (
-                          <Button variant="ghost" size="sm" disabled>
+                          <Button variant="ghost" size="sm" onClick={() => { setEditingListing(listing); setFormOpen(true) }}>
                             <ShoppingCart className="w-4 h-4 mr-1" />
-                            自己的挂牌
+                            编辑
                           </Button>
                         )}
                         {(isOwnListing(listing) || isAdmin) && listing.status !== 'cancelled' && (
@@ -641,7 +652,7 @@ export function MarketplacePage() {
 
       <TradeFormDialog 
         open={formOpen} 
-        onOpenChange={setFormOpen} 
+        onOpenChange={(open) => { setFormOpen(open); if (!open) setEditingListing(null) }} 
         listing={editingListing} 
       />
     </div>

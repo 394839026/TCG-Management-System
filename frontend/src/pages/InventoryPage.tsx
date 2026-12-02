@@ -12,6 +12,7 @@ import { Search, Grid3X3, List, Edit, SlidersHorizontal, Eye, EyeOff, Trash2, Al
 import { inventoryService, InventoryItem } from '@/services/inventory'
 import { deckService, tradeService } from '@/services/api'
 import { formatCurrency } from '@/lib/utils'
+import { isGameVisible } from '@/config/features'
 import { toast } from 'sonner'
 import { InventoryFilterDialog } from '@/components/inventory/InventoryFilterDialog'
 import { UserInventoryEditDialog } from '@/components/inventory/UserInventoryEditDialog'
@@ -156,6 +157,11 @@ export function InventoryPage() {
     return () => clearTimeout(timer)
   }, [searchTerm])
 
+  // 筛选条件变化时回到第一页，避免末页收紧筛选后显示空列表
+  useEffect(() => {
+    setPage(1)
+  }, [selectedGame, showZeroQuantity, filters])
+
   // 当选择全部游戏时，重置所有筛选条件
   useEffect(() => {
     if (!selectedGame) {
@@ -291,7 +297,13 @@ export function InventoryPage() {
       const message = error?.response?.data?.message || '更新失败'
       toast.error(message)
     },
-    onSettled: () => {
+    onSettled: (_data, _error, variables) => {
+      // 清除乐观值，让后续读取回落到后端 refetch 的最新数量，避免陈旧快照永久遮蔽
+      setPendingUpdates(prev => {
+        const next = { ...prev }
+        delete next[variables.itemId]
+        return next
+      })
       setTimeout(() => {
         queryClient.invalidateQueries({ queryKey: ['inventory'] })
         queryClient.invalidateQueries({ queryKey: ['inventoryStats'] })
@@ -325,7 +337,12 @@ export function InventoryPage() {
   const getDisplayQuantity = (item: InventoryItem) => getRemainingQuantity(item) + getUsedQuantity(item)
   const getAvailableQuantity = (item: InventoryItem) => Math.max(0, getRemainingQuantity(item))
 
-  const items: InventoryItem[] = inventoryData?.data || []
+  // 防御性过滤暂时隐藏的游戏 IP（后端列表接口已默认过滤）
+  const items: InventoryItem[] = (inventoryData?.data || []).filter((item: InventoryItem) =>
+    Array.isArray(item.gameType)
+      ? item.gameType.some(g => isGameVisible(g))
+      : isGameVisible(item.gameType)
+  )
   const stats = statsData?.data
 
   // Memoized sort - 只保留排序逻辑，筛选全部在后端完成

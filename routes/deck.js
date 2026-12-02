@@ -1,4 +1,5 @@
 const express = require('express');
+const { parsePagination } = require('../utils/pagination');
 const router = express.Router();
 const { protect } = require('../middleware/auth');
 const abac = require('../middleware/abac');
@@ -273,9 +274,7 @@ router.post('/', protect, [
 // @access  Private
 router.get('/', protect, async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePagination(req.query, 20);
 
     const filter = { owner: req.user._id };
     
@@ -310,9 +309,7 @@ router.get('/', protect, async (req, res) => {
 // @access  Public
 router.get('/public', async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePagination(req.query, 20);
 
     const filter = { isPublic: true };
     
@@ -496,7 +493,7 @@ router.put('/:id', protect, abac({ resource: 'deck', actions: ['write'] }), asyn
       const validationErrors = Object.values(error.errors).map(err => ({ msg: err.message }));
       return res.status(400).json({ message: '数据验证失败', errors: validationErrors });
     }
-    res.status(500).json({ message: '服务器错误', error: error.message });
+    res.status(500).json({ message: '服务器错误' });
   }
 });
 
@@ -551,6 +548,10 @@ router.post('/:id/cards', protect, abac({ resource: 'deck', actions: ['write'] }
     if (!deck) {
       return res.status(404).json({ message: '卡组不存在' });
     }
+    // 库存构筑卡组只能通过主编辑接口调整，避免绕过库存扣减/退回
+    if (deck.builtFromInventory) {
+      return res.status(400).json({ message: '库存构筑卡组请通过编辑卡组界面调整卡牌' });
+    }
 
     // 检查卡牌是否已在卡组中
     const existingCard = deck.cards.find(c => c.card.toString() === cardId);
@@ -589,6 +590,9 @@ router.put('/:id/cards/:cardId', protect, abac({ resource: 'deck', actions: ['wr
     if (!deck) {
       return res.status(404).json({ message: '卡组不存在' });
     }
+    if (deck.builtFromInventory) {
+      return res.status(400).json({ message: '库存构筑卡组请通过编辑卡组界面调整卡牌' });
+    }
 
     const cardEntry = deck.cards.find(c => c.card.toString() === req.params.cardId);
     if (!cardEntry) {
@@ -619,6 +623,9 @@ router.delete('/:id/cards/:cardId', protect, abac({ resource: 'deck', actions: [
     const deck = await Deck.findById(req.params.id);
     if (!deck) {
       return res.status(404).json({ message: '卡组不存在' });
+    }
+    if (deck.builtFromInventory) {
+      return res.status(400).json({ message: '库存构筑卡组请通过编辑卡组界面调整卡牌' });
     }
 
     deck.cards = deck.cards.filter(c => c.card.toString() !== req.params.cardId);

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -44,13 +44,16 @@ export function OrdersAndFavoritesPage() {
     queryFn: () => orderService.getMyOrders({ status: statusFilter !== 'all' ? statusFilter : undefined })
   })
 
-  // 检查URL参数中是否有orderId，有则打开订单详情
+  // 检查URL参数中是否有orderId，有则打开订单详情（每个 orderId 仅自动打开一次）
+  const handledOrderIdRef = useRef<string | null>(null)
   useEffect(() => {
     const orderId = searchParams.get('orderId')
-    if (orderId && ordersData?.data && ordersData.data.length > 0) {
+    if (!orderId || handledOrderIdRef.current === orderId) return
+    if (ordersData?.data && ordersData.data.length > 0) {
       const order = ordersData.data.find((o: Order) => o._id === orderId)
       if (order) {
         setSelectedOrder(order)
+        handledOrderIdRef.current = orderId
       }
     }
   }, [searchParams, ordersData])

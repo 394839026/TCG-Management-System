@@ -71,17 +71,18 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
     }
   }, [inventoryError, inventoryItems])
 
+  // 仅在打开或切换编辑对象时初始化表单；库存数据变化（加载/refetch）不得重置用户正在填写的内容
   useEffect(() => {
+    if (!open) return
     if (listing) {
       const items: TradeItem[] = listing.items?.map((i: any) => {
         const rawId = i.item && typeof i.item === 'object' ? (i.item._id || i.item.id) : i.item
         const itemId = typeof rawId === 'string' ? rawId : ''
-        const item = inventoryItems.find(inv => (inv._id?.toString() || String(inv.id)) === itemId)
         return {
           itemId,
-          itemName: i.itemName || item?.itemName || item?.name || (itemId ? `卡牌 #${itemId.slice(0, 8)}` : '未命名物品'),
+          itemName: i.itemName || (itemId ? `卡牌 #${itemId.slice(0, 8)}` : '未命名物品'),
           quantity: i.quantity || 1,
-          value: item?.value || 0,
+          value: 0,
         }
       }) || []
       const requestedItems: TradeItem[] = listing.requestedItems?.map((i: any) => ({
@@ -95,7 +96,7 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
         price: listing.price || 0,
         items,
         requestedItems,
-        expiresAt: listing.expiresAt || '',
+        expiresAt: listing.expiresAt ? new Date(listing.expiresAt).toISOString().slice(0, 16) : '',
         description: '',
       })
     } else {
@@ -108,7 +109,7 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
         description: '',
       })
     }
-  }, [listing, open, inventoryItems.length])
+  }, [listing, open])
 
   const createMutation = useMutation({
     mutationFn: (data: Partial<TradeListing>) => tradeService.create(data),
