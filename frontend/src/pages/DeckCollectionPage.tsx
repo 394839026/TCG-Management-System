@@ -118,6 +118,9 @@ export function DeckCollectionPage() {
           name: `${originalDeck.name} (副本)`,
           isPublic: false,
           likes: [],
+          // 复制是独立卡组，不继承原卡组的库存占用；保存副本时不得扣减卡册
+          isCopy: true,
+          builtFromInventory: false,
         }
         setEditingDeck(copiedDeck as Deck)
         setFormMode(originalDeck.type === 'building' ? 'building' : 'collection')

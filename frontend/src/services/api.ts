@@ -737,6 +737,8 @@ export interface Deck {
   cards?: Array<{ card: string; quantity: number; sideboard?: boolean }>;
   isPublic: boolean;
   builtFromInventory?: boolean;
+  // 前端复制卡组时的临时标记：副本不与原卡组共享库存占用
+  isCopy?: boolean;
   likes: string[];
   stats?: { winRate: number; matches: number };
   createdAt: string;

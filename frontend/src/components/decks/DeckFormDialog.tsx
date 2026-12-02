@@ -276,9 +276,15 @@ export function DeckFormDialog({ open, onOpenChange, deck, mode = 'building' }: 
     
     const allCards = [...legend, ...mainDeck, ...sideDeck, ...battlefield, ...runes, ...tokens];
     
-    // 构筑模式下验证库存
-    if (mode === 'building') {
-      const { added, removed } = calculateCardDiff(deck, allCards);
+    // 复制的副本是独立卡组，不继承原卡组的库存占用，保存时不校验也不扣减库存
+    const isCopy = (deck as any)?.isCopy === true;
+    // 复制场景差异置空，确保后续库存扣减循环不会执行
+    const diff = (mode === 'building' && !isCopy)
+      ? calculateCardDiff(deck, allCards)
+      : { added: [] as DeckCard[], removed: [] as DeckCard[] };
+    const { added, removed } = diff;
+    // 构筑模式下验证库存（复制场景跳过）
+    if (mode === 'building' && !isCopy) {
       
       console.log('=== 创建构筑调试信息 ===');
       console.log('添加的卡牌:', added);
@@ -314,6 +320,9 @@ export function DeckFormDialog({ open, onOpenChange, deck, mode = 'building' }: 
         runes,
         tokens
       };
+      // 复制副本明确标记不占用库存，后端据此跳过扣减；
+      // 非复制场景保持原行为（不传该字段，由前端按差异扣减，避免前后端重复扣）
+      if (isCopy) submitData.builtFromInventory = false;
       
       try {
         // 先保存构筑
@@ -375,7 +384,7 @@ export function DeckFormDialog({ open, onOpenChange, deck, mode = 'building' }: 
           queryClient.invalidateQueries({ queryKey: ['deck', deck._id] });
         }
         
-        toast.success('构筑创建成功，已同步到卡组管理并扣除库存');
+        toast.success(isCopy ? '卡组副本已创建，不影响原卡组库存' : '构筑创建成功，已同步到卡组管理并扣除库存');
         onOpenChange(false);
       } catch (error: any) {
         const errorMsg = error.response?.data?.message || error.response?.data?.errors?.[0]?.msg || '保存失败';
@@ -385,6 +394,7 @@ export function DeckFormDialog({ open, onOpenChange, deck, mode = 'building' }: 
       }
     } else {
       // 卡组管理模式，正常保存
+      const isCopy = (deck as any)?.isCopy === true;
       const submitData: Partial<Deck> = {
         ...formData,
         isPublic: formData.isPublic,
@@ -396,6 +406,8 @@ export function DeckFormDialog({ open, onOpenChange, deck, mode = 'building' }: 
         runes,
         tokens
       };
+      // 复制副本不占用库存
+      if (isCopy) submitData.builtFromInventory = false;
       
       try {
         if (deck?._id) {
