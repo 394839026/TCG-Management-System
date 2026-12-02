@@ -984,6 +984,12 @@ export interface AnalyticsData {
 }
 
 export const analyticsService = {
+  // 平台用户数据分析（管理员）
+  getPlatformUsers: async () => {
+    const response = await apiClient.get('/analytics/platform-users')
+    return response.data
+  },
+
   getInventory: async (): Promise<{ success: boolean; data: AnalyticsData }> => {
     const response = await apiClient.get('/analytics/inventory')
     return response.data

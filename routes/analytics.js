@@ -1,8 +1,98 @@
 const express = require('express');
 const router = express.Router();
-const { protect } = require('../middleware/auth');
+const { protect, authorize } = require('../middleware/auth');
 const InventoryItem = require('../models/Inventory');
 const TradeListing = require('../models/TradeListing');
+const User = require('../models/User');
+
+// @route   GET /api/analytics/platform-users
+// @desc    平台用户数据分析（面向管理员，统计全平台用户而非个人卡牌）
+// @access  Private (admin/superadmin)
+router.get('/platform-users', protect, authorize('admin', 'superadmin'), async (req, res) => {
+  try {
+    const now = new Date();
+    const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+    const [overall] = await User.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalUsers: { $sum: 1 },
+          totalPoints: { $sum: '$points' },
+          totalCoins: { $sum: '$coins' },
+          avgLevel: { $avg: '$level' },
+          totalCheckIns: { $sum: '$totalCheckIns' }
+        }
+      }
+    ]);
+
+    const byRole = await User.aggregate([
+      { $group: { _id: '$role', count: { $sum: 1 } } },
+      { $sort: { count: -1 } }
+    ]);
+
+    const byUserType = await User.aggregate([
+      { $group: { _id: '$userType', count: { $sum: 1 } } },
+      { $sort: { count: -1 } }
+    ]);
+
+    // 等级分段：1-10 / 11-30 / 31-60 / 61-100
+    const byLevelRange = await User.aggregate([
+      {
+        $project: {
+          range: {
+            $switch: {
+              branches: [
+                { case: { $lte: ['$level', 10] }, then: '1-10' },
+                { case: { $lte: ['$level', 30] }, then: '11-30' },
+                { case: { $lte: ['$level', 60] }, then: '31-60' }
+              ],
+              default: '61-100'
+            }
+          }
+        }
+      },
+      { $group: { _id: '$range', count: { $sum: 1 } } },
+      { $sort: { _id: 1 } }
+    ]);
+
+    // 近6个月注册趋势
+    const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+    const registrationTrend = await User.aggregate([
+      { $match: { createdAt: { $gte: sixMonthsAgo } } },
+      {
+        $group: {
+          _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } },
+          count: { $sum: 1 }
+        }
+      },
+      { $sort: { _id: 1 } }
+    ]);
+
+    const activeDay = await User.countDocuments({ lastLogin: { $gte: dayAgo } });
+    const activeWeek = await User.countDocuments({ lastLogin: { $gte: weekAgo } });
+    const activeMonth = await User.countDocuments({ lastLogin: { $gte: monthAgo } });
+
+    res.json({
+      success: true,
+      data: {
+        overall: overall || {
+          totalUsers: 0, totalPoints: 0, totalCoins: 0, avgLevel: 0, totalCheckIns: 0
+        },
+        byRole,
+        byUserType,
+        byLevelRange,
+        registrationTrend,
+        activity: { day: activeDay, week: activeWeek, month: activeMonth }
+      }
+    });
+  } catch (error) {
+    console.error('平台用户分析错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
 
 // @route   GET /api/analytics/inventory
 // @desc    库存分析报告
