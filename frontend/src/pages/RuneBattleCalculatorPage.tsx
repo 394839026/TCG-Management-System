@@ -635,61 +635,32 @@ export function RuneBattleCalculatorPage() {
     )
   }
 
-  // 单个分数单元
-  const ScoreChip = ({ label, score, onMinus, onPlus, colorClass = '' }: { label: string; score: number; onMinus: () => void; onPlus: () => void; colorClass?: string }) => (
-    <div className={`flex items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-2 py-1 ${colorClass}`}>
-      <span className="text-xs font-semibold whitespace-nowrap">{label}</span>
-      <Button className="h-7 w-7 flex-shrink-0 bg-slate-600 hover:bg-slate-700 p-0" onClick={onMinus} disabled={score <= 0}>
+  // 玩家卡片顶部的分数条（独占一行）
+  const PlayerScoreBar = ({ playerIndex, score, compact = false }: { playerIndex: number; score: number; compact?: boolean }) => (
+    <div className={`flex items-center gap-2 rounded-lg border border-amber-400/40 bg-amber-50/60 dark:bg-amber-500/10 ${compact ? 'px-2 py-1' : 'px-3 py-1.5'}`}>
+      <Trophy className={`${compact ? 'h-4 w-4' : 'h-5 w-5'} flex-shrink-0 text-amber-500`} />
+      <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">分数</span>
+      <Button
+        className={`${compact ? 'h-6 w-6' : 'h-8 w-8'} flex-shrink-0 bg-slate-600 hover:bg-slate-700 p-0`}
+        onClick={() => updatePlayerValue(playerIndex, 'score', -1)}
+        disabled={score <= 0}
+      >
         <Minus className="w-3.5 h-3.5 text-slate-200" />
       </Button>
       <div
-        className="min-w-[2.5rem] text-center text-2xl font-black tabular-nums text-white"
-        style={{ textShadow: '0 1px 2px rgba(0,0,0,0.6)' }}
+        className={`flex-1 text-center font-black tabular-nums text-white ${compact ? 'text-xl' : 'text-2xl'}`}
+        style={{ textShadow: '0 1px 2px rgba(0,0,0,0.75)' }}
       >
         {score}
       </div>
-      <Button className="h-7 w-7 flex-shrink-0 bg-slate-600 hover:bg-slate-700 p-0" onClick={onPlus}>
+      <Button
+        className={`${compact ? 'h-6 w-6' : 'h-8 w-8'} flex-shrink-0 bg-slate-600 hover:bg-slate-700 p-0`}
+        onClick={() => updatePlayerValue(playerIndex, 'score', 1)}
+      >
         <Plus className="w-3.5 h-3.5 text-slate-200" />
       </Button>
     </div>
   )
-
-  // 最上方独立一行的分数栏
-  const ScoreRow = () => {
-    const names = getPlayerNames(gameMode)
-    return (
-      <Card className="border-amber-500/30 bg-gradient-to-r from-amber-50/40 via-background to-amber-50/40 dark:from-amber-500/5">
-        <CardContent className="py-2">
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <Trophy className="h-4 w-4 flex-shrink-0 text-amber-500" />
-            {gameMode === '2v2' ? (
-              <>
-                <ScoreChip
-                  label="红方" score={battleState.teamScores?.[0] || 0} colorClass="text-red-600"
-                  onMinus={() => updateTeamScore(0, -1)} onPlus={() => updateTeamScore(0, 1)}
-                />
-                <span className="text-sm text-muted-foreground">VS</span>
-                <ScoreChip
-                  label="绿方" score={battleState.teamScores?.[1] || 0} colorClass="text-green-600"
-                  onMinus={() => updateTeamScore(1, -1)} onPlus={() => updateTeamScore(1, 1)}
-                />
-              </>
-            ) : (
-              names.map((name, idx) => (
-                <ScoreChip
-                  key={idx}
-                  label={name}
-                  score={battleState.players[idx]?.score || 0}
-                  onMinus={() => updatePlayerValue(idx, 'score', -1)}
-                  onPlus={() => updatePlayerValue(idx, 'score', 1)}
-                />
-              ))
-            )}
-          </div>
-        </CardContent>
-      </Card>
-    )
-  }
 
   const ValueControl = ({
     label,
@@ -872,6 +843,12 @@ export function RuneBattleCalculatorPage() {
           {!compact && <CardDescription>当前战斗状态</CardDescription>}
         </CardHeader>
         <CardContent className={`${compact ? 'px-3 py-1 flex-1 space-y-1' : 'space-y-6'}`}>
+          {/* 分数：每个玩家卡片顶部独占一行 */}
+          <PlayerScoreBar
+            playerIndex={playerIndex}
+            score={player.score}
+            compact={compact}
+          />
           <ExperienceBar
             value={player.experience}
             playerIndex={playerIndex}
@@ -1090,8 +1067,7 @@ export function RuneBattleCalculatorPage() {
 
       {gameMode === '1v1' && (
         <div className={isFullscreen ? "h-[calc(100vh-120px)] flex flex-col justify-between" : "space-y-3 max-w-2xl mx-auto"}>
-          <ScoreRow />
-          <div className={isFullscreen ? "h-[42%]" : ""}>
+          <div className={isFullscreen ? "h-[45%]" : ""}>
             <PlayerCard playerIndex={0} name="对手" compact />
           </div>
           <div className="flex items-center justify-center py-2">
@@ -1099,7 +1075,7 @@ export function RuneBattleCalculatorPage() {
             <span className="px-4 text-muted-foreground">VS</span>
             <Separator className="flex-1" />
           </div>
-          <div className={isFullscreen ? "h-[42%]" : ""}>
+          <div className={isFullscreen ? "h-[45%]" : ""}>
             <PlayerCard playerIndex={1} name="我方" compact />
           </div>
         </div>
@@ -1107,8 +1083,29 @@ export function RuneBattleCalculatorPage() {
 
       {gameMode === '2v2' && (
         <div className={isFullscreen ? "h-[calc(100vh-120px)] flex flex-col" : "space-y-3"}>
-          {/* 阵营分数统一显示在最上方 */}
-          <ScoreRow />
+          {/* 阵营比分（团队分，与个人分数分列） */}
+          <Card className="max-w-3xl mx-auto">
+            <CardHeader className="py-2">
+              <CardTitle className="text-center">阵营比分</CardTitle>
+            </CardHeader>
+            <CardContent className="py-1">
+              <div className="flex items-center justify-center gap-8">
+                <TeamScoreControl
+                  teamIndex={0}
+                  teamName="红方"
+                  score={battleState.teamScores?.[0] || 0}
+                  compact
+                />
+                <div className="text-2xl font-bold text-muted-foreground">VS</div>
+                <TeamScoreControl
+                  teamIndex={1}
+                  teamName="绿方"
+                  score={battleState.teamScores?.[1] || 0}
+                  compact
+                />
+              </div>
+            </CardContent>
+          </Card>
 
           {/* 玩家信息 */}
           <div className="grid grid-cols-2 gap-2 flex-1">
@@ -1132,7 +1129,6 @@ export function RuneBattleCalculatorPage() {
 
       {gameMode === '4player' && (
         <div className={isFullscreen ? "h-[calc(100vh-120px)] flex flex-col gap-2" : "space-y-3"}>
-          <ScoreRow />
           <div className="grid grid-cols-2 gap-2 flex-1">
             <PlayerCard playerIndex={0} name="玩家1" compact />
             <PlayerCard playerIndex={1} name="玩家2" compact />
