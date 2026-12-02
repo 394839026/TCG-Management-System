@@ -162,6 +162,12 @@ const { data: poolData } = useQuery({
  queryFn: () => inventoryService.getCardPool({ gameType: deckData?.data?.game || 'all' }),
  enabled: !!deckData?.data?.game,
 });
+// 全量卡池兜底：卡组可能混有其它游戏的卡，按游戏过滤会解析不到卡名（复制出现乱码）
+const { data: allPoolData } = useQuery({
+ queryKey: ['deckDetailCardPool', 'all'],
+ queryFn: () => inventoryService.getCardPool({ gameType: 'all' }),
+ enabled: !!deckData?.data?.game && deckData.data.game !== 'all',
+});
 const { data: inventoryData } = useQuery({
  queryKey: ['inventoryTemplates'],
  queryFn: () => inventoryService.getAllTemplates({ limit: 2000 }),
@@ -180,6 +186,18 @@ const inventory: InventoryItem[] = (() => {
      profession: (card as any).profession, setName: card.setName, version: (card as any).version,
    });
  }
+ // 全量卡池兜底：只补充尚未收录的卡牌，不覆盖按游戏查询的精确结果
+ for (const card of (allPoolData?.data || []) as any[]) {
+   if (!card?.id || byId.has(String(card.id))) continue;
+   byId.set(String(card.id), {
+     _id: card.id, id: card.id, itemName: card.itemName, rarity: card.rarity,
+     cardProperty: card.cardProperty, value: 0, itemType: card.itemType, images: card.images || [],
+     originalRarity: card.originalRarity, itemNo: card.itemNo,
+     manaCost: card.manaCost, keywords: card.keywords || [], colorIdentity: card.colorIdentity || [],
+     tags: card.tags || [], description: card.description || '', runeCardInfo: card.runeCardInfo,
+     profession: (card as any).profession, setName: card.setName, version: (card as any).version,
+   });
+ }
  for (const card of (inventoryData?.data || []) as InventoryItem[]) {
    if (!card?._id) continue;
    const id = String(card._id);
@@ -193,18 +211,22 @@ for (const card of inventory) {
  if (card.itemName && !inventoryByName.has(card.itemName)) inventoryByName.set(card.itemName, card);
 }
 
-// 兼容两种卡组数据：字符串 ID（新格式）与对象 { name }（旧格式/API 直接创建）
+// 兼容多种卡组数据：字符串 ID（新格式）、对象 { name }（旧格式）、对象 { itemName }（API 直接创建）
+// 复制卡组时按卡牌 ID / 卡名 / 编号逐级匹配，避免输出「卡牌 #ID」这类乱码
 const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
   if (cardRef && typeof cardRef === 'object') {
-    const name = cardRef.itemName || cardRef.name || '';
-    const info = (cardRef._id || cardRef.id
-      ? inventory.find(i => String(i._id) === String(cardRef._id || cardRef.id))
-      : undefined) || inventoryByName.get(name);
-    return { name: info?.itemName || name || '未知卡牌', info };
+    const directName = cardRef.itemName || cardRef.name || '';
+    const directNo = cardRef.itemNo || cardRef.cardNumber || '';
+    const refId = cardRef._id || cardRef.id;
+    const info = (refId ? inventory.find(i => String(i._id) === String(refId)) : undefined)
+      || (directName ? inventoryByName.get(directName) : undefined)
+      || (directNo ? inventory.find(i => i.itemNo === directNo || i.runeCardInfo?.cardNumber === directNo) : undefined);
+    return { name: info?.itemName || directName || (directNo ? String(directNo) : '未知卡牌'), info };
   }
   const id = String(cardRef ?? '');
   const info = inventory.find(i => String(i._id) === id);
-  return { name: info?.itemName || (id ? `卡牌 #${id.slice(0, 8)}` : '未知卡牌'), info };
+  // 即使卡池未覆盖该 ID，也不再输出不可读的 ID 片段
+  return { name: info?.itemName || '未知卡牌', info };
 };
 
  const deck: Deck = deckData?.data || {} as Deck;
@@ -278,8 +300,18 @@ const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
  });
  const updatePublicMutation = useMutation({
  mutationFn: (isPublic: boolean) => deckService.update(id!, { isPublic }),
- onSuccess: (_, isPublic) => {
+ onSuccess: (result: any, isPublic) => {
+ queryClient.setQueryData(['deck', id], result);
  queryClient.invalidateQueries({ queryKey: ['deck', id] });
+ queryClient.invalidateQueries({ queryKey: ['decks'] });
+ // 公共卡组列表必须同步：设为私有后立即失效并从缓存中剔除该卡组
+ queryClient.invalidateQueries({ queryKey: ['decks', 'collection', 'public'] });
+ if (!isPublic) {
+   queryClient.setQueriesData({ queryKey: ['decks', 'collection', 'public'] }, (old: any) => {
+     if (!old?.data) return old
+     return { ...old, data: old.data.filter((d: any) => String(d._id) !== String(id)) }
+   })
+ }
  toast.success(isPublic ? '卡组已设为公开' : '卡组已设为私有');
  },
  onError: () => {
@@ -341,6 +373,11 @@ const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
  </div>
  <CardTitle className="text-2xl">{deck.name}</CardTitle>
  <CardDescription>{deck.description || '暂无描述'}</CardDescription>
+ <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs text-muted-foreground">
+   <span>创建者：{(deck.owner as any)?.username || (typeof deck.owner === 'string' ? '用户 ' + deck.owner.slice(0, 8) : '未知')}</span>
+   <span>创建时间：{deck.createdAt ? new Date(deck.createdAt).toLocaleDateString('zh-CN') : '-'}</span>
+   <span>最后修改：{deck.updatedAt ? new Date(deck.updatedAt).toLocaleDateString('zh-CN') : '-'}</span>
+ </div>
  </div>
  <div className="flex items-center gap-3">
  <button className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${isLiked ? 'bg-red-50 text-red-500' : 'bg-muted hover:bg-muted/80'}`} onClick={() => likeMutation.mutate(isLiked)}>

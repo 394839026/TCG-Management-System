@@ -284,6 +284,7 @@ router.get('/', protect, async (req, res) => {
 
     const decks = await Deck.find(filter)
       .populate('cards.card')
+      .populate('owner', 'username avatar')
       .sort({ updatedAt: -1 })
       .skip(skip)
       .limit(limit);

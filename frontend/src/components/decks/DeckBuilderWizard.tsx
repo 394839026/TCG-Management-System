@@ -391,6 +391,7 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
     },
     onSuccess: (result: any) => {
       queryClient.invalidateQueries({ queryKey: ['decks'] })
+      queryClient.invalidateQueries({ queryKey: ['decks', 'collection', 'public'] })
       queryClient.invalidateQueries({ queryKey: ['decks', 'building'] })
       // 编辑已有卡组时立即用后端返回数据刷新详情，并失效缓存触发重拉，避免详情页显示旧数据
       if (deck?._id) {

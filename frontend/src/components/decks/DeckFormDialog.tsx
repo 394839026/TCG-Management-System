@@ -200,6 +200,7 @@ export function DeckFormDialog({ open, onOpenChange, deck, mode = 'building' }: 
     mutationFn: (data: Partial<Deck>) => deckService.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['decks'] });
+      queryClient.invalidateQueries({ queryKey: ['decks', 'collection', 'public'] });
       queryClient.invalidateQueries({ queryKey: ['decks', 'building'] });
       toast.success('卡组创建成功');
       onOpenChange(false);
@@ -215,6 +216,7 @@ export function DeckFormDialog({ open, onOpenChange, deck, mode = 'building' }: 
       deckService.update(id, data),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['decks'] });
+      queryClient.invalidateQueries({ queryKey: ['decks', 'collection', 'public'] });
       queryClient.invalidateQueries({ queryKey: ['decks', 'building'] });
       queryClient.invalidateQueries({ queryKey: ['deck', variables.id] });
       toast.success('卡组更新成功');
@@ -328,6 +330,7 @@ export function DeckFormDialog({ open, onOpenChange, deck, mode = 'building' }: 
         
         // 刷新数据
         queryClient.invalidateQueries({ queryKey: ['decks'] });
+        queryClient.invalidateQueries({ queryKey: ['decks', 'collection', 'public'] });
         queryClient.invalidateQueries({ queryKey: ['decks', 'building'] });
         queryClient.invalidateQueries({ queryKey: ['inventory'] });
         queryClient.invalidateQueries({ queryKey: ['inventoryStats'] });
@@ -365,10 +368,12 @@ export function DeckFormDialog({ open, onOpenChange, deck, mode = 'building' }: 
           // 立即用后端返回数据刷新详情缓存，避免详情页仍显示旧内容
           queryClient.setQueryData(['deck', deck._id], result);
           queryClient.invalidateQueries({ queryKey: ['decks'] });
+          queryClient.invalidateQueries({ queryKey: ['decks', 'collection', 'public'] });
           queryClient.invalidateQueries({ queryKey: ['deck', deck._id] });
         } else {
           await deckService.create(submitData);
           queryClient.invalidateQueries({ queryKey: ['decks'] });
+          queryClient.invalidateQueries({ queryKey: ['decks', 'collection', 'public'] });
         }
         queryClient.invalidateQueries({ queryKey: ['inventory'] });
         queryClient.invalidateQueries({ queryKey: ['deckUsage'] });

@@ -238,6 +238,10 @@ export function DeckCollectionPage() {
                       {GAME_TYPES[deck.game] || deck.game} ·{' '}
                       {deck.format ? FORMAT_TYPES[deck.format] || deck.format : '无定位'}
                     </CardDescription>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-[11px] text-muted-foreground">
+                      <span>创建者：{(deck.owner as any)?.username || '未知'}</span>
+                      <span>更新：{deck.updatedAt ? new Date(deck.updatedAt).toLocaleDateString('zh-CN') : '-'}</span>
+                    </div>
                   </div>
                   {deck.isPublic ? (
                     <Badge variant="success">公开</Badge>
