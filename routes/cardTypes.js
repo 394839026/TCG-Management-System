@@ -26,16 +26,22 @@ const upload = multer({
 
 router.get('/', protect, async (req, res) => {
   try {
-    const { search, gameType } = req.query;
+    const { search, gameType, cardProperty } = req.query;
     
     const query = {};
     
+    // 使用正则匹配名称/描述，避免依赖全文索引（模型未定义 text index）
     if (search) {
-      query.$text = { $search: search };
+      const regex = { $regex: search, $options: 'i' };
+      query.$or = [{ name: regex }, { description: regex }];
     }
     
     if (gameType && gameType !== 'all') {
       query.gameType = gameType;
+    }
+
+    if (cardProperty && cardProperty !== 'all') {
+      query.cardProperty = cardProperty;
     }
     
     const types = await CardType.find(query).sort({ createdAt: -1 });

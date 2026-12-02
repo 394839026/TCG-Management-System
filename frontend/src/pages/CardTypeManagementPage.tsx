@@ -12,9 +12,12 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CardType, cardTypeService } from '@/services/api'
 
+// 管理端展示数据库全部卡牌类型，覆盖所有游戏（含前台暂时隐藏的 IP）
 const GAME_TYPES = [
   { id: 'rune', name: '符文战场' },
   { id: 'shadowverse-evolve', name: '影之诗进化对决' },
+  { id: 'digimon', name: '数码宝贝' },
+  { id: 'pokemon', name: '宝可梦' },
 ]
 
 const CARD_PROPERTIES = [
@@ -93,10 +96,16 @@ export function CardTypeManagementPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    const submitData = {
-      ...formData,
-      cardProperty: formData.cardProperty === '无' ? '' : formData.cardProperty,
+    // 卡牌属性只对符文战场有效；非 rune 类型不传该字段，避免后端 isIn 校验拒绝空字符串
+    const cardProperty = formData.gameType === 'rune' && formData.cardProperty !== '无'
+      ? formData.cardProperty
+      : undefined
+    const submitData: { name: string; gameType: string; description: string; cardProperty?: string } = {
+      name: formData.name,
+      gameType: formData.gameType,
+      description: formData.description,
     }
+    if (cardProperty !== undefined) submitData.cardProperty = cardProperty
     if (editingType) {
       updateMutation.mutate({ id: editingType._id, data: submitData })
     } else {
