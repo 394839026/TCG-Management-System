@@ -151,6 +151,9 @@ const [detailCard, setDetailCard] = useState<InventoryItem | null>(null);
  const { data: deckData, isLoading, error } = useQuery({
  queryKey: ['deck', id],
  queryFn: () => deckService.getById(id!),
+ // 编辑保存后回到详情页时主动重拉，确保详情与最新保存数据一致
+ refetchOnWindowFocus: true,
+ staleTime: 0,
  });
  
  // 卡池接口按游戏返回全量卡牌（模板接口只取 2000 条，覆盖不到全部卡牌）

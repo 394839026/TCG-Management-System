@@ -280,9 +280,11 @@ export function DeckFormDialog({ open, onOpenChange, deck, mode = 'building' }: 
       
       try {
         // 先保存构筑
-        let result;
+        let result: any;
         if (deck?._id) {
           result = await deckService.update(deck._id, submitData);
+          // 立即同步详情缓存，避免详情页显示保存前的数据
+          queryClient.setQueryData(['deck', deck._id], result);
         } else {
           result = await deckService.create(submitData);
         }
@@ -359,7 +361,9 @@ export function DeckFormDialog({ open, onOpenChange, deck, mode = 'building' }: 
       
       try {
         if (deck?._id) {
-          await deckService.update(deck._id, submitData);
+          const result: any = await deckService.update(deck._id, submitData);
+          // 立即用后端返回数据刷新详情缓存，避免详情页仍显示旧内容
+          queryClient.setQueryData(['deck', deck._id], result);
           queryClient.invalidateQueries({ queryKey: ['decks'] });
           queryClient.invalidateQueries({ queryKey: ['deck', deck._id] });
         } else {
