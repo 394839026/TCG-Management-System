@@ -596,6 +596,7 @@ export function RuneBattleCalculatorPage() {
   }) => (
     <div className="flex items-center gap-1.5">
       <Button
+        variant="outline"
         className={`${compact ? 'h-9 w-9' : 'h-12 w-12'} shrink-0 rounded-xl border-2 border-border/60 bg-background/80 text-foreground shadow-sm transition-all hover:border-primary/50 hover:bg-primary/10 hover:text-primary active:scale-95 disabled:opacity-40 disabled:hover:border-border/60 disabled:hover:bg-background/80 disabled:hover:text-foreground ${buttonClassName}`}
         onClick={onDec}
         disabled={disableDec}
@@ -608,6 +609,7 @@ export function RuneBattleCalculatorPage() {
         {value}
       </div>
       <Button
+        variant="outline"
         className={`${compact ? 'h-9 w-9' : 'h-12 w-12'} shrink-0 rounded-xl border-2 border-border/60 bg-background/80 text-foreground shadow-sm transition-all hover:border-primary/50 hover:bg-primary/10 hover:text-primary active:scale-95 ${buttonClassName}`}
         onClick={onInc}
       >
@@ -633,6 +635,7 @@ export function RuneBattleCalculatorPage() {
         </div>
         <div className="flex items-center gap-1.5">
           <Button
+            variant="outline"
             className={`${compact ? 'h-9 w-9' : 'h-11 w-11'} flex-shrink-0 rounded-xl border-2 border-border/60 bg-background/80 text-foreground shadow-sm transition-all hover:border-violet-400 hover:bg-violet-100 hover:text-violet-700 dark:hover:bg-violet-500/20 active:scale-95 disabled:opacity-40 disabled:hover:border-border/60 disabled:hover:bg-background/80 disabled:hover:text-foreground`}
             onClick={() => updatePlayerValue(playerIndex, 'experience', -1)}
             disabled={value <= 0}
@@ -667,6 +670,7 @@ export function RuneBattleCalculatorPage() {
             </div>
           </div>
           <Button
+            variant="outline"
             className={`${compact ? 'h-9 w-9' : 'h-11 w-11'} flex-shrink-0 rounded-xl border-2 border-border/60 bg-background/80 text-foreground shadow-sm transition-all hover:border-violet-400 hover:bg-violet-100 hover:text-violet-700 dark:hover:bg-violet-500/20 active:scale-95`}
             onClick={() => updatePlayerValue(playerIndex, 'experience', 1)}
           >
