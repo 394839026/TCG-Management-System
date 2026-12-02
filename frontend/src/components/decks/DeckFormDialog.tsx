@@ -87,11 +87,46 @@ export function DeckFormDialog({ open, onOpenChange, deck, mode = 'building' }: 
     queryFn: () => inventoryService.getAllTemplates({ limit: 2000 }),
     enabled: open && mode === 'collection',
   });
-  
-  const inventory: InventoryItem[] = mode === 'building' 
-    ? (inventoryData?.data || []) 
-    : (templateData?.data || []);
-  
+
+  // 全量卡池：复制已有卡组时，卡组内卡牌可能来自全局卡牌库而非本人电子卡册/模板分页，
+  // 仅用局部数据会解析不到卡名导致弹窗显示乱码（ID / [object Object]）
+  const { data: cardPoolData } = useQuery({
+    queryKey: ['cardPool', 'all'],
+    queryFn: () => inventoryService.getCardPool({ gameType: 'all' }),
+    enabled: open,
+  });
+
+  const inventory: InventoryItem[] = (() => {
+    const poolItems = (cardPoolData?.data || []) as any[];
+    const byId = new Map<string, any>();
+    // 卡池为基础，保证任何卡牌都能解析出卡名
+    for (const card of poolItems) {
+      if (card?.id) byId.set(String(card.id), {
+        _id: card.id, id: card.id, itemName: card.itemName, name: card.itemName,
+        rarity: card.rarity, itemType: card.itemType, cardProperty: card.cardProperty,
+        value: 0, images: card.images || [], userQuantity: card.ownedQuantity || 0,
+      });
+    }
+    if (mode === 'building') {
+      // 电子卡册覆盖拥有量（用于库存扣减校验）
+      for (const item of (inventoryData?.data || []) as InventoryItem[]) {
+        if (!item?._id) continue;
+        const id = String(item._id);
+        const prev = byId.get(id) || {};
+        byId.set(id, { ...prev, ...item, userQuantity: item.userQuantity ?? prev.userQuantity ?? 0 });
+      }
+    } else {
+      // 模板补充稀有度/价格等字段
+      for (const item of (templateData?.data || []) as InventoryItem[]) {
+        if (!item?._id) continue;
+        const id = String(item._id);
+        const prev = byId.get(id) || {};
+        byId.set(id, { ...prev, ...item, value: item.value ?? prev.value ?? 0 });
+      }
+    }
+    return [...byId.values()] as InventoryItem[];
+  })();
+
   // 计算新旧卡组的卡牌差异（用于编辑时）
   const calculateCardDiff = (oldDeck: Deck | null, newCards: DeckCard[]) => {
     if (!oldDeck) {

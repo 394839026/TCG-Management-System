@@ -106,8 +106,15 @@ interface CardInSlotProps {
 
 function CardInSlot({ card, slot, onQuantityChange, onRemove, inventoryItems }: CardInSlotProps) {
   const limit = SLOT_LIMITS[slot]
-  const cardItem = inventoryItems?.find(item => String(item._id) === card.card || String(item.id) === card.card)
-  const cardName = cardItem?.itemName || cardItem?.name || card.card
+  // 兼容 card.card 为对象（旧格式 {name}/{itemName}/{_id}）或字符串 ID
+  const rawCard: any = card.card
+  const cardRefId = rawCard && typeof rawCard === 'object' ? String(rawCard._id || rawCard.id || '') : String(rawCard || '')
+  const directName = rawCard && typeof rawCard === 'object' ? (rawCard.itemName || rawCard.name || '') : ''
+  const cardItem = inventoryItems?.find(item =>
+    (cardRefId && (String(item._id) === cardRefId || String(item.id) === cardRefId)) ||
+    (directName && (item.itemName === directName || item.name === directName))
+  )
+  const cardName = cardItem?.itemName || cardItem?.name || directName || (cardRefId.length < 20 ? cardRefId : '未知卡牌')
   const cardRarity = cardItem?.rarity ? RARITY_MAP[cardItem.rarity] || cardItem.rarity : ''
 
   return (
