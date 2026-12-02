@@ -17,7 +17,19 @@ import { proxiedImageUrl } from '@/lib/image'
 const GAME_TYPES: Record<string, string> = {
   'rune': '符文战场',
   'shadowverse-evolve': '影之诗进化对决',
+  'digimon': '数码宝贝',
+  'pokemon': '宝可梦',
 }
+
+// 当前支持构筑的 IP（其余 IP 显示但不可选）
+const BUILDABLE_GAMES = ['rune']
+
+const IP_OPTIONS = [
+  { id: 'rune', name: '符文战场', desc: '传奇 / 主卡组 / 符文 / 战场 / 备牌', available: true },
+  { id: 'shadowverse-evolve', name: '影之诗进化对决', desc: '即将支持构筑', available: false },
+  { id: 'digimon', name: '数码宝贝', desc: '即将支持构筑', available: false },
+  { id: 'pokemon', name: '宝可梦', desc: '即将支持构筑', available: false },
+]
 
 const FORMAT_TYPES: Record<string, string> = {
   'casual': '休闲',
@@ -55,6 +67,7 @@ export function DeckCollectionPage() {
   const [deletingDeckId, setDeletingDeckId] = useState<string | null>(null)
   const [wizardOpen, setWizardOpen] = useState(false)
   const [wizardDeck, setWizardDeck] = useState<Deck | null>(null)
+  const [ipSelectOpen, setIpSelectOpen] = useState(false)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -158,6 +171,21 @@ export function DeckCollectionPage() {
     setWizardOpen(true)
   }
 
+  // 新建构筑：先选择 IP；当前仅符文战场支持构筑
+  const startNewBuild = () => {
+    setWizardDeck(null)
+    setIpSelectOpen(true)
+  }
+
+  const chooseIp = (game: string) => {
+    setIpSelectOpen(false)
+    if (!BUILDABLE_GAMES.includes(game)) {
+      toast.info('该 IP 的构筑功能即将开放')
+      return
+    }
+    openWizard(null)
+  }
+
   const currentUserId = user?._id || user?.id
   const isLiked = (deck: Deck) => (deck.likes || []).some((like: any) => {
     const likeId = typeof like === 'string' ? like : (like?._id || like?.id)
@@ -176,7 +204,7 @@ export function DeckCollectionPage() {
         <div className="flex gap-2">
           {activeTab === 'my' && (
             <>
-              <Button variant="premium" onClick={() => openWizard()}>
+              <Button variant="premium" onClick={startNewBuild}>
                 <Wand2 className="w-4 h-4 mr-2" />
                 新建构筑（向导）
               </Button>
@@ -388,6 +416,41 @@ export function DeckCollectionPage() {
               {deleteMutation.isPending ? '删除中...' : '删除'}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 新建构筑前选择 IP */}
+      <Dialog open={ipSelectOpen} onOpenChange={setIpSelectOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>选择构筑 IP</DialogTitle>
+            <DialogDescription>请选择要构筑的游戏，当前仅支持符文战场</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 py-2">
+            {IP_OPTIONS.map((ip) => (
+              <button
+                key={ip.id}
+                type="button"
+                disabled={!ip.available}
+                onClick={() => chooseIp(ip.id)}
+                className={`flex items-center justify-between rounded-lg border p-4 text-left transition-colors ${
+                  ip.available
+                    ? 'border-primary/50 bg-primary/5 hover:bg-primary/10 cursor-pointer'
+                    : 'border-border bg-muted/30 opacity-60 cursor-not-allowed'
+                }`}
+              >
+                <div>
+                  <div className="font-medium">{ip.name}</div>
+                  <div className="text-xs text-muted-foreground mt-0.5">{ip.desc}</div>
+                </div>
+                {ip.available ? (
+                  <Badge>可构筑</Badge>
+                ) : (
+                  <Badge variant="outline">即将支持</Badge>
+                )}
+              </button>
+            ))}
+          </div>
         </DialogContent>
       </Dialog>
 

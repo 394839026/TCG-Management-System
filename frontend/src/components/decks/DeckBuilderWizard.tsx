@@ -123,9 +123,10 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
   const [useInventory, setUseInventory] = useState(false)
 
   const queryClient = useQueryClient()
+  const deckGame = deck?.game || 'rune'
   const { data: poolData, isLoading } = useQuery({
-    queryKey: ['cardPool', 'rune'],
-    queryFn: () => inventoryService.getCardPool({ gameType: 'rune' }),
+    queryKey: ['cardPool', deckGame],
+    queryFn: () => inventoryService.getCardPool({ gameType: deckGame }),
   })
 
   const cards: PoolCard[] = poolData?.data || []
@@ -374,7 +375,8 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
     mutationFn: async () => {
       const payload: Partial<Deck> = {
         name: name.trim(),
-        game: 'rune',
+        // 编辑时保留原卡组 IP，新建固定为当前唯一支持的符文战场
+        game: deck?.game || 'rune',
         type: 'building',
         format,
         legend: legendId ? [{ card: legendId, quantity: 1, slot: 'legend' }] : [],
