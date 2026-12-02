@@ -24,9 +24,10 @@ const ROLE_COLORS: Record<string, string> = {
 const LEVEL_COLORS = ['#22c55e', '#3b82f6', '#f59e0b', '#8b5cf6']
 
 export function AnalyticsPage() {
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['analyticsPlatformUsers'],
     queryFn: () => analyticsService.getPlatformUsers(),
+    retry: 1,
   })
 
   const analytics = data?.data
@@ -70,9 +71,18 @@ export function AnalyticsPage() {
   }
 
   if (isError) {
+    const status = (error as any)?.response?.status
+    const detail = status === 403
+      ? '权限不足，请使用管理员或超级管理员账号登录'
+      : status === 401
+        ? '登录状态已失效，请重新登录'
+        : status === 404
+          ? '接口不存在，请重启后端服务以加载新接口'
+          : ((error as any)?.message || '网络连接失败，请检查后端服务是否运行')
     return (
-      <div className="flex flex-col items-center justify-center min-h-[400px]">
-        <p className="text-muted-foreground">数据分析加载失败，请确认使用管理员账号登录</p>
+      <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
+        <p className="text-muted-foreground">数据分析加载失败：{detail}</p>
+        <Button variant="outline" onClick={() => refetch()}>重试</Button>
       </div>
     )
   }
