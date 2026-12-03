@@ -508,11 +508,12 @@ router.delete('/:id', protect, abac({ resource: 'deck', actions: ['delete'] }), 
       return res.status(404).json({ message: '卡组不存在' });
     }
 
-    // 使用库存构筑的卡组，删除时把卡牌退回电子卡册
+    // 使用库存构筑的卡组，删除时把卡牌退回卡组主人（而非操作者）的电子卡册
+    const ownerId = deck.owner?._id || deck.owner;
     let appliedInventory = [];
     if (deck.builtFromInventory) {
       appliedInventory = await applyDeckInventoryChange(
-        req.user._id,
+        ownerId,
         cardTotalsFromDeck(deck),
         new Map(),
         false
@@ -521,7 +522,7 @@ router.delete('/:id', protect, abac({ resource: 'deck', actions: ['delete'] }), 
     try {
       await deck.deleteOne();
     } catch (deleteError) {
-      await rollbackDeckInventoryChange(req.user._id, appliedInventory);
+      await rollbackDeckInventoryChange(ownerId, appliedInventory);
       throw deleteError;
     }
 
