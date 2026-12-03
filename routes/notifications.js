@@ -13,8 +13,13 @@ router.post('/', protect, authorize('admin', 'superadmin'), async (req, res) => 
 
     if (recipientEmail) {
       recipient = await User.findOne({ email: recipientEmail })
+      // 指定了收件人但查不到时明确报错，避免通知静默投递给操作者本人
+      if (!recipient) {
+        return res.status(404).json({ message: '收件人不存在' })
+      }
     }
 
+    // 未指定收件人时，管理员给自己留便签
     const notification = new Notification({
       recipient: recipient ? recipient._id : req.user._id,
       type,

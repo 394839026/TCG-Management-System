@@ -462,11 +462,12 @@ router.put('/:id', protect, abac({ resource: 'deck', actions: ['write'] }), asyn
     if (tokens !== undefined) deck.tokens = tokens;
     deck.builtFromInventory = useInventory;
 
-    // 按卡组差异调整电子卡册，失败时回滚库存变动
+    // 按卡组差异调整电子卡册（退回卡组主人而非操作者），失败时回滚库存变动
+    const ownerId = deck.owner?._id || deck.owner;
     let appliedInventory = [];
     try {
       appliedInventory = await applyDeckInventoryChange(
-        req.user._id,
+        ownerId,
         oldInventoryTotals,
         cardTotalsFromDeck(deck),
         useInventory
@@ -474,7 +475,7 @@ router.put('/:id', protect, abac({ resource: 'deck', actions: ['write'] }), asyn
       console.log('准备保存卡组');
       await deck.save();
     } catch (saveError) {
-      await rollbackDeckInventoryChange(req.user._id, appliedInventory);
+      await rollbackDeckInventoryChange(ownerId, appliedInventory);
       throw saveError;
     }
     console.log('卡组保存成功');
