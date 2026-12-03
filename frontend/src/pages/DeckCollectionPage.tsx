@@ -43,6 +43,14 @@ type FormMode = 'building' | 'collection'
 
 const SLOT_KEYS = ['legend', 'mainDeck', 'sideDeck', 'battlefield', 'runes', 'tokens'] as const
 
+// 标记规则：使用电子卡册库存构筑的=「卡组」，不使用库存的=「构筑」。
+// 兼容旧数据：没有 builtFromInventory 字段时回退按 type 判断（building=构筑，其余=卡组）。
+function isInventoryDeck(deck: Deck): boolean {
+  const flag = (deck as any).builtFromInventory
+  if (typeof flag === 'boolean') return flag
+  return deck.type !== 'building'
+}
+
 // 兼容旧格式（cards）与分区格式，统计卡组张数
 function countCards(deck: Deck): number {
   const fromSlots = SLOT_KEYS.reduce((sum, key) => {
@@ -89,6 +97,9 @@ export function DeckCollectionPage() {
     }
     return all
   }, [decksData, activeTab])
+
+  // 待删除卡组（用于删除确认弹窗按类型显示文案）
+  const deckToDelete = decks.find(d => d._id === deletingDeckId)
 
   // 符文战场卡组封面：取卡组内所选传奇卡的卡图
   const { data: runePoolData } = useQuery({
@@ -261,8 +272,8 @@ export function DeckCollectionPage() {
                   <div>
                     <div className="flex items-center gap-2 mb-1">
                       <CardTitle className="text-base">{deck.name}</CardTitle>
-                      <Badge variant="default" className={deck.type === 'building' ? 'bg-purple-600' : 'bg-blue-600'}>
-                        {deck.type === 'building' ? '构筑' : '卡组'}
+                      <Badge variant="default" className={isInventoryDeck(deck) ? 'bg-blue-600' : 'bg-purple-600'}>
+                        {isInventoryDeck(deck) ? '卡组' : '构筑'}
                       </Badge>
                     </div>
                     <CardDescription>
@@ -285,9 +296,9 @@ export function DeckCollectionPage() {
                 <div className="space-y-3">
                   <div className="flex justify-center">
                     <div className={`inline-flex rounded-lg p-1.5 items-center justify-center ${
-                      deck.type === 'building'
-                        ? 'bg-gradient-to-br from-purple-500/10 to-blue-500/10'
-                        : 'bg-gradient-to-br from-blue-500/10 to-green-500/10'
+                      isInventoryDeck(deck)
+                        ? 'bg-gradient-to-br from-blue-500/10 to-green-500/10'
+                        : 'bg-gradient-to-br from-purple-500/10 to-blue-500/10'
                     }`}>
                       {deck.game === 'rune' && findLegendImage(deck) ? (
                         <img
@@ -301,11 +312,11 @@ export function DeckCollectionPage() {
                         />
                       ) : (
                         <div className={`aspect-video w-full flex items-center justify-center ${
-                          deck.type === 'building'
-                            ? 'bg-gradient-to-br from-purple-500/10 to-blue-500/10'
-                            : 'bg-gradient-to-br from-blue-500/10 to-green-500/10'
+                          isInventoryDeck(deck)
+                            ? 'bg-gradient-to-br from-blue-500/10 to-green-500/10'
+                            : 'bg-gradient-to-br from-purple-500/10 to-blue-500/10'
                         }`}>
-                          <BookOpen className={`w-10 h-10 ${deck.type === 'building' ? 'text-purple-500/40' : 'text-blue-500/40'}`} />
+                          <BookOpen className={`w-10 h-10 ${isInventoryDeck(deck) ? 'text-blue-500/40' : 'text-purple-500/40'}`} />
                         </div>
                       )}
                     </div>
@@ -389,10 +400,12 @@ export function DeckCollectionPage() {
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>确认删除{decks.find(d => d._id === deletingDeckId)?.type === 'building' ? '构筑' : '卡组'}</DialogTitle>
+            <DialogTitle>确认删除{deckToDelete && isInventoryDeck(deckToDelete) ? '卡组' : '构筑'}</DialogTitle>
             <DialogDescription>
-              您确定要删除这个{decks.find(d => d._id === deletingDeckId)?.type === 'building' ? '构筑' : '卡组'}吗？此操作无法撤销。
-              {decks.find(d => d._id === deletingDeckId)?.type === 'building' && '卡组中的卡牌来自全局卡牌库，删除不会影响您的电子卡册。'}
+              您确定要删除这个{deckToDelete && isInventoryDeck(deckToDelete) ? '卡组' : '构筑'}吗？此操作无法撤销。
+              {deckToDelete && isInventoryDeck(deckToDelete)
+                ? '该卡组使用了电子卡册的卡牌，删除后占用的卡牌会退回卡册。'
+                : '该构筑的卡牌来自全局卡牌库，删除不会影响您的电子卡册。'}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

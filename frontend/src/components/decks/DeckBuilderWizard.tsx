@@ -543,14 +543,18 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
             >
               使用我的库存：{useInventory ? '是' : '否'}
             </Button>
+            <Badge className={useInventory ? 'bg-blue-600' : 'bg-purple-600'}>
+              {useInventory ? '将标记为「卡组」' : '将标记为「构筑」'}
+            </Badge>
             <Button variant="ghost" size="sm" onClick={resetFilters}>重置</Button>
           </div>
 
-          {useInventory && (
-            <p className="text-xs text-muted-foreground flex items-center gap-1">
-              <Info className="w-3 h-3" />已限制为电子卡册中的卡牌，且每种卡的使用数量不超过持有量。
-            </p>
-          )}
+          <p className="text-xs text-muted-foreground flex items-center gap-1">
+            <Info className="w-3 h-3" />
+            {useInventory
+              ? '使用电子卡册中的卡牌构筑，每种卡不超过持有量；保存后标记为「卡组」，卡牌从卡册扣除。'
+              : '使用全局卡牌库构筑，不占用电子卡册；保存后标记为「构筑」，删除不影响卡册。'}
+          </p>
 
           {['mainDeck', 'sideDeck'].includes(currentStep.key) && (
             <div className="flex flex-wrap gap-1.5">
