@@ -12,9 +12,9 @@ import { deckService, Deck } from '@/services/api'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 
-// 影之诗进化对决：主战者 → 主卡组(40~50) → 进化卡组(≤10)
-// 复用 Deck 既有字段：legend=主战者(1)、mainDeck=主卡组、sideDeck=进化卡组
-type StepKey = 'leader' | 'mainDeck' | 'evolveDeck'
+// 影之诗进化对决：主战者 → 主卡组(40~50) → 进化卡组(≤10) → TOKEN(无数量限制)
+// 复用 Deck 既有字段：legend=主战者(1)、mainDeck=主卡组、sideDeck=进化卡组、tokens=TOKEN
+type StepKey = 'leader' | 'mainDeck' | 'evolveDeck' | 'token'
 
 interface DeckEntry {
   card: string
@@ -32,6 +32,7 @@ const STEPS: { key: StepKey; label: string }[] = [
   { key: 'leader', label: '主战者' },
   { key: 'mainDeck', label: '主卡组' },
   { key: 'evolveDeck', label: '进化卡组' },
+  { key: 'token', label: 'TOKEN' },
 ]
 
 const COST_OPTIONS = ['全部', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9+']
@@ -49,6 +50,7 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
   const [leaderId, setLeaderId] = useState('')
   const [mainDeck, setMainDeck] = useState<DeckEntry[]>([])
   const [evolveDeck, setEvolveDeck] = useState<DeckEntry[]>([])
+  const [tokens, setTokens] = useState<DeckEntry[]>([])
   const [initialized, setInitialized] = useState(false)
   const [detailCard, setDetailCard] = useState<PoolCard | null>(null)
   const [search, setSearch] = useState('')
@@ -82,6 +84,7 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
         setLeaderId(String(deck.legend?.[0]?.card || ''))
         setMainDeck((deck.mainDeck || []).map(e => ({ card: String(e.card), quantity: e.quantity, slot: 'mainDeck' })))
         setEvolveDeck((deck.sideDeck || []).map(e => ({ card: String(e.card), quantity: e.quantity, slot: 'evolveDeck' })))
+        setTokens((deck.tokens || []).map(e => ({ card: String(e.card), quantity: e.quantity, slot: 'token' })))
         setUseInventory(deck.builtFromInventory === true)
       }
       setInitialized(true)
@@ -155,11 +158,17 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
       if (currentStep.key === 'leader' && card.itemType !== '主战者') return false
       if (currentStep.key === 'mainDeck') {
         if (card.itemType === '主战者' || card.itemType.includes('进化') || card.itemType.includes('代币')) return false
-        if (!['随从', '法术', '护符', '其他'].some(t => card.itemType.startsWith(t))) return false
+        // 「其他」标签卡归入 TOKEN，不放主卡组
+        if (card.itemType === '其他') return false
+        if (!['随从', '法术', '护符'].some(t => card.itemType.startsWith(t))) return false
       }
       if (currentStep.key === 'evolveDeck') {
         // 进化卡组仅「随从·进化」
         if (!card.itemType.includes('进化')) return false
+      }
+      if (currentStep.key === 'token') {
+        // TOKEN 收纳「其他」标签卡
+        if (card.itemType !== '其他') return false
       }
       // 职业限制：主卡组仅主战者职业 + 中立
       if (currentStep.key === 'mainDeck' && leaderProfession) {
@@ -191,12 +200,24 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
   const qtyOf = (cardId: string) => {
     if (currentStep.key === 'leader') return leaderId === cardId ? 1 : 0
     if (currentStep.key === 'mainDeck') return mainDeck.find(e => e.card === cardId)?.quantity || 0
+    if (currentStep.key === 'token') return tokens.find(e => e.card === cardId)?.quantity || 0
     return evolveDeck.find(e => e.card === cardId)?.quantity || 0
   }
 
   const changeQty = (cardId: string, delta: number) => {
     if (currentStep.key === 'leader') {
       if (delta > 0) setLeaderId(cardId)
+      return
+    }
+    // TOKEN 无数量限制：不校验库存与同名上限
+    if (currentStep.key === 'token') {
+      setTokens(prev => {
+        const found = prev.find(e => e.card === cardId)
+        const nextQty = Math.max(0, (found?.quantity || 0) + delta)
+        if (!found) return nextQty > 0 ? [...prev, { card: cardId, quantity: nextQty, slot: 'token' }] : prev
+        if (nextQty === 0) return prev.filter(e => e.card !== cardId)
+        return prev.map(e => e.card === cardId ? { ...e, quantity: nextQty } : e)
+      })
       return
     }
     const list = currentStep.key === 'mainDeck' ? mainDeck : evolveDeck
@@ -238,7 +259,7 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
         sideDeck: evolveDeck,
         battlefield: [],
         runes: [],
-        tokens: [],
+        tokens,
         isPublic: deck?.isPublic || false,
         builtFromInventory: useInventory,
       }
@@ -292,7 +313,7 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         {STEPS.map((item, index) => (
           <button
             key={item.key}
@@ -323,6 +344,9 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
                   进化卡组 {totalOf(evolveDeck)}/{EVOLVE_MAX}
                 </Badge>
               )}
+              {currentStep.key === 'token' && (
+                <Badge variant="secondary">TOKEN {totalOf(tokens)} 张 · 无数量限制</Badge>
+              )}
             </div>
           </div>
         </CardHeader>
@@ -340,6 +364,11 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
           {currentStep.key === 'evolveDeck' && (
             <p className="text-xs text-primary flex items-center gap-1">
               <Info className="w-3 h-3" />进化卡组仅可放入「随从·进化」，最多 {EVOLVE_MAX} 张，同名最多 {MAX_COPIES} 张
+            </p>
+          )}
+          {currentStep.key === 'token' && (
+            <p className="text-xs text-primary flex items-center gap-1">
+              <Info className="w-3 h-3" />TOKEN 收纳「其他」标签的卡牌（衍生物/指示物等），不计入主卡组与进化卡组，数量与同名张数均无限制，也不占用电子卡册
             </p>
           )}
 

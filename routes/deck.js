@@ -21,7 +21,7 @@ const { getPeriodStart, getPeriodEnd, updateTaskProgress } = require('../utils/t
 const validateShadowverseDeck = (deck, cardInfoById = {}) => {
   const errors = [];
   const warnings = [];
-  const { legend = [], mainDeck = [], sideDeck = [] } = deck;
+  const { legend = [], mainDeck = [], sideDeck = [], tokens = [] } = deck;
 
   const totalOf = (entries = []) => entries.reduce((sum, c) => sum + (Number(c.quantity) || 0), 0);
   const infoOf = (entry) => cardInfoById[String(entry.card)] || {};
@@ -29,10 +29,15 @@ const validateShadowverseDeck = (deck, cardInfoById = {}) => {
   // 1. 主战者正好 1 张
   if (totalOf(legend) !== 1) errors.push('主战者必须正好有1张');
 
-  // 2. 主卡组 40~50 张
+  // 2. 主卡组 40~50 张；「其他」标签卡归入 TOKEN，不得放进主卡组
   const mainTotal = totalOf(mainDeck);
   if (mainTotal < 40 || mainTotal > 50) {
     errors.push(`主卡组需要 40~50 张（当前 ${mainTotal}）`);
+  }
+  const otherInMain = mainDeck.find(entry => (infoOf(entry).itemType || '') === '其他');
+  if (otherInMain) {
+    const name = infoOf(otherInMain).itemName || String(otherInMain.card);
+    errors.push(`「${name}」属于「其他」标签，应放入 TOKEN 而非主卡组`);
   }
 
   // 3. 进化卡组最多 10 张，且只能放「随从·进化」
@@ -72,6 +77,13 @@ const validateShadowverseDeck = (deck, cardInfoById = {}) => {
     }
   } else {
     warnings.push('未能确定主战者职业，跳过职业一致性校验');
+  }
+
+  // 6. TOKEN：仅允许「其他」标签卡，数量与同名张数不限制
+  const nonToken = tokens.find(entry => (infoOf(entry).itemType || '') !== '其他');
+  if (nonToken) {
+    const name = infoOf(nonToken).itemName || String(nonToken.card);
+    errors.push(`TOKEN 只能放「其他」标签卡，「${name}」不符合`);
   }
 
   return { isValid: errors.length === 0, errors, warnings };
@@ -139,7 +151,7 @@ const validateRuneDeck = (deck, nameByCard = {}) => {
 };
 
 // 统计卡组各分区按卡牌模板汇总的数量
-function cardTotalsFromDeck(deck) {
+function cardTotalsFromDeck(deck, excludeSections = []) {
   const totals = new Map();
   const addEntries = (entries) => {
     for (const entry of entries || []) {
@@ -150,7 +162,9 @@ function cardTotalsFromDeck(deck) {
       totals.set(id, (totals.get(id) || 0) + quantity);
     }
   };
-  ['legend', 'mainDeck', 'sideDeck', 'battlefield', 'runes', 'tokens'].forEach(section => addEntries(deck?.[section]));
+  ['legend', 'mainDeck', 'sideDeck', 'battlefield', 'runes', 'tokens']
+    .filter(section => !excludeSections.includes(section))
+    .forEach(section => addEntries(deck?.[section]));
   if (totals.size === 0) addEntries(deck?.cards);
   return totals;
 }
@@ -246,7 +260,7 @@ async function getCardNameMap(deck) {
 // 按卡牌 ID 获取完整信息（名称/类型/职业），供影之诗构筑校验使用
 async function getCardInfoMap(deck) {
   const ids = [...new Set(
-    [...(deck.legend || []), ...(deck.mainDeck || []), ...(deck.sideDeck || [])]
+    [...(deck.legend || []), ...(deck.mainDeck || []), ...(deck.sideDeck || []), ...(deck.tokens || [])]
       .map(entry => String(entry?.card || ''))
       .filter(id => id && id !== 'undefined' && id !== 'null')
   )];
@@ -292,8 +306,8 @@ router.post('/', protect, [
         });
       }
     } else if (game === 'shadowverse-evolve') {
-      const cardInfoById = await getCardInfoMap({ legend, mainDeck, sideDeck });
-      const validation = validateShadowverseDeck({ legend, mainDeck, sideDeck }, cardInfoById);
+      const cardInfoById = await getCardInfoMap({ legend, mainDeck, sideDeck, tokens });
+      const validation = validateShadowverseDeck({ legend, mainDeck, sideDeck, tokens }, cardInfoById);
       if (!validation.isValid) {
         return res.status(400).json({
           errors: validation.errors.map(msg => ({ msg })),
@@ -302,13 +316,14 @@ router.post('/', protect, [
       }
     }
 
-    // 使用库存构筑时先校验并扣减电子卡册
+    // 使用库存构筑时先校验并扣减电子卡册（TOKEN 不占库存）
     let appliedInventory = [];
     if (useInventory) {
+      const excluded = game === 'shadowverse-evolve' ? ['tokens'] : [];
       appliedInventory = await applyDeckInventoryChange(
         req.user._id,
         new Map(),
-        cardTotalsFromDeck(req.body),
+        cardTotalsFromDeck(req.body, excluded),
         true
       );
     }
@@ -505,7 +520,9 @@ router.put('/:id', protect, abac({ resource: 'deck', actions: ['write'] }), asyn
     console.log('找到卡组:', deck._id, '当前游戏类型:', deck.game);
 
     const wasBuiltFromInventory = deck.builtFromInventory === true;
-    const oldInventoryTotals = wasBuiltFromInventory ? cardTotalsFromDeck(deck) : new Map();
+    const effectiveGameForInventory = game || deck.game;
+    const inventoryExcluded = effectiveGameForInventory === 'shadowverse-evolve' ? ['tokens'] : [];
+    const oldInventoryTotals = wasBuiltFromInventory ? cardTotalsFromDeck(deck, inventoryExcluded) : new Map();
     const useInventory = req.body.builtFromInventory !== undefined
       ? req.body.builtFromInventory === true
       : wasBuiltFromInventory;
@@ -538,6 +555,7 @@ router.put('/:id', protect, abac({ resource: 'deck', actions: ['write'] }), asyn
         legend: legend !== undefined ? legend : deck.legend,
         mainDeck: mainDeck !== undefined ? mainDeck : deck.mainDeck,
         sideDeck: sideDeck !== undefined ? sideDeck : deck.sideDeck,
+        tokens: tokens !== undefined ? tokens : deck.tokens,
       };
       const cardInfoById = await getCardInfoMap(nextDeck);
       const validation = validateShadowverseDeck(nextDeck, cardInfoById);
@@ -575,7 +593,7 @@ router.put('/:id', protect, abac({ resource: 'deck', actions: ['write'] }), asyn
       appliedInventory = await applyDeckInventoryChange(
         ownerId,
         oldInventoryTotals,
-        cardTotalsFromDeck(deck),
+        cardTotalsFromDeck(deck, inventoryExcluded),
         useInventory
       );
       console.log('准备保存卡组');
