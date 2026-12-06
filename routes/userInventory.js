@@ -117,7 +117,8 @@ router.get('/', protect, async (req, res) => {
     }
 
     // 影之诗职业/联动筛选（无职业概念的游戏不使用该字段）
-    // 普通职业按 profession 字段；联动 IP 名按同一 IP 的卡盒 setName 聚合；两类混选为并集
+    // 普通职业按 profession 字段，联动 IP 按对应卡盒 setName 聚合。
+    // 各维度之间取交集（AND）：普通职业 ∩ 联动IP ∩ 卡盒；同一维度内多选仍为并集（$in）。
     if (profession && profession !== 'all') {
       const values = String(profession).split(',').filter(Boolean);
       const normalProfessions = values.filter(v => SVE_PROFESSIONS.includes(v));
@@ -125,20 +126,18 @@ router.get('/', protect, async (req, res) => {
       values.filter(v => SVE_LINKAGE_IPS.includes(v)).forEach(ip => {
         linkageSets.push(...SVE_LINKAGE_IP_SETS[ip]);
       });
-      const professionClauses = [];
-      if (normalProfessions.length) professionClauses.push({ gameType: 'shadowverse-evolve', profession: { $in: normalProfessions } });
-      if (linkageSets.length) professionClauses.push({ gameType: 'shadowverse-evolve', setName: { $in: [...new Set(linkageSets)] } });
-      if (professionClauses.length === 1) {
-        Object.assign(query, professionClauses[0]);
-      } else if (professionClauses.length > 1) {
-        // 职业内部为并集；用 $and 承载以免覆盖 search 使用的 $or
-        query.$and = (query.$and || []).concat([{ $or: professionClauses }]);
+      // 分别追加到 $and，避免两类条件相互覆盖，也避免被卡盒 setName 条件覆盖
+      if (normalProfessions.length) {
+        query.$and = (query.$and || []).concat([{ gameType: 'shadowverse-evolve', profession: { $in: normalProfessions } }]);
+      }
+      if (linkageSets.length) {
+        query.$and = (query.$and || []).concat([{ gameType: 'shadowverse-evolve', setName: { $in: [...new Set(linkageSets)] } }]);
       }
     }
 
-    // 影之诗卡盒（setName）
+    // 影之诗卡盒（setName）：与职业/联动IP维度取交集
     if (setName && setName !== 'all') {
-      query.setName = setName;
+      query.$and = (query.$and || []).concat([{ gameType: 'shadowverse-evolve', setName }]);
     }
 
     // 原始稀有度代号（BR/GR/SR 等）
