@@ -737,6 +737,8 @@ export interface Deck {
   cards?: Array<{ card: string; quantity: number; sideboard?: boolean }>;
   isPublic: boolean;
   builtFromInventory?: boolean;
+  // 影之诗联动主战所选的卡组职业
+  deckProfession?: string;
   // 前端复制卡组时的临时标记：副本不与原卡组共享库存占用
   isCopy?: boolean;
   likes: string[];

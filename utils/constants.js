@@ -45,6 +45,34 @@ const HIDDEN_GAMES = String(process.env.HIDDEN_GAMES ?? 'digimon,pokemon')
 
 const isGameVisible = (gameType) => !gameType || !HIDDEN_GAMES.includes(gameType);
 
+// 影之诗进化对决：联动主战判定与「同一 IP 多盒」映射
+// 主战者 setName 以 CP/CSD/DSD/ETD 开头即为联动主战，其余（BP/SD 等）为职业主战
+const SVE_LINKAGE_PREFIXES = ['CP', 'CSD', 'DSD', 'ETD'];
+
+// 同一联动 IP 可互通的卡盒集合（按实际联动企划归类；setName 精确匹配）
+// 未列入映射的联动盒按「自身单独一盒」处理（即只能用同 setName 的卡）
+const SVE_LINKAGE_IP_SETS = {
+  '赛马娘': ['CP01', 'CSD01'],
+  '偶像大师': ['CP02', 'CSD02a', 'CSD02b', 'CSD02c'],
+  '卡片战斗先导者': ['CP03', 'CSD03a', 'CSD03b'],
+  '公主连结': ['CP04'],
+};
+
+// 判断 setName 是否属于联动主战
+const isSveLinkageSet = (setName = '') => {
+  const s = String(setName || '');
+  return SVE_LINKAGE_PREFIXES.some(p => s.startsWith(p));
+};
+
+// 取某联动盒所属 IP 的全部可用卡盒（同一 IP 多个盒互通；未映射则只返回自身）
+const getSveLinkageSets = (setName = '') => {
+  const s = String(setName || '');
+  for (const [ip, sets] of Object.entries(SVE_LINKAGE_IP_SETS)) {
+    if (sets.includes(s)) return [...sets];
+  }
+  return s ? [s] : [];
+};
+
 module.exports = {
   GAME_TYPES,
   HIDDEN_GAMES,
@@ -59,5 +87,9 @@ module.exports = {
   SIGNING_STATES,
   SPONSORSHIP_TYPES,
   CURRENCY_TYPES,
-  USER_ROLES
+  USER_ROLES,
+  SVE_LINKAGE_PREFIXES,
+  SVE_LINKAGE_IP_SETS,
+  isSveLinkageSet,
+  getSveLinkageSets
 };

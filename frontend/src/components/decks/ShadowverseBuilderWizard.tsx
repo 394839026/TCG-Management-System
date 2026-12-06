@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { proxiedImageUrl } from '@/lib/image'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
@@ -46,11 +46,29 @@ const totalOf = (entries: DeckEntry[]) => entries.reduce((sum, e) => sum + (e.qu
 // 进化卡组允许的标签：含「进化」或「上级」（随从·进化/护符·进化/随从·上级/法术·上级）
 const isEvolveCardType = (type = '') => type.includes('进化') || type.includes('上级')
 
+// 联动主战判定：setName 以 CP/CSD/DSD/ETD 开头
+const SVE_LINKAGE_PREFIXES = ['CP', 'CSD', 'DSD', 'ETD']
+const isSveLinkageSet = (setName = '') => SVE_LINKAGE_PREFIXES.some(p => setName.startsWith(p))
+// 同一联动 IP 可互通的卡盒（与后端 utils/constants.js 保持一致）
+const SVE_LINKAGE_IP_SETS: Record<string, string[]> = {
+  '赛马娘': ['CP01', 'CSD01'],
+  '偶像大师': ['CP02', 'CSD02a', 'CSD02b', 'CSD02c'],
+  '卡片战斗先导者': ['CP03', 'CSD03a', 'CSD03b'],
+  '公主连结': ['CP04'],
+}
+const getSveLinkageSets = (setName = '') => {
+  for (const sets of Object.values(SVE_LINKAGE_IP_SETS)) {
+    if (sets.includes(setName)) return sets
+  }
+  return setName ? [setName] : []
+}
+
 export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
   const [step, setStep] = useState(1)
   const [name, setName] = useState(deck?.name || '')
   const [format, setFormat] = useState(deck?.format || 'casual')
   const [leaderId, setLeaderId] = useState('')
+  const [deckProfession, setDeckProfession] = useState('')
   const [mainDeck, setMainDeck] = useState<DeckEntry[]>([])
   const [evolveDeck, setEvolveDeck] = useState<DeckEntry[]>([])
   const [tokens, setTokens] = useState<DeckEntry[]>([])
@@ -72,6 +90,10 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
   const cardById = useMemo(() => new Map(cards.map(c => [c.id, c])), [cards])
   const leader = cardById.get(leaderId)
   const leaderProfession = leader?.profession || ''
+  // 联动主战：按卡盒判定；可用卡盒为同一 IP 的多盒；职业用用户所选卡组职业
+  const isLinkage = isSveLinkageSet(leader?.setName || '')
+  const allowedSets = isLinkage ? getSveLinkageSets(leader?.setName || '') : []
+  const effectiveProfession = isLinkage ? deckProfession : leaderProfession
 
   // 职业选项：从卡池动态提取（主战者职业）
   const professions = useMemo(() => {
@@ -85,6 +107,7 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
     if (!initialized && cards.length > 0) {
       if (deck) {
         setLeaderId(String(deck.legend?.[0]?.card || ''))
+        setDeckProfession(deck.deckProfession || '')
         setMainDeck((deck.mainDeck || []).map(e => ({ card: String(e.card), quantity: e.quantity, slot: 'mainDeck' })))
         setEvolveDeck((deck.sideDeck || []).map(e => ({ card: String(e.card), quantity: e.quantity, slot: 'evolveDeck' })))
         setTokens((deck.tokens || []).map(e => ({ card: String(e.card), quantity: e.quantity, slot: 'token' })))
@@ -94,17 +117,38 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
     }
   }, [cards.length, deck, initialized])
 
-  // 更换主战者后，清除职业不符的主卡组卡牌
+  // 切换主战者时：联动主战重置职业选择，职业主战则沿用主战者职业（无需手选）
+  const prevLeaderRef = useRef('')
   useEffect(() => {
-    if (!initialized || !leaderProfession) return
+    if (!initialized) return
+    if (prevLeaderRef.current && prevLeaderRef.current !== leaderId) {
+      setDeckProfession('')
+    }
+    prevLeaderRef.current = leaderId
+  }, [initialized, leaderId])
+
+  // 主战者/卡组职业/联动盒变化后，清除主卡组与进化卡组中不符合筛选的卡
+  useEffect(() => {
+    if (!initialized) return
+    if (!isLinkage && !leaderProfession) return
+    if (isLinkage && !deckProfession) return
+    const keep = (cardId: string) => {
+      const c = cardById.get(cardId)
+      if (!c) return false
+      const p = c.profession || ''
+      const profOk = !p || p === '中立' || p === effectiveProfession
+      const setOk = !isLinkage || !c.setName || allowedSets.includes(c.setName)
+      return profOk && setOk
+    }
     setMainDeck(prev => {
-      const next = prev.filter(e => {
-        const p = cardById.get(e.card)?.profession || ''
-        return !p || p === '中立' || p === leaderProfession
-      })
+      const next = prev.filter(e => keep(e.card))
       return next.length === prev.length ? prev : next
     })
-  }, [initialized, leaderProfession, cardById])
+    setEvolveDeck(prev => {
+      const next = prev.filter(e => keep(e.card))
+      return next.length === prev.length ? prev : next
+    })
+  }, [initialized, isLinkage, leaderProfession, deckProfession, effectiveProfession, cards])
 
   const counts = useMemo(() => {
     const mainCounts = new Map<string, number>()
@@ -128,6 +172,7 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
   const errors = useMemo(() => {
     const list: string[] = []
     if (!leaderId) list.push('请选择 1 张主战者')
+    if (isLinkage && !deckProfession) list.push('联动主战需要选择卡组职业')
     const mainTotal = totalOf(mainDeck)
     if (mainTotal < MAIN_MIN || mainTotal > MAIN_MAX) list.push(`主卡组需要 ${MAIN_MIN}~${MAIN_MAX} 张（当前 ${mainTotal}）`)
     if (totalOf(evolveDeck) > EVOLVE_MAX) list.push(`进化卡组最多 ${EVOLVE_MAX} 张（当前 ${totalOf(evolveDeck)}）`)
@@ -151,7 +196,7 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
     }
     if (!name.trim()) list.push('请填写卡组名称')
     return list
-  }, [leaderId, mainDeck, evolveDeck, counts, name, useInventory, cardById])
+  }, [leaderId, isLinkage, deckProfession, mainDeck, evolveDeck, counts, name, useInventory, cardById])
 
   const currentStep = STEPS[step - 1]
 
@@ -173,15 +218,15 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
         // TOKEN 收纳「其他」标签卡
         if (card.itemType !== '其他') return false
       }
-      // 职业限制：主卡组仅主战者职业 + 中立
-      if (currentStep.key === 'mainDeck' && leaderProfession) {
-        const p = card.profession || ''
-        if (p && p !== '中立' && p !== leaderProfession) return false
-      }
-      // 进化卡组职业限制同理（进化随从也有职业）
-      if (currentStep.key === 'evolveDeck' && leaderProfession) {
-        const p = card.profession || ''
-        if (p && p !== '中立' && p !== leaderProfession) return false
+      // 职业 + 联动盒限制：主卡组/进化卡组
+      if (currentStep.key === 'mainDeck' || currentStep.key === 'evolveDeck') {
+        // 联动盒限制：联动主战只能用同一 IP 盒内的卡
+        if (isLinkage && card.setName && !allowedSets.includes(card.setName)) return false
+        // 职业限制：职业主战用主战者职业，联动主战用所选卡组职业；均为所选职业 + 中立
+        if (effectiveProfession) {
+          const p = card.profession || ''
+          if (p && p !== '中立' && p !== effectiveProfession) return false
+        }
       }
       if (useInventory && (card.ownedQuantity || 0) <= 0) return false
       if (typeFilter && card.itemType !== typeFilter) return false
@@ -196,7 +241,7 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
       }
       return true
     })
-  }, [cards, currentStep.key, leaderProfession, useInventory, typeFilter, costFilter, search])
+  }, [cards, currentStep.key, isLinkage, allowedSets.join('|'), effectiveProfession, useInventory, typeFilter, costFilter, search])
 
   const resetFilters = () => { setSearch(''); setCostFilter('全部'); setTypeFilter('') }
 
@@ -258,6 +303,7 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
         type: 'building',
         format,
         legend: leaderId ? [{ card: leaderId, quantity: 1, slot: 'leader' }] : [],
+        deckProfession: isLinkage ? deckProfession : '',
         mainDeck,
         sideDeck: evolveDeck,
         battlefield: [],
@@ -356,17 +402,34 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
         <CardContent className="space-y-4">
           {currentStep.key === 'leader' && (
             <p className="text-xs text-primary flex items-center gap-1">
-              <Info className="w-3 h-3" />选择主战者后，主卡组与进化卡组只能使用该职业及中立卡牌
+              <Info className="w-3 h-3" />选择主战者后，职业主战使用该职业 + 中立卡；联动主战需再选择卡组职业，且仅能用同一联动 IP 的卡盒
             </p>
           )}
-          {currentStep.key === 'mainDeck' && leaderProfession && (
+          {currentStep.key === 'leader' && isLinkage && (
+            <div className="flex items-center gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2">
+              <span className="text-sm font-medium">联动主战 · 选择卡组职业：</span>
+              <select
+                value={deckProfession}
+                onChange={e => setDeckProfession(e.target.value)}
+                className="h-9 rounded-md border border-border bg-background px-2 text-sm"
+              >
+                <option value="">请选择职业</option>
+                {professions.map(p => <option key={p} value={p}>{p}</option>)}
+              </select>
+              <span className="text-xs text-muted-foreground">可用卡盒：{allowedSets.join(' / ')}</span>
+            </div>
+          )}
+          {currentStep.key === 'mainDeck' && (
             <p className="text-xs text-primary flex items-center gap-1">
-              <Info className="w-3 h-3" />已按「{leaderProfession}」职业 + 中立卡过滤，40~50 张，同名最多 {MAX_COPIES} 张
+              <Info className="w-3 h-3" />
+              {isLinkage
+                ? <>已按联动卡盒（{allowedSets.join('/')}）＋「{deckProfession || '未选职业'}」职业 + 中立卡过滤，40~50 张，同名最多 {MAX_COPIES} 张</>
+                : <>已按「{leaderProfession}」职业 + 中立卡过滤，40~50 张，同名最多 {MAX_COPIES} 张</>}
             </p>
           )}
           {currentStep.key === 'evolveDeck' && (
             <p className="text-xs text-primary flex items-center gap-1">
-              <Info className="w-3 h-3" />进化卡组可放入「随从·进化/护符·进化/随从·上级/法术·上级」，最多 {EVOLVE_MAX} 张，同名最多 {MAX_COPIES} 张
+              <Info className="w-3 h-3" />进化卡组可放入「随从·进化/护符·进化/随从·上级/法术·上级」，最多 {EVOLVE_MAX} 张，同名最多 {MAX_COPIES} 张{isLinkage ? `，且限联动卡盒（${allowedSets.join('/')}）＋「${deckProfession || '未选职业'}」职业 + 中立` : ''}
             </p>
           )}
           {currentStep.key === 'token' && (

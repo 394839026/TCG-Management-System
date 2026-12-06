@@ -12,6 +12,7 @@ const UserTask = require('../models/UserTask');
 const { body, validationResult } = require('express-validator');
 
 const { getPeriodStart, getPeriodEnd, updateTaskProgress } = require('../utils/taskProgress');
+const { isSveLinkageSet, getSveLinkageSets } = require('../utils/constants');
 
 // 影之诗进化对决构筑校验（官方规则）：
 // - 主战者：正好 1 张（存于 legend）
@@ -24,6 +25,8 @@ const validateShadowverseDeck = (deck, cardInfoById = {}) => {
   const errors = [];
   const warnings = [];
   const { legend = [], mainDeck = [], sideDeck = [], tokens = [] } = deck;
+  // 联动主战所选的卡组职业；职业主战不使用该字段
+  const deckProfession = deck.deckProfession || '';
 
   const totalOf = (entries = []) => entries.reduce((sum, c) => sum + (Number(c.quantity) || 0), 0);
   const infoOf = (entry) => cardInfoById[String(entry.card)] || {};
@@ -71,18 +74,42 @@ const validateShadowverseDeck = (deck, cardInfoById = {}) => {
     });
   }
 
-  // 5. 职业限制：主卡组内所有卡必须是主战者职业或中立
-  const leaderProf = infoOf(legend[0] || {}).profession || '';
-  if (leaderProf) {
-    const illegal = mainDeck.find(entry => {
+  // 5. 职业/联动盒限制
+  //    - 职业主战（BP/SD 等）：主卡组与进化卡组只能用主战者职业 + 中立卡
+  //    - 联动主战（CP/CSD/DSD/ETD）：只能用同一联动 IP 盒内的卡，且职业为所选卡组职业 + 中立
+  const leaderInfo = infoOf(legend[0] || {});
+  const leaderSet = leaderInfo.setName || '';
+  const isLinkage = isSveLinkageSet(leaderSet);
+  const allowedSets = isLinkage ? getSveLinkageSets(leaderSet) : [];
+  // 职业主战用主战者自带职业；联动主战用用户所选卡组职业
+  const effectiveProf = isLinkage ? deckProfession : (leaderInfo.profession || '');
+
+  const allDeckCards = [...mainDeck, ...sideDeck];
+  if (isLinkage) {
+    if (!deckProfession) {
+      errors.push('联动主战需要选择卡组职业');
+    }
+    // 联动盒限制：卡的 setName 必须属于同一 IP 盒集合
+    const outsideBox = allDeckCards.find(entry => {
+      const s = infoOf(entry).setName || '';
+      return s && !allowedSets.includes(s);
+    });
+    if (outsideBox) {
+      const name = infoOf(outsideBox).itemName || String(outsideBox.card);
+      errors.push(`「${name}」不属于联动主战「${leaderInfo.itemName || ''}」可用的卡盒（${allowedSets.join('/')}）`);
+    }
+  }
+
+  if (effectiveProf) {
+    const illegal = allDeckCards.find(entry => {
       const p = infoOf(entry).profession || '';
-      return p && p !== '中立' && p !== leaderProf;
+      return p && p !== '中立' && p !== effectiveProf;
     });
     if (illegal) {
       const name = infoOf(illegal).itemName || String(illegal.card);
-      errors.push(`「${name}」的职业与主战者「${leaderProf}」不符`);
+      errors.push(`「${name}」的职业与${isLinkage ? '所选卡组职业' : '主战者'}「${effectiveProf}」不符`);
     }
-  } else {
+  } else if (!isLinkage) {
     warnings.push('未能确定主战者职业，跳过职业一致性校验');
   }
 
@@ -273,12 +300,13 @@ async function getCardInfoMap(deck) {
   )];
   if (ids.length === 0) return {};
   const cards = await InventoryItem.find({ _id: { $in: ids } })
-    .select('itemName itemType profession')
+    .select('itemName itemType profession setName')
     .lean();
   return Object.fromEntries(cards.map(card => [String(card._id), {
     itemName: card.itemName,
     itemType: card.itemType,
     profession: card.profession || '',
+    setName: card.setName || '',
   }]));
 }
 
@@ -298,7 +326,7 @@ router.post('/', protect, [
       return res.status(400).json({ errors: errors.array() });
     }
 
-    const { name, game, type, format, description, tags, isPublic, cards, legend, mainDeck, sideDeck, battlefield, runes, tokens } = req.body;
+    const { name, game, type, format, description, tags, isPublic, cards, legend, mainDeck, sideDeck, battlefield, runes, tokens, deckProfession } = req.body;
     const useInventory = req.body.builtFromInventory === true;
     console.log('解析后的游戏类型:', game);
     
@@ -314,7 +342,7 @@ router.post('/', protect, [
       }
     } else if (game === 'shadowverse-evolve') {
       const cardInfoById = await getCardInfoMap({ legend, mainDeck, sideDeck, tokens });
-      const validation = validateShadowverseDeck({ legend, mainDeck, sideDeck, tokens }, cardInfoById);
+      const validation = validateShadowverseDeck({ legend, mainDeck, sideDeck, tokens, deckProfession }, cardInfoById);
       if (!validation.isValid) {
         return res.status(400).json({
           errors: validation.errors.map(msg => ({ msg })),
@@ -345,6 +373,7 @@ router.post('/', protect, [
       owner: req.user._id,
       isPublic: isPublic || false,
       builtFromInventory: useInventory,
+      deckProfession: deckProfession || '',
       legend: legend || [],
       mainDeck: mainDeck || [],
       sideDeck: sideDeck || [],
@@ -516,7 +545,7 @@ router.put('/:id', protect, abac({ resource: 'deck', actions: ['write'] }), asyn
     console.log('收到更新卡组请求, ID:', req.params.id);
     console.log('请求体:', JSON.stringify(req.body, null, 2));
 
-    const { name, game, type, format, description, tags, isPublic, stats, cards, legend, mainDeck, sideDeck, battlefield, runes, tokens } = req.body;
+    const { name, game, type, format, description, tags, isPublic, stats, cards, legend, mainDeck, sideDeck, battlefield, runes, tokens, deckProfession } = req.body;
 
     const deck = await Deck.findById(req.params.id);
     if (!deck) {
@@ -563,6 +592,7 @@ router.put('/:id', protect, abac({ resource: 'deck', actions: ['write'] }), asyn
         mainDeck: mainDeck !== undefined ? mainDeck : deck.mainDeck,
         sideDeck: sideDeck !== undefined ? sideDeck : deck.sideDeck,
         tokens: tokens !== undefined ? tokens : deck.tokens,
+        deckProfession: deckProfession !== undefined ? deckProfession : (deck.deckProfession || ''),
       };
       const cardInfoById = await getCardInfoMap(nextDeck);
       const validation = validateShadowverseDeck(nextDeck, cardInfoById);
@@ -582,6 +612,7 @@ router.put('/:id', protect, abac({ resource: 'deck', actions: ['write'] }), asyn
     if (description !== undefined) deck.description = description;
     if (tags !== undefined) deck.tags = tags;
     if (isPublic !== undefined) deck.isPublic = isPublic;
+    if (deckProfession !== undefined) deck.deckProfession = deckProfession;
     if (stats !== undefined) deck.stats = { ...deck.stats, ...stats };
     if (cards !== undefined) deck.cards = cards;
     // 更新新格式数据

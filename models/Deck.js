@@ -114,6 +114,11 @@ const deckSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  // 影之诗联动主战所选的卡组职业（用于筛选主卡组，仅联动主战需要）
+  deckProfession: {
+    type: String,
+    default: ''
+  },
   isFavorite: { 
     type: Boolean, 
     default: false 

@@ -822,6 +822,7 @@ router.get('/card-pool', protect, async (req, res) => {
           itemType: item.itemType || 'card',
           cardProperty: item.cardProperty || '',
           profession: item.profession || '',
+          setName: item.setName || '',
           manaCost: item.manaCost || 0,
           keywords: item.keywords || [],
           colorIdentity: item.colorIdentity || [],
