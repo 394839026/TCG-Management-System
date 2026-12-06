@@ -17,9 +17,11 @@ import {
  * 规则要点（参考官方 Play Guide 与实体规则书）：
  * - 主战者体力初始 20，降至 0 以下判负
  * - PP 每回合最大 +1（上限 10），回合开始时剩余 PP 回满
- * - EP 进化点：先攻 2 / 后攻 3，每回合最多进化 1 次
+ * - 主动进化次数：每回合 1 次，先攻后攻都有，是本回合的「次数」资源
+ * - 进化点 EP：是可消耗的「点数」资源，只有后攻获得（先攻 0 点）；
+ *   支付进化费用时可代替 1 点 PP，每回合最多用 1 点，用完即少
  * - 超进化点：每方每局 1 次；先攻从第 7 回合起、后攻从第 6 回合起可用；
- *   不消耗 EP，也不占用当回合的普通进化次数
+ *   不消耗 EP，也不占用当回合的主动进化次数
  * - 双方各自记录当前回合数：先攻方先行动，因此始终领先后攻方 1 回合
  *
  * 纯前端状态，不做持久化（与符文战场工具一致）。
@@ -28,8 +30,10 @@ import {
 type PlayerIdx = 0 | 1
 type NumField = 'hp' | 'maxPp' | 'pp' | 'ep'
 
-/** 与卡册职业筛选保持同一套命名 */
-const SVE_PROFESSIONS = ['龙族', '皇家', '妖精', '巫师', '梦魇', '主教', '中立'] as const
+/** 与卡册职业筛选保持同一套命名：基础职业 + 联动 IP 专属职业 */
+const SVE_BASE_PROFESSIONS = ['龙族', '皇家', '妖精', '巫师', '梦魇', '主教', '中立'] as const
+const SVE_LINKAGE_PROFESSIONS = ['赛马娘', '偶像大师', '卡片战斗先导者', '公主连结'] as const
+const SVE_PROFESSIONS = [...SVE_BASE_PROFESSIONS, ...SVE_LINKAGE_PROFESSIONS]
 
 interface SvePlayerState {
   hp: number
@@ -37,7 +41,8 @@ interface SvePlayerState {
   pp: number
   ep: number
   turns: number
-  evolveUsed: boolean
+  evolveUsed: boolean      // 本回合主动进化次数是否已用
+  epUsedThisTurn: boolean  // 本回合是否已用过 1 点 EP
   ultraUsed: boolean
 }
 
@@ -59,8 +64,7 @@ interface SveAction {
 interface SetupConfig {
   first: PlayerIdx
   hp: number
-  firstEp: number
-  secondEp: number
+  secondEp: number // 只有后攻获得进化点，先攻固定 0
   professions: [string, string]
 }
 
@@ -109,12 +113,12 @@ const playerName = (p: PlayerIdx) => (p === 0 ? '对手' : '我方')
 export function ShadowverseBattlePage() {
   const [step, setStep] = useState<'setup' | 'battle'>('setup')
   const [config, setConfig] = useState<SetupConfig>({
-    first: 1, hp: 20, firstEp: 2, secondEp: 3, professions: ['龙族', '妖精'],
+    first: 1, hp: 20, secondEp: 3, professions: ['龙族', '妖精'],
   })
   const [battle, setBattle] = useState<SveBattleState>({
     players: [
-      { hp: 20, maxPp: 0, pp: 0, ep: 2, turns: 0, evolveUsed: false, ultraUsed: false },
-      { hp: 20, maxPp: 0, pp: 0, ep: 2, turns: 1, evolveUsed: false, ultraUsed: false },
+      { hp: 20, maxPp: 0, pp: 0, ep: 3, turns: 0, evolveUsed: false, epUsedThisTurn: false, ultraUsed: false },
+      { hp: 20, maxPp: 0, pp: 0, ep: 0, turns: 1, evolveUsed: false, epUsedThisTurn: false, ultraUsed: false },
     ],
     active: 1, first: 1, professions: ['龙族', '妖精'],
   })
@@ -175,12 +179,13 @@ export function ShadowverseBattlePage() {
   }
 
   const startBattle = () => {
+    // 先攻无进化点；只有后攻获得 EP（实体卡规则）
     const mk = (ep: number, turns: number): SvePlayerState => ({
-      hp: config.hp, maxPp: 0, pp: 0, ep, turns, evolveUsed: false, ultraUsed: false,
+      hp: config.hp, maxPp: 0, pp: 0, ep, turns, evolveUsed: false, epUsedThisTurn: false, ultraUsed: false,
     })
     const players: [SvePlayerState, SvePlayerState] = config.first === 0
-      ? [mk(config.firstEp, 1), mk(config.secondEp, 0)]
-      : [mk(config.secondEp, 0), mk(config.firstEp, 1)]
+      ? [mk(0, 1), mk(config.secondEp, 0)]
+      : [mk(config.secondEp, 0), mk(0, 1)]
     const initial: SveBattleState = {
       players, active: config.first, first: config.first, professions: [...config.professions] as [string, string],
     }
@@ -232,15 +237,24 @@ export function ShadowverseBattlePage() {
     setValue(p, field, battleRef.current.players[p][field] + delta)
   }
 
-  const doEvolve = (p: PlayerIdx) => {
+  /**
+   * 主动进化：每回合 1 次，先攻后攻均可（次数资源）。
+   * useEp 表示本次进化是否消耗 1 点 EP 代替 1 点 PP（EP 是点数资源，仅后攻拥有，每回合最多用 1 点）。
+   */
+  const doEvolve = (p: PlayerIdx, useEp: boolean) => {
     const pl = battleRef.current.players[p]
-    if (pl.ep <= 0 || pl.evolveUsed) return
+    if (pl.evolveUsed) return
+    if (useEp && (pl.ep <= 0 || pl.epUsedThisTurn)) return
     const who = playerName(p)
     commit(prev => {
       const players = [...prev.players] as [SvePlayerState, SvePlayerState]
-      players[p] = { ...players[p], ep: Math.max(0, players[p].ep - 1), evolveUsed: true }
+      players[p] = {
+        ...players[p],
+        evolveUsed: true,
+        ...(useEp ? { ep: Math.max(0, players[p].ep - 1), epUsedThisTurn: true } : {}),
+      }
       return { ...prev, players }
-    }, `${who} 进化随从（消耗 1 EP）`, who)
+    }, `${who} 主动进化${useEp ? '（使用 1 EP 代替 1 PP）' : '（支付 PP）'}`, who)
   }
 
   const doUltraEvolve = (p: PlayerIdx) => {
@@ -264,7 +278,8 @@ export function ShadowverseBattlePage() {
       const np = players[next]
       const newMaxPp = Math.min(10, np.maxPp + 1)
       players[next] = {
-        ...np, maxPp: newMaxPp, pp: newMaxPp, turns: np.turns + 1, evolveUsed: false,
+        ...np, maxPp: newMaxPp, pp: newMaxPp, turns: np.turns + 1,
+        evolveUsed: false, epUsedThisTurn: false,
       }
       return { ...prev, players, active: next }
     }, `结束回合 → ${playerName(next)} 第 ${current.players[next].turns + 1} 回合`, playerName(current.active))
@@ -425,51 +440,63 @@ export function ShadowverseBattlePage() {
           <div className="grid grid-cols-3 gap-1.5">
             <StatBox label="最大 PP" value={pl.maxPp} field="maxPp" p={p} icon={<Zap className="h-3.5 w-3.5 text-amber-500" />} accent="amber" />
             <StatBox label="剩余 PP" value={pl.pp} field="pp" p={p} icon={<Zap className="h-3.5 w-3.5 text-sky-500" />} accent="sky" />
-            <StatBox label="进化点 EP" value={pl.ep} field="ep" p={p} icon={<Sparkles className="h-3.5 w-3.5 text-violet-500" />} accent="violet" />
+            <StatBox label={isFirst ? '进化点 EP（先攻 0）' : '进化点 EP'} value={pl.ep} field="ep" p={p} icon={<Sparkles className="h-3.5 w-3.5 text-violet-500" />} accent="violet" />
           </div>
 
-          {/* 进化 / 超进化 */}
-          <div className="grid grid-cols-2 gap-1.5">
-            <div className={`rounded-lg border px-2 py-1 flex items-center justify-between gap-1.5 ${
-              pl.evolveUsed || pl.ep <= 0
-                ? 'border-border/60 bg-muted/30'
-                : 'border-violet-200/70 dark:border-violet-900/60 bg-violet-50/50 dark:bg-violet-950/25'
-            }`}>
-              <div className="flex items-center gap-1 min-w-0">
-                <Sparkles className="h-3.5 w-3.5 text-violet-500 shrink-0" />
-                <span className="text-[11px] text-muted-foreground truncate">
-                  {pl.evolveUsed ? '本回合已进化' : pl.ep <= 0 ? 'EP 不足' : '可进化 1 次'}
-                </span>
-              </div>
+          {/* 主动进化次数（每回合 1 次，先攻后攻都有） / 进化点 EP（点数资源，仅后攻拥有） */}
+          <div className={`rounded-lg border px-2 py-1 flex items-center justify-between gap-1.5 ${
+            pl.evolveUsed
+              ? 'border-border/60 bg-muted/30'
+              : 'border-violet-200/70 dark:border-violet-900/60 bg-violet-50/50 dark:bg-violet-950/25'
+          }`}>
+            <div className="flex items-center gap-1 min-w-0">
+              <Sparkles className="h-3.5 w-3.5 text-violet-500 shrink-0" />
+              <span className="text-[11px] text-muted-foreground truncate">
+                {pl.evolveUsed ? '本回合进化次数已用' : '主动进化 · 本回合 1 次'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
               <Button
-                size="sm" variant={pl.evolveUsed || pl.ep <= 0 ? 'outline' : 'default'}
-                className="h-7 text-[11px] px-2.5 gap-1 shrink-0"
-                onClick={() => doEvolve(p)} disabled={pl.evolveUsed || pl.ep <= 0}
+                size="sm" variant={pl.evolveUsed ? 'outline' : 'default'}
+                className="h-7 text-[11px] px-2 gap-1"
+                onClick={() => doEvolve(p, false)} disabled={pl.evolveUsed}
+                title="消耗本回合 1 次主动进化机会，支付 PP"
               >
-                <Sparkles className="h-3.5 w-3.5" />进化
+                <Sparkles className="h-3 w-3" />进化
+              </Button>
+              <Button
+                size="sm" variant="outline"
+                className="h-7 text-[11px] px-2 gap-1"
+                onClick={() => doEvolve(p, true)}
+                disabled={pl.evolveUsed || pl.ep <= 0 || pl.epUsedThisTurn}
+                title="消耗本回合 1 次进化机会，并用 1 EP 代替 1 PP；EP 每回合最多用 1 点"
+              >
+                <Sparkles className="h-3 w-3" />用EP
               </Button>
             </div>
-            <div className={`rounded-lg border px-2 py-1 flex items-center justify-between gap-1.5 ${
-              pl.ultraUsed
-                ? 'border-border/60 bg-muted/30'
-                : ultraReady
-                  ? 'border-amber-300/80 dark:border-amber-700/70 bg-amber-50/70 dark:bg-amber-950/30'
-                  : 'border-border/60 bg-muted/30'
-            }`}>
-              <div className="flex items-center gap-1 min-w-0">
-                <Star className={`h-3.5 w-3.5 shrink-0 ${ultraReady && !pl.ultraUsed ? 'text-amber-500 fill-amber-400' : 'text-muted-foreground'}`} />
-                <span className="text-[11px] text-muted-foreground truncate">
-                  {pl.ultraUsed ? '超进化已用' : ultraReady ? '超进化可用' : `第 ${unlockTurn} 回合解锁`}
-                </span>
-              </div>
-              <Button
-                size="sm" variant={ultraReady && !pl.ultraUsed ? 'default' : 'outline'}
-                className="h-7 text-[11px] px-2.5 gap-1 shrink-0"
-                onClick={() => doUltraEvolve(p)} disabled={!ultraReady || pl.ultraUsed}
-              >
-                <Star className="h-3.5 w-3.5" />超进化
-              </Button>
+          </div>
+
+          {/* 超进化点（每局 1 次，先攻 T7 / 后攻 T6 解锁） */}
+          <div className={`rounded-lg border px-2 py-1 flex items-center justify-between gap-1.5 ${
+            pl.ultraUsed
+              ? 'border-border/60 bg-muted/30'
+              : ultraReady
+                ? 'border-amber-300/80 dark:border-amber-700/70 bg-amber-50/70 dark:bg-amber-950/30'
+                : 'border-border/60 bg-muted/30'
+          }`}>
+            <div className="flex items-center gap-1 min-w-0">
+              <Star className={`h-3.5 w-3.5 shrink-0 ${ultraReady && !pl.ultraUsed ? 'text-amber-500 fill-amber-400' : 'text-muted-foreground'}`} />
+              <span className="text-[11px] text-muted-foreground truncate">
+                {pl.ultraUsed ? '超进化已用' : ultraReady ? '超进化可用' : `第 ${unlockTurn} 回合解锁`}
+              </span>
             </div>
+            <Button
+              size="sm" variant={ultraReady && !pl.ultraUsed ? 'default' : 'outline'}
+              className="h-7 text-[11px] px-2.5 gap-1 shrink-0"
+              onClick={() => doUltraEvolve(p)} disabled={!ultraReady || pl.ultraUsed}
+            >
+              <Star className="h-3.5 w-3.5" />超进化
+            </Button>
           </div>
         </CardContent>
       </Card>
@@ -584,20 +611,35 @@ export function ShadowverseBattlePage() {
           </CardHeader>
           <CardContent className="pt-0 space-y-2">
             {([0, 1] as PlayerIdx[]).map(p => (
-              <div key={p} className="flex flex-wrap items-center gap-1.5">
-                <span className={`text-xs font-semibold w-10 shrink-0 ${p === 0 ? 'text-rose-600 dark:text-rose-400' : 'text-indigo-600 dark:text-indigo-400'}`}>
-                  {playerName(p)}
-                </span>
-                {SVE_PROFESSIONS.map(prof => (
-                  <Button
-                    key={prof} size="sm"
-                    variant={config.professions[p] === prof ? 'default' : 'outline'}
-                    className="h-7 text-[11px] px-2.5"
-                    onClick={() => setProfession(p, prof)}
-                  >
-                    {prof}
-                  </Button>
-                ))}
+              <div key={p} className="space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className={`text-xs font-semibold w-10 shrink-0 ${p === 0 ? 'text-rose-600 dark:text-rose-400' : 'text-indigo-600 dark:text-indigo-400'}`}>
+                    {playerName(p)}
+                  </span>
+                  {SVE_BASE_PROFESSIONS.map(prof => (
+                    <Button
+                      key={prof} size="sm"
+                      variant={config.professions[p] === prof ? 'default' : 'outline'}
+                      className="h-7 text-[11px] px-2.5"
+                      onClick={() => setProfession(p, prof)}
+                    >
+                      {prof}
+                    </Button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 pl-10">
+                  <span className="text-[10px] text-muted-foreground shrink-0">联动 IP</span>
+                  {SVE_LINKAGE_PROFESSIONS.map(prof => (
+                    <Button
+                      key={prof} size="sm"
+                      variant={config.professions[p] === prof ? 'default' : 'outline'}
+                      className="h-7 text-[11px] px-2.5"
+                      onClick={() => setProfession(p, prof)}
+                    >
+                      {prof}
+                    </Button>
+                  ))}
+                </div>
               </div>
             ))}
           </CardContent>
@@ -626,13 +668,12 @@ export function ShadowverseBattlePage() {
             <CardDescription className="text-xs">按实体卡规则预设，数值可直接点击输入修改</CardDescription>
           </CardHeader>
           <CardContent className="pt-0">
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5">
               <SetupStepper label="初始体力" value={config.hp} min={1} max={99} onChange={v => setConfig(c => ({ ...c, hp: v }))} />
-              <SetupStepper label="先攻 EP" value={config.firstEp} max={20} onChange={v => setConfig(c => ({ ...c, firstEp: v }))} />
-              <SetupStepper label="后攻 EP" value={config.secondEp} max={20} onChange={v => setConfig(c => ({ ...c, secondEp: v }))} />
+              <SetupStepper label="后攻进化点 EP" value={config.secondEp} max={20} onChange={v => setConfig(c => ({ ...c, secondEp: v }))} />
             </div>
             <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-              规则速记：体力降至 0 判负 · 最大 PP 每回合 +1（上限 10）· 每回合最多进化 1 次（EP 先攻 2 / 后攻 3）· 超进化点每方每局 1 次，先攻第 7 回合起、后攻第 6 回合起可用，不消耗 EP。
+              规则速记：体力降至 0 判负 · 最大 PP 每回合 +1（上限 10）· <b>主动进化次数</b>每回合 1 次，先攻后攻都有；<b>进化点 EP</b> 是点数资源，只有后攻获得（先攻 0），可在进化时代替 1 PP、每回合最多用 1 点 · 超进化点每方每局 1 次，先攻第 7 回合起、后攻第 6 回合起可用，不消耗 EP。
             </p>
           </CardContent>
         </Card>
