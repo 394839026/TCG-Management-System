@@ -821,6 +821,7 @@ router.get('/card-pool', protect, async (req, res) => {
           gameType: item.gameType || [],
           itemType: item.itemType || 'card',
           cardProperty: item.cardProperty || '',
+          profession: item.profession || '',
           manaCost: item.manaCost || 0,
           keywords: item.keywords || [],
           colorIdentity: item.colorIdentity || [],
@@ -842,6 +843,7 @@ router.get('/card-pool', protect, async (req, res) => {
       if (card.keywords.length === 0 && item.keywords?.length) card.keywords = item.keywords;
       if (card.manaCost === 0 && item.manaCost) card.manaCost = item.manaCost;
       if (card.cardProperty === '' && item.cardProperty) card.cardProperty = item.cardProperty;
+      if (!card.profession && item.profession) card.profession = item.profession;
     }
 
     let cards = [...map.values()];

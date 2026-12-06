@@ -53,6 +53,7 @@ export interface PoolCard {
   gameType: string[]
   itemType: string
   cardProperty: string
+  profession?: string
   manaCost: number
   keywords: string[]
   colorIdentity: string[]

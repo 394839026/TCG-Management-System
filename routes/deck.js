@@ -13,6 +13,70 @@ const { body, validationResult } = require('express-validator');
 
 const { getPeriodStart, getPeriodEnd, updateTaskProgress } = require('../utils/taskProgress');
 
+// 影之诗进化对决构筑校验（官方规则）：
+// - 主战者：正好 1 张（存于 legend）
+// - 主卡组：40~50 张，随从/法术/护符，同名最多 3 张（存于 mainDeck）
+// - 进化卡组：最多 10 张，仅「随从·进化」，同名最多 3 张（存于 sideDeck）
+// - 职业：只能使用所选主战者职业 + 中立卡
+const validateShadowverseDeck = (deck, cardInfoById = {}) => {
+  const errors = [];
+  const warnings = [];
+  const { legend = [], mainDeck = [], sideDeck = [] } = deck;
+
+  const totalOf = (entries = []) => entries.reduce((sum, c) => sum + (Number(c.quantity) || 0), 0);
+  const infoOf = (entry) => cardInfoById[String(entry.card)] || {};
+
+  // 1. 主战者正好 1 张
+  if (totalOf(legend) !== 1) errors.push('主战者必须正好有1张');
+
+  // 2. 主卡组 40~50 张
+  const mainTotal = totalOf(mainDeck);
+  if (mainTotal < 40 || mainTotal > 50) {
+    errors.push(`主卡组需要 40~50 张（当前 ${mainTotal}）`);
+  }
+
+  // 3. 进化卡组最多 10 张，且只能放「随从·进化」
+  const evolveTotal = totalOf(sideDeck);
+  if (evolveTotal > 10) errors.push(`进化卡组最多10张（当前 ${evolveTotal}）`);
+  const nonEvolve = sideDeck.find(entry => {
+    const type = infoOf(entry).itemType || '';
+    return type && !type.includes('进化');
+  });
+  if (nonEvolve) {
+    const name = infoOf(nonEvolve).itemName || String(nonEvolve.card);
+    errors.push(`进化卡组只能放「随从·进化」，「${name}」不符合`);
+  }
+
+  // 4. 同名卡上限（主卡组与进化卡组分别按卡名统计，各≤3）
+  for (const [label, entries] of [['主卡组', mainDeck], ['进化卡组', sideDeck]]) {
+    const nameCounts = {};
+    entries.forEach(entry => {
+      const name = infoOf(entry).itemName || String(entry.card);
+      nameCounts[name] = (nameCounts[name] || 0) + (Number(entry.quantity) || 0);
+    });
+    Object.entries(nameCounts).forEach(([name, count]) => {
+      if (count > 3) errors.push(`${label}中「${name}」超过3张（当前 ${count} 张）`);
+    });
+  }
+
+  // 5. 职业限制：主卡组内所有卡必须是主战者职业或中立
+  const leaderProf = infoOf(legend[0] || {}).profession || '';
+  if (leaderProf) {
+    const illegal = mainDeck.find(entry => {
+      const p = infoOf(entry).profession || '';
+      return p && p !== '中立' && p !== leaderProf;
+    });
+    if (illegal) {
+      const name = infoOf(illegal).itemName || String(illegal.card);
+      errors.push(`「${name}」的职业与主战者「${leaderProf}」不符`);
+    }
+  } else {
+    warnings.push('未能确定主战者职业，跳过职业一致性校验');
+  }
+
+  return { isValid: errors.length === 0, errors, warnings };
+};
+
 const validateRuneDeck = (deck, nameByCard = {}) => {
   const errors = [];
   const warnings = [];
@@ -179,6 +243,24 @@ async function getCardNameMap(deck) {
   return Object.fromEntries(cards.map(card => [String(card._id), card.itemName]));
 }
 
+// 按卡牌 ID 获取完整信息（名称/类型/职业），供影之诗构筑校验使用
+async function getCardInfoMap(deck) {
+  const ids = [...new Set(
+    [...(deck.legend || []), ...(deck.mainDeck || []), ...(deck.sideDeck || [])]
+      .map(entry => String(entry?.card || ''))
+      .filter(id => id && id !== 'undefined' && id !== 'null')
+  )];
+  if (ids.length === 0) return {};
+  const cards = await InventoryItem.find({ _id: { $in: ids } })
+    .select('itemName itemType profession')
+    .lean();
+  return Object.fromEntries(cards.map(card => [String(card._id), {
+    itemName: card.itemName,
+    itemType: card.itemType,
+    profession: card.profession || '',
+  }]));
+}
+
 // @route   POST /api/decks
 // @desc    创建卡组
 // @access  Private
@@ -199,14 +281,23 @@ router.post('/', protect, [
     const useInventory = req.body.builtFromInventory === true;
     console.log('解析后的游戏类型:', game);
     
-    // 符文战场验证
+    // 按游戏类型执行对应的构筑校验
     if (game === 'rune') {
       const nameByCard = await getCardNameMap({ legend, mainDeck, sideDeck, battlefield, runes, tokens });
       const validation = validateRuneDeck({ legend, mainDeck, sideDeck, battlefield, runes, tokens }, nameByCard);
       if (!validation.isValid) {
-        return res.status(400).json({ 
+        return res.status(400).json({
           errors: validation.errors.map(msg => ({ msg })),
-          warnings: validation.warnings 
+          warnings: validation.warnings
+        });
+      }
+    } else if (game === 'shadowverse-evolve') {
+      const cardInfoById = await getCardInfoMap({ legend, mainDeck, sideDeck });
+      const validation = validateShadowverseDeck({ legend, mainDeck, sideDeck }, cardInfoById);
+      if (!validation.isValid) {
+        return res.status(400).json({
+          errors: validation.errors.map(msg => ({ msg })),
+          warnings: validation.warnings
         });
       }
     }
@@ -441,6 +532,21 @@ router.put('/:id', protect, abac({ resource: 'deck', actions: ['write'] }), asyn
         });
       }
       console.log('验证通过');
+    } else if (effectiveGame === 'shadowverse-evolve') {
+      console.log('验证影之诗进化对决卡组');
+      const nextDeck = {
+        legend: legend !== undefined ? legend : deck.legend,
+        mainDeck: mainDeck !== undefined ? mainDeck : deck.mainDeck,
+        sideDeck: sideDeck !== undefined ? sideDeck : deck.sideDeck,
+      };
+      const cardInfoById = await getCardInfoMap(nextDeck);
+      const validation = validateShadowverseDeck(nextDeck, cardInfoById);
+      if (!validation.isValid) {
+        return res.status(400).json({
+          errors: validation.errors.map(msg => ({ msg })),
+          warnings: validation.warnings
+        });
+      }
     }
 
     // 更新字段 - 使用更宽松的判断

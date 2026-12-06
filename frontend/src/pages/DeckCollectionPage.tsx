@@ -11,6 +11,7 @@ import { inventoryService } from '@/services/inventory'
 import { toast } from 'sonner'
 import { DeckFormDialog } from '@/components/decks/DeckFormDialog'
 import { DeckBuilderWizard } from '@/components/decks/DeckBuilderWizard'
+import { ShadowverseBuilderWizard } from '@/components/decks/ShadowverseBuilderWizard'
 import { useAuth } from '@/contexts/AuthContext'
 import { proxiedImageUrl } from '@/lib/image'
 
@@ -22,11 +23,11 @@ const GAME_TYPES: Record<string, string> = {
 }
 
 // 当前支持构筑的 IP（其余 IP 显示但不可选）
-const BUILDABLE_GAMES = ['rune']
+const BUILDABLE_GAMES = ['rune', 'shadowverse-evolve']
 
 const IP_OPTIONS = [
   { id: 'rune', name: '符文战场', desc: '传奇 / 主卡组 / 符文 / 战场 / 备牌', available: true },
-  { id: 'shadowverse-evolve', name: '影之诗进化对决', desc: '即将支持构筑', available: false },
+  { id: 'shadowverse-evolve', name: '影之诗进化对决', desc: '主战者 / 主卡组 40~50 / 进化卡组 ≤10', available: true },
   { id: 'digimon', name: '数码宝贝', desc: '即将支持构筑', available: false },
   { id: 'pokemon', name: '宝可梦', desc: '即将支持构筑', available: false },
 ]
@@ -75,6 +76,7 @@ export function DeckCollectionPage() {
   const [deletingDeckId, setDeletingDeckId] = useState<string | null>(null)
   const [wizardOpen, setWizardOpen] = useState(false)
   const [wizardDeck, setWizardDeck] = useState<Deck | null>(null)
+  const [wizardGame, setWizardGame] = useState<string>('rune')
   const [ipSelectOpen, setIpSelectOpen] = useState(false)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -177,8 +179,9 @@ export function DeckCollectionPage() {
     setFormOpen(true)
   }
 
-  const openWizard = (deck: Deck | null = null) => {
+  const openWizard = (deck: Deck | null = null, game: string = 'rune') => {
     setWizardDeck(deck)
+    setWizardGame(deck?.game || game)
     setWizardOpen(true)
   }
 
@@ -194,7 +197,7 @@ export function DeckCollectionPage() {
       toast.info('该 IP 的构筑功能即将开放')
       return
     }
-    openWizard(null)
+    openWizard(null, game)
   }
 
   const currentUserId = user?._id || user?.id
@@ -470,15 +473,27 @@ export function DeckCollectionPage() {
       {wizardOpen && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-background p-4 md:p-8">
           <div className="mx-auto max-w-6xl">
-            <DeckBuilderWizard
-              deck={wizardDeck}
-              onCancel={() => { setWizardOpen(false); setWizardDeck(null) }}
-              onDone={() => {
-                setWizardOpen(false)
-                setWizardDeck(null)
-                queryClient.invalidateQueries({ queryKey: ['decks'] })
-              }}
-            />
+            {wizardGame === 'shadowverse-evolve' ? (
+              <ShadowverseBuilderWizard
+                deck={wizardDeck}
+                onCancel={() => { setWizardOpen(false); setWizardDeck(null) }}
+                onDone={() => {
+                  setWizardOpen(false)
+                  setWizardDeck(null)
+                  queryClient.invalidateQueries({ queryKey: ['decks'] })
+                }}
+              />
+            ) : (
+              <DeckBuilderWizard
+                deck={wizardDeck}
+                onCancel={() => { setWizardOpen(false); setWizardDeck(null) }}
+                onDone={() => {
+                  setWizardOpen(false)
+                  setWizardDeck(null)
+                  queryClient.invalidateQueries({ queryKey: ['decks'] })
+                }}
+              />
+            )}
           </div>
         </div>
       )}
