@@ -13,6 +13,11 @@ const TradeListing = require('../models/TradeListing');
 const Deck = require('../models/Deck');
 
 const { getPeriodStart, getPeriodEnd, updateTaskProgress } = require('../utils/taskProgress');
+const { SVE_LINKAGE_IP_SETS } = require('../utils/constants');
+
+// 影之诗职业筛选项：普通职业 + 联动 IP 名（按对应卡盒聚合）
+const SVE_PROFESSIONS = ['龙族', '皇家', '妖精', '巫师', '梦魇', '主教', '中立'];
+const SVE_LINKAGE_IPS = Object.keys(SVE_LINKAGE_IP_SETS);
 
 router.get('/', protect, async (req, res) => {
   try {
@@ -111,12 +116,23 @@ router.get('/', protect, async (req, res) => {
       }
     }
 
-    // 影之诗职业（无职业概念的游戏不使用该字段）
+    // 影之诗职业/联动筛选（无职业概念的游戏不使用该字段）
+    // 普通职业按 profession 字段；联动 IP 名按同一 IP 的卡盒 setName 聚合；两类混选为并集
     if (profession && profession !== 'all') {
-      if (profession.includes(',')) {
-        query.profession = { $in: profession.split(',') };
-      } else {
-        query.profession = profession;
+      const values = String(profession).split(',').filter(Boolean);
+      const normalProfessions = values.filter(v => SVE_PROFESSIONS.includes(v));
+      const linkageSets = [];
+      values.filter(v => SVE_LINKAGE_IPS.includes(v)).forEach(ip => {
+        linkageSets.push(...SVE_LINKAGE_IP_SETS[ip]);
+      });
+      const professionClauses = [];
+      if (normalProfessions.length) professionClauses.push({ gameType: 'shadowverse-evolve', profession: { $in: normalProfessions } });
+      if (linkageSets.length) professionClauses.push({ gameType: 'shadowverse-evolve', setName: { $in: [...new Set(linkageSets)] } });
+      if (professionClauses.length === 1) {
+        Object.assign(query, professionClauses[0]);
+      } else if (professionClauses.length > 1) {
+        // 职业内部为并集；用 $and 承载以免覆盖 search 使用的 $or
+        query.$and = (query.$and || []).concat([{ $or: professionClauses }]);
       }
     }
 
