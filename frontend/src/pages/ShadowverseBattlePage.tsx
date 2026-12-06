@@ -16,7 +16,7 @@ import {
  * 只记录对局关键数值，不统计手牌 / 卡组 / 场面随从。
  * 规则要点（参考官方 Play Guide 与实体规则书）：
  * - 主战者体力初始 20，降至 0 以下判负
- * - PP 每回合最大 +1（上限 10），回合开始时剩余 PP 回满
+ * - PP：先攻第 1 回合 1 点，后攻第 1 回合 2 点；之后每回合最大 +1（上限 10），回合开始时剩余 PP 回满
  * - 主动进化次数：每回合 1 次，先攻后攻都有，是本回合的「次数」资源
  * - 进化点 EP：是可消耗的「点数」资源，只有后攻获得（先攻 0 点）；
  *   支付进化费用时可代替 1 点 PP，每回合最多用 1 点，用完即少
@@ -118,7 +118,7 @@ export function ShadowverseBattlePage() {
   const [battle, setBattle] = useState<SveBattleState>({
     players: [
       { hp: 20, maxPp: 0, pp: 0, ep: 3, turns: 0, evolveUsed: false, epUsedThisTurn: false, ultraUsed: false },
-      { hp: 20, maxPp: 0, pp: 0, ep: 0, turns: 1, evolveUsed: false, epUsedThisTurn: false, ultraUsed: false },
+      { hp: 20, maxPp: 1, pp: 1, ep: 0, turns: 1, evolveUsed: false, epUsedThisTurn: false, ultraUsed: false },
     ],
     active: 1, first: 1, professions: ['龙族', '妖精'],
   })
@@ -179,13 +179,13 @@ export function ShadowverseBattlePage() {
   }
 
   const startBattle = () => {
-    // 先攻无进化点；只有后攻获得 EP（实体卡规则）
-    const mk = (ep: number, turns: number): SvePlayerState => ({
-      hp: config.hp, maxPp: 0, pp: 0, ep, turns, evolveUsed: false, epUsedThisTurn: false, ultraUsed: false,
+    // 先攻无进化点、开局 1 PP；只有后攻获得 EP（实体卡规则）
+    const mk = (ep: number, turns: number, isFirst: boolean): SvePlayerState => ({
+      hp: config.hp, maxPp: isFirst ? 1 : 0, pp: isFirst ? 1 : 0, ep, turns, evolveUsed: false, epUsedThisTurn: false, ultraUsed: false,
     })
     const players: [SvePlayerState, SvePlayerState] = config.first === 0
-      ? [mk(0, 1), mk(config.secondEp, 0)]
-      : [mk(config.secondEp, 0), mk(0, 1)]
+      ? [mk(0, 1, true), mk(config.secondEp, 0, false)]
+      : [mk(config.secondEp, 0, false), mk(0, 1, true)]
     const initial: SveBattleState = {
       players, active: config.first, first: config.first, professions: [...config.professions] as [string, string],
     }
@@ -276,7 +276,8 @@ export function ShadowverseBattlePage() {
     commit(prev => {
       const players = [...prev.players] as [SvePlayerState, SvePlayerState]
       const np = players[next]
-      const newMaxPp = Math.min(10, np.maxPp + 1)
+      // 后攻首次行动直接获得 2 PP（先攻第 1 回合 1 PP，之后双方每回合 +1）
+      const newMaxPp = Math.min(10, np.turns === 0 && np.maxPp === 0 ? 2 : np.maxPp + 1)
       players[next] = {
         ...np, maxPp: newMaxPp, pp: newMaxPp, turns: np.turns + 1,
         evolveUsed: false, epUsedThisTurn: false,
@@ -673,7 +674,7 @@ export function ShadowverseBattlePage() {
               <SetupStepper label="后攻进化点 EP" value={config.secondEp} max={20} onChange={v => setConfig(c => ({ ...c, secondEp: v }))} />
             </div>
             <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-              规则速记：体力降至 0 判负 · 最大 PP 每回合 +1（上限 10）· <b>主动进化次数</b>每回合 1 次，先攻后攻都有；<b>进化点 EP</b> 是点数资源，只有后攻获得（先攻 0），可在进化时代替 1 PP、每回合最多用 1 点 · 超进化点每方每局 1 次，先攻第 7 回合起、后攻第 6 回合起可用，不消耗 EP。
+              规则速记：体力降至 0 判负 · <b>先攻开局 1 PP、后攻第 1 回合 2 PP</b>，之后最大 PP 每回合 +1（上限 10）· <b>主动进化次数</b>每回合 1 次，先攻后攻都有；<b>进化点 EP</b> 是点数资源，只有后攻获得（先攻 0），可在进化时代替 1 PP、每回合最多用 1 点 · 超进化点每方每局 1 次，先攻第 7 回合起、后攻第 6 回合起可用，不消耗 EP。
             </p>
           </CardContent>
         </Card>
