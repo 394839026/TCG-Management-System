@@ -50,9 +50,10 @@ const isEvolveCardType = (type = '') => type.includes('进化') || type.includes
 const SVE_LINKAGE_PREFIXES = ['CP', 'CSD', 'DSD', 'ETD']
 const isSveLinkageSet = (setName = '') => SVE_LINKAGE_PREFIXES.some(p => setName.startsWith(p))
 // 同一联动 IP 可互通的卡盒（与后端 utils/constants.js 保持一致）
+// ECP 为对应 CP 盒的补强盒（不含主战者），归入同一 IP
 const SVE_LINKAGE_IP_SETS: Record<string, string[]> = {
-  '赛马娘': ['CP01', 'CSD01'],
-  '偶像大师': ['CP02', 'CSD02a', 'CSD02b', 'CSD02c'],
+  '赛马娘': ['CP01', 'CSD01', 'ECP01'],
+  '偶像大师': ['CP02', 'CSD02a', 'CSD02b', 'CSD02c', 'ECP02'],
   '卡片战斗先导者': ['CP03', 'CSD03a', 'CSD03b'],
   '公主连结': ['CP04'],
 }

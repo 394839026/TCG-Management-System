@@ -50,10 +50,11 @@ const isGameVisible = (gameType) => !gameType || !HIDDEN_GAMES.includes(gameType
 const SVE_LINKAGE_PREFIXES = ['CP', 'CSD', 'DSD', 'ETD'];
 
 // 同一联动 IP 可互通的卡盒集合（按实际联动企划归类；setName 精确匹配）
+// ECP 系列为对应 CP 盒的补强盒（不含主战者），归入同一 IP 供主卡组/进化卡组使用
 // 未列入映射的联动盒按「自身单独一盒」处理（即只能用同 setName 的卡）
 const SVE_LINKAGE_IP_SETS = {
-  '赛马娘': ['CP01', 'CSD01'],
-  '偶像大师': ['CP02', 'CSD02a', 'CSD02b', 'CSD02c'],
+  '赛马娘': ['CP01', 'CSD01', 'ECP01'],
+  '偶像大师': ['CP02', 'CSD02a', 'CSD02b', 'CSD02c', 'ECP02'],
   '卡片战斗先导者': ['CP03', 'CSD03a', 'CSD03b'],
   '公主连结': ['CP04'],
 };
