@@ -537,7 +537,7 @@ export function InventoryPage() {
           </div>
 
           {/* Active filters */}
-          {(filters.rarity.length > 0 || filters.rarityCode.length > 0 || filters.setName || filters.itemType.length > 0 || filters.priceMin || filters.priceMax) && (
+          {(filters.rarity.length > 0 || filters.rarityCode.length > 0 || filters.setName || filters.itemType.length > 0 || filters.profession.length > 0 || filters.priceMin || filters.priceMax) && (
             <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t">
               <Badge variant="outline" className="flex items-center gap-1">
                 <SlidersHorizontal className="w-3 h-3" />
@@ -557,6 +557,9 @@ export function InventoryPage() {
               )}
               {filters.itemType.map(t => (
                 <Badge key={t} variant="secondary">类型: {getItemTypeDisplay(t)}</Badge>
+              ))}
+              {filters.profession.map(p => (
+                <Badge key={p} variant="secondary">职业/联动: {p}</Badge>
               ))}
               {filters.priceMin && (
                 <Badge key="priceMin" variant="secondary">最低: ¥{filters.priceMin}</Badge>

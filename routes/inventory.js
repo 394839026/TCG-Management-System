@@ -6,7 +6,11 @@ const xlsx = require('xlsx');
 const InventoryItem = require('../models/Inventory');
 const User = require('../models/User');
 const { protect, authorize } = require('../middleware/auth');
-const { HIDDEN_GAMES } = require('../utils/constants');
+const { HIDDEN_GAMES, SVE_LINKAGE_IP_SETS } = require('../utils/constants');
+
+// 影之诗职业筛选项：普通职业(职业主战可用) + 联动 IP 名（按对应卡盒聚合）
+const SVE_PROFESSIONS = ['龙族', '皇家', '妖精', '巫师', '梦魇', '主教', '中立'];
+const SVE_LINKAGE_IPS = Object.keys(SVE_LINKAGE_IP_SETS);
 
 const excelUpload = multer({
   storage: multer.memoryStorage(),
@@ -48,7 +52,7 @@ const imageUpload = multer({
 
 router.get('/', protect, async (req, res) => {
   try {
-    const { itemType, search, sort = 'createdAt', order = 'desc', page = 1, limit = 50, rarity, gameType, priceMin, priceMax, showZeroQuantity, version, cardProperty, colorIdentity, allTemplates } = req.query;
+    const { itemType, search, sort = 'createdAt', order = 'desc', page = 1, limit = 50, rarity, gameType, priceMin, priceMax, showZeroQuantity, version, cardProperty, colorIdentity, profession, allTemplates } = req.query;
     
     // 如果请求获取所有模板（allTemplates=true），则查找 isTemplate 为 true 的
     const query = {};
@@ -113,6 +117,25 @@ router.get('/', protect, async (req, res) => {
         query.colorIdentity = { $in: colorIdentity.split(',') };
       } else {
         query.colorIdentity = colorIdentity;
+      }
+    }
+
+    // 职业/联动筛选（影之诗进化对决）：普通职业按 profession 字段，联动 IP 按对应卡盒 setName 聚合；两类为并集
+    if (profession && profession !== 'all') {
+      const values = String(profession).split(',').filter(Boolean);
+      const normalProfessions = values.filter(v => SVE_PROFESSIONS.includes(v));
+      const linkageSets = [];
+      values.filter(v => SVE_LINKAGE_IPS.includes(v)).forEach(ip => {
+        linkageSets.push(...SVE_LINKAGE_IP_SETS[ip]);
+      });
+      const professionClauses = [];
+      if (normalProfessions.length) professionClauses.push({ gameType: 'shadowverse-evolve', profession: { $in: normalProfessions } });
+      if (linkageSets.length) professionClauses.push({ gameType: 'shadowverse-evolve', setName: { $in: [...new Set(linkageSets)] } });
+      if (professionClauses.length === 1) {
+        Object.assign(query, professionClauses[0]);
+      } else if (professionClauses.length > 1) {
+        // 职业内部为并集；用 $and 承载以免覆盖 search 使用的 $or
+        query.$and = (query.$and || []).concat([{ $or: professionClauses }]);
       }
     }
 

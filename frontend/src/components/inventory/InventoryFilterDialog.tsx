@@ -125,6 +125,8 @@ const cardPropertyOptions = [
 ];
 
 const professionOptions = ['龙族', '皇家', '妖精', '巫师', '梦魇', '主教', '中立'];
+// 联动 IP 作为职业筛选的扩展项：按同一 IP 的卡盒聚合筛选（与后端 SVE_LINKAGE_IP_SETS 一致）
+const linkageProfessionOptions = ['赛马娘', '偶像大师', '卡片战斗先导者', '公主连结'];
 
 const colorIdentityOptions = [
   { value: 'red', label: '红', color: 'bg-red-500' },
@@ -456,28 +458,55 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
             </div>
           )}
 
-          {/* 职业筛选：影之诗进化对决没有色组 */}
+          {/* 职业筛选：影之诗进化对决没有色组；联动 IP 作为扩展项按卡盒聚合 */}
           {activeGame === 'shadowverse-evolve' && (
-            <div>
-              <h4 className="font-medium mb-3">职业</h4>
-              <div className="flex flex-wrap gap-2">
-                {professionOptions.map((profession) => (
-                  <label
-                    key={profession}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
-                      filters.profession.includes(profession)
-                        ? 'bg-primary text-white'
-                        : 'bg-muted hover:bg-muted/80'
-                    }`}
-                  >
-                    <Checkbox
-                      checked={filters.profession.includes(profession)}
-                      onChange={() => toggleOption('profession', profession)}
-                      className="sr-only"
-                    />
-                    {profession}
-                  </label>
-                ))}
+            <div className="space-y-4">
+              <div>
+                <h4 className="font-medium mb-3">职业</h4>
+                <div className="flex flex-wrap gap-2">
+                  {professionOptions.map((profession) => (
+                    <label
+                      key={profession}
+                      className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
+                        filters.profession.includes(profession)
+                          ? 'bg-primary text-white'
+                          : 'bg-muted hover:bg-muted/80'
+                      }`}
+                    >
+                      <Checkbox
+                        checked={filters.profession.includes(profession)}
+                        onChange={() => toggleOption('profession', profession)}
+                        className="sr-only"
+                      />
+                      {profession}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <h4 className="font-medium mb-3 flex items-center gap-2">
+                  联动 IP
+                  <span className="text-xs font-normal text-muted-foreground">按对应卡盒整体筛选</span>
+                </h4>
+                <div className="flex flex-wrap gap-2">
+                  {linkageProfessionOptions.map((profession) => (
+                    <label
+                      key={profession}
+                      className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors border ${
+                        filters.profession.includes(profession)
+                          ? 'bg-primary text-white border-primary'
+                          : 'bg-muted hover:bg-muted/80 border-transparent'
+                      }`}
+                    >
+                      <Checkbox
+                        checked={filters.profession.includes(profession)}
+                        onChange={() => toggleOption('profession', profession)}
+                        className="sr-only"
+                      />
+                      {profession}
+                    </label>
+                  ))}
+                </div>
               </div>
             </div>
           )}
