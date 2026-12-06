@@ -43,6 +43,9 @@ const EVOLVE_MAX = 10
 
 const totalOf = (entries: DeckEntry[]) => entries.reduce((sum, e) => sum + (e.quantity || 0), 0)
 
+// 进化卡组允许的标签：含「进化」或「上级」（随从·进化/护符·进化/随从·上级/法术·上级）
+const isEvolveCardType = (type = '') => type.includes('进化') || type.includes('上级')
+
 export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
   const [step, setStep] = useState(1)
   const [name, setName] = useState(deck?.name || '')
@@ -157,14 +160,14 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
       // 按步骤限定卡牌类型
       if (currentStep.key === 'leader' && card.itemType !== '主战者') return false
       if (currentStep.key === 'mainDeck') {
-        if (card.itemType === '主战者' || card.itemType.includes('进化') || card.itemType.includes('代币')) return false
-        // 「其他」标签卡归入 TOKEN，不放主卡组
+        // 进化/上级卡归入进化卡组，代币与其他卡分别归入 TOKEN，均不放主卡组
+        if (card.itemType === '主战者' || isEvolveCardType(card.itemType) || card.itemType.includes('代币')) return false
         if (card.itemType === '其他') return false
         if (!['随从', '法术', '护符'].some(t => card.itemType.startsWith(t))) return false
       }
       if (currentStep.key === 'evolveDeck') {
-        // 进化卡组仅「随从·进化」
-        if (!card.itemType.includes('进化')) return false
+        // 进化卡组允许「随从·进化/护符·进化/随从·上级/法术·上级」
+        if (!isEvolveCardType(card.itemType)) return false
       }
       if (currentStep.key === 'token') {
         // TOKEN 收纳「其他」标签卡
@@ -363,7 +366,7 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
           )}
           {currentStep.key === 'evolveDeck' && (
             <p className="text-xs text-primary flex items-center gap-1">
-              <Info className="w-3 h-3" />进化卡组仅可放入「随从·进化」，最多 {EVOLVE_MAX} 张，同名最多 {MAX_COPIES} 张
+              <Info className="w-3 h-3" />进化卡组可放入「随从·进化/护符·进化/随从·上级/法术·上级」，最多 {EVOLVE_MAX} 张，同名最多 {MAX_COPIES} 张
             </p>
           )}
           {currentStep.key === 'token' && (

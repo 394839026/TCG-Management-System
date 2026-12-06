@@ -16,8 +16,10 @@ const { getPeriodStart, getPeriodEnd, updateTaskProgress } = require('../utils/t
 // 影之诗进化对决构筑校验（官方规则）：
 // - 主战者：正好 1 张（存于 legend）
 // - 主卡组：40~50 张，随从/法术/护符，同名最多 3 张（存于 mainDeck）
-// - 进化卡组：最多 10 张，仅「随从·进化」，同名最多 3 张（存于 sideDeck）
+// - 进化卡组：最多 10 张，允许「随从·进化」「护符·进化」「随从·上级」「法术·上级」（含「进化」或「上级」标签），同名最多 3 张（存于 sideDeck）
 // - 职业：只能使用所选主战者职业 + 中立卡
+// 进化卡组允许的标签：含「进化」或「上级」
+const isEvolveCardType = (type = '') => type.includes('进化') || type.includes('上级');
 const validateShadowverseDeck = (deck, cardInfoById = {}) => {
   const errors = [];
   const warnings = [];
@@ -29,7 +31,7 @@ const validateShadowverseDeck = (deck, cardInfoById = {}) => {
   // 1. 主战者正好 1 张
   if (totalOf(legend) !== 1) errors.push('主战者必须正好有1张');
 
-  // 2. 主卡组 40~50 张；「其他」标签卡归入 TOKEN，不得放进主卡组
+  // 2. 主卡组 40~50 张；「其他」标签卡归入 TOKEN，进化/上级标签卡归入进化卡组，均不得放进主卡组
   const mainTotal = totalOf(mainDeck);
   if (mainTotal < 40 || mainTotal > 50) {
     errors.push(`主卡组需要 40~50 张（当前 ${mainTotal}）`);
@@ -39,17 +41,22 @@ const validateShadowverseDeck = (deck, cardInfoById = {}) => {
     const name = infoOf(otherInMain).itemName || String(otherInMain.card);
     errors.push(`「${name}」属于「其他」标签，应放入 TOKEN 而非主卡组`);
   }
+  const evolveInMain = mainDeck.find(entry => isEvolveCardType(infoOf(entry).itemType));
+  if (evolveInMain) {
+    const name = infoOf(evolveInMain).itemName || String(evolveInMain.card);
+    errors.push(`「${name}」属于进化/上级卡，应放入进化卡组而非主卡组`);
+  }
 
-  // 3. 进化卡组最多 10 张，且只能放「随从·进化」
+  // 3. 进化卡组最多 10 张，且只能放含「进化」或「上级」标签的卡（随从·进化/护符·进化/随从·上级/法术·上级）
   const evolveTotal = totalOf(sideDeck);
   if (evolveTotal > 10) errors.push(`进化卡组最多10张（当前 ${evolveTotal}）`);
   const nonEvolve = sideDeck.find(entry => {
     const type = infoOf(entry).itemType || '';
-    return type && !type.includes('进化');
+    return type && !isEvolveCardType(type);
   });
   if (nonEvolve) {
     const name = infoOf(nonEvolve).itemName || String(nonEvolve.card);
-    errors.push(`进化卡组只能放「随从·进化」，「${name}」不符合`);
+    errors.push(`进化卡组只能放「随从·进化/护符·进化/随从·上级/法术·上级」，「${name}」不符合`);
   }
 
   // 4. 同名卡上限（主卡组与进化卡组分别按卡名统计，各≤3）
