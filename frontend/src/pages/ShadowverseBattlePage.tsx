@@ -6,42 +6,46 @@ import { Separator } from '@/components/ui/separator'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import {
-  Swords, Heart, Zap, Sparkles, Layers, BookOpen, Crown, RotateCcw, Minus, Plus,
+  Swords, Heart, Zap, Sparkles, Crown, RotateCcw, Minus, Plus,
   ArrowLeft, Check, Maximize, Minimize, History, Undo2, Redo2, Clock, ChevronRight,
-  Shield, Play, Flag,
+  Flag, Play, Star,
 } from 'lucide-react'
 
 /**
  * 影之诗进化对决（实体卡 SVE）对战计分工具。
+ * 只记录对局关键数值，不统计手牌 / 卡组 / 场面随从。
  * 规则要点（参考官方 Play Guide 与实体规则书）：
  * - 主战者体力初始 20，降至 0 以下判负
  * - PP 每回合最大 +1（上限 10），回合开始时剩余 PP 回满
- * - EP 进化点：先攻 2 / 后攻 3（可在设置中调整），每回合最多进化 1 次
- * - 初始手牌 4 张，先攻第一回合不抽牌；手牌上限 7（结束阶段弃至 7）
- * - 卡组 40~50 张，抽空判负；场上面板记录随从数量
+ * - EP 进化点：先攻 2 / 后攻 3，每回合最多进化 1 次
+ * - 超进化点：每方每局 1 次；先攻从第 7 回合起、后攻从第 6 回合起可用；
+ *   不消耗 EP，也不占用当回合的普通进化次数
+ * - 双方各自记录当前回合数：先攻方先行动，因此始终领先后攻方 1 回合
  *
  * 纯前端状态，不做持久化（与符文战场工具一致）。
  */
 
 type PlayerIdx = 0 | 1
-type NumField = 'hp' | 'maxPp' | 'pp' | 'ep' | 'hand' | 'deck' | 'board'
+type NumField = 'hp' | 'maxPp' | 'pp' | 'ep'
+
+/** 与卡册职业筛选保持同一套命名 */
+const SVE_PROFESSIONS = ['龙族', '皇家', '妖精', '巫师', '梦魇', '主教', '中立'] as const
 
 interface SvePlayerState {
   hp: number
   maxPp: number
   pp: number
   ep: number
-  hand: number
-  deck: number
-  board: number
+  turns: number
   evolveUsed: boolean
+  ultraUsed: boolean
 }
 
 interface SveBattleState {
   players: [SvePlayerState, SvePlayerState] // 0=对手，1=我方
-  turn: number
   active: PlayerIdx
   first: PlayerIdx
+  professions: [string, string]
 }
 
 interface SveAction {
@@ -57,14 +61,15 @@ interface SetupConfig {
   hp: number
   firstEp: number
   secondEp: number
-  hand: number
-  deck: number
+  professions: [string, string]
 }
 
 const FIELD_LABELS: Record<NumField, string> = {
   hp: '主战者体力', maxPp: '最大PP', pp: '剩余PP', ep: '进化点',
-  hand: '手牌', deck: '卡组', board: '场面随从',
 }
+
+/** 超进化最早可用回合：先攻第 7 回合，后攻第 6 回合 */
+const ultraUnlockTurn = (isFirst: boolean) => (isFirst ? 7 : 6)
 
 const ACCENTS: Record<string, { text: string; border: string; hover: string; fill: string }> = {
   rose: {
@@ -104,14 +109,14 @@ const playerName = (p: PlayerIdx) => (p === 0 ? '对手' : '我方')
 export function ShadowverseBattlePage() {
   const [step, setStep] = useState<'setup' | 'battle'>('setup')
   const [config, setConfig] = useState<SetupConfig>({
-    first: 1, hp: 20, firstEp: 2, secondEp: 3, hand: 4, deck: 40,
+    first: 1, hp: 20, firstEp: 2, secondEp: 3, professions: ['龙族', '妖精'],
   })
   const [battle, setBattle] = useState<SveBattleState>({
     players: [
-      { hp: 20, maxPp: 0, pp: 0, ep: 2, hand: 4, deck: 36, board: 0, evolveUsed: false },
-      { hp: 20, maxPp: 0, pp: 0, ep: 2, hand: 4, deck: 36, board: 0, evolveUsed: false },
+      { hp: 20, maxPp: 0, pp: 0, ep: 2, turns: 0, evolveUsed: false, ultraUsed: false },
+      { hp: 20, maxPp: 0, pp: 0, ep: 2, turns: 1, evolveUsed: false, ultraUsed: false },
     ],
-    turn: 1, active: 1, first: 1,
+    active: 1, first: 1, professions: ['龙族', '妖精'],
   })
   const [actions, setActions] = useState<SveAction[]>([])
   const [historyIndex, setHistoryIndex] = useState(-1)
@@ -170,14 +175,15 @@ export function ShadowverseBattlePage() {
   }
 
   const startBattle = () => {
-    const mk = (ep: number): SvePlayerState => ({
-      hp: config.hp, maxPp: 0, pp: 0, ep, hand: config.hand, deck: Math.max(0, config.deck - config.hand),
-      board: 0, evolveUsed: false,
+    const mk = (ep: number, turns: number): SvePlayerState => ({
+      hp: config.hp, maxPp: 0, pp: 0, ep, turns, evolveUsed: false, ultraUsed: false,
     })
     const players: [SvePlayerState, SvePlayerState] = config.first === 0
-      ? [mk(config.firstEp), mk(config.secondEp)]
-      : [mk(config.secondEp), mk(config.firstEp)]
-    const initial: SveBattleState = { players, turn: 1, active: config.first, first: config.first }
+      ? [mk(config.firstEp, 1), mk(config.secondEp, 0)]
+      : [mk(config.secondEp, 0), mk(config.firstEp, 1)]
+    const initial: SveBattleState = {
+      players, active: config.first, first: config.first, professions: [...config.professions] as [string, string],
+    }
     initialRef.current = initial
     battleRef.current = initial
     setBattle(initial)
@@ -214,11 +220,12 @@ export function ShadowverseBattlePage() {
 
   const setValue = (p: PlayerIdx, field: NumField, raw: number) => {
     const who = playerName(p)
+    const clamped = clampValue(field, raw, battleRef.current, p)
     commit(prev => {
       const players = [...prev.players] as [SvePlayerState, SvePlayerState]
-      players[p] = { ...players[p], [field]: clampValue(field, raw, prev, p) }
+      players[p] = { ...players[p], [field]: clamped }
       return { ...prev, players }
-    }, `${who} ${FIELD_LABELS[field]} → ${clampValue(field, raw, battleRef.current, p)}`, who)
+    }, `${who} ${FIELD_LABELS[field]} → ${clamped}`, who)
   }
 
   const bumpValue = (p: PlayerIdx, field: NumField, delta: number) => {
@@ -236,20 +243,31 @@ export function ShadowverseBattlePage() {
     }, `${who} 进化随从（消耗 1 EP）`, who)
   }
 
+  const doUltraEvolve = (p: PlayerIdx) => {
+    const prev = battleRef.current
+    const pl = prev.players[p]
+    const unlockTurn = ultraUnlockTurn(prev.first === p)
+    if (pl.ultraUsed || pl.turns < unlockTurn) return
+    const who = playerName(p)
+    commit(() => {
+      const players = [...prev.players] as [SvePlayerState, SvePlayerState]
+      players[p] = { ...players[p], ultraUsed: true }
+      return { ...prev, players }
+    }, `${who} 超进化（第 ${pl.turns} 回合 · 每局 1 次）`, who)
+  }
+
   const endTurn = () => {
     const current = battleRef.current
     const next = (current.active === 0 ? 1 : 0) as PlayerIdx
     commit(prev => {
       const players = [...prev.players] as [SvePlayerState, SvePlayerState]
-      const cur = players[next]
-      const newMaxPp = Math.min(10, cur.maxPp + 1)
-      const deckOut = cur.deck <= 0
-      const newDeck = Math.max(0, cur.deck - 1)
+      const np = players[next]
+      const newMaxPp = Math.min(10, np.maxPp + 1)
       players[next] = {
-        ...cur, maxPp: newMaxPp, pp: newMaxPp, hand: cur.hand + 1, deck: newDeck, evolveUsed: false,
+        ...np, maxPp: newMaxPp, pp: newMaxPp, turns: np.turns + 1, evolveUsed: false,
       }
-      return { ...prev, players, turn: prev.turn + 1, active: next }
-    }, `结束回合 → 轮到${playerName(next)} · 第 ${current.turn + 1} 回合`, playerName(current.active))
+      return { ...prev, players, active: next }
+    }, `结束回合 → ${playerName(next)} 第 ${current.players[next].turns + 1} 回合`, playerName(current.active))
   }
 
   const rollDice = () => {
@@ -317,7 +335,7 @@ export function ShadowverseBattlePage() {
   }
 
   const StatBox = ({
-    label, value, field, p, icon: Icon, accent, compact = true, warn = false,
+    label, value, field, p, icon: Icon, accent, compact = true,
   }: {
     label: string
     value: number
@@ -326,13 +344,11 @@ export function ShadowverseBattlePage() {
     icon: ReactNode
     accent: string
     compact?: boolean
-    warn?: boolean
   }) => (
     <div className={`space-y-1 ${compact ? '' : 'space-y-2'}`}>
       <Label className={`flex items-center gap-1.5 text-muted-foreground ${compact ? 'text-[11px]' : 'text-sm'}`}>
         <span className="h-4 w-4 rounded flex items-center justify-center">{Icon}</span>
         <span className="truncate">{label}</span>
-        {warn && <span className="text-rose-500 text-[10px]">!</span>}
       </Label>
       <StepperControl
         value={value} accent={accent} compact={compact}
@@ -345,6 +361,8 @@ export function ShadowverseBattlePage() {
     const pl = battle.players[p]
     const isActive = battle.active === p
     const isFirst = battle.first === p
+    const unlockTurn = ultraUnlockTurn(isFirst)
+    const ultraReady = pl.turns >= unlockTurn
     const theme = p === 0
       ? { border: 'border-rose-200 dark:border-rose-900/60', bg: 'bg-rose-50/40 dark:bg-rose-950/20', text: 'text-rose-700 dark:text-rose-300', accent: 'rose' }
       : { border: 'border-indigo-200 dark:border-indigo-900/60', bg: 'bg-indigo-50/40 dark:bg-indigo-950/20', text: 'text-indigo-700 dark:text-indigo-300', accent: 'indigo' }
@@ -355,18 +373,21 @@ export function ShadowverseBattlePage() {
       <Card className={`${theme.border} ${theme.bg} shadow-sm ${isActive ? 'ring-2 ring-primary/40' : ''}`}>
         <CardHeader className={compact ? 'pb-1.5 px-3 pt-2' : 'pb-2'}>
           <div className="flex items-center justify-between gap-2">
-            <CardTitle className={`${theme.text} flex items-center gap-2 ${compact ? 'text-sm' : 'text-base'}`}>
+            <CardTitle className={`${theme.text} flex flex-wrap items-center gap-1.5 ${compact ? 'text-sm' : 'text-base'}`}>
               <Swords className={compact ? 'h-4 w-4' : 'h-5 w-5'} />
               {playerName(p)}
-              {isFirst && (
-                <Badge variant="outline" className="text-[10px] px-1.5 py-0 gap-1">
-                  <Crown className="h-3 w-3" />先攻
-                </Badge>
-              )}
+              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{battle.professions[p]}</Badge>
+              <Badge variant={isFirst ? 'default' : 'outline'} className="text-[10px] px-1.5 py-0 gap-1">
+                {isFirst ? <Crown className="h-3 w-3" /> : <Flag className="h-3 w-3" />}
+                {isFirst ? '先攻' : '后攻'}
+              </Badge>
               {isActive && <Badge className="text-[10px] px-1.5 py-0">行动中</Badge>}
               {defeated && <Badge variant="destructive" className="text-[10px] px-1.5 py-0">败北</Badge>}
             </CardTitle>
-            {pl.deck <= 0 && <span className="text-[10px] text-rose-500 font-medium">卡组耗尽</span>}
+            <div className="flex items-center gap-1 shrink-0">
+              <span className="text-[10px] text-muted-foreground whitespace-nowrap">当前回合</span>
+              <Badge variant="outline" className="text-xs font-bold tabular-nums px-2 py-0">{pl.turns}</Badge>
+            </div>
           </div>
         </CardHeader>
         <CardContent className={`${compact ? 'px-3 pb-2 pt-0 space-y-1.5' : 'space-y-4'}`}>
@@ -407,26 +428,48 @@ export function ShadowverseBattlePage() {
             <StatBox label="进化点 EP" value={pl.ep} field="ep" p={p} icon={<Sparkles className="h-3.5 w-3.5 text-violet-500" />} accent="violet" />
           </div>
 
-          {/* 手牌 / 卡组 / 场面 行 */}
-          <div className="grid grid-cols-3 gap-1.5">
-            <StatBox label="手牌" value={pl.hand} field="hand" p={p} icon={<Layers className="h-3.5 w-3.5 text-indigo-500" />} accent={theme.accent} warn={pl.hand > 7} />
-            <StatBox label="卡组剩余" value={pl.deck} field="deck" p={p} icon={<BookOpen className="h-3.5 w-3.5 text-slate-500" />} accent="emerald" warn={pl.deck <= 5} />
-            <StatBox label="场面随从" value={pl.board} field="board" p={p} icon={<Shield className="h-3.5 w-3.5 text-emerald-500" />} accent="emerald" />
-          </div>
-
-          {/* 进化操作 */}
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-violet-200/60 dark:border-violet-900/50 bg-violet-50/40 dark:bg-violet-950/20 px-2 py-1">
-            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <Flag className="h-3.5 w-3.5 text-violet-500" />
-              {pl.evolveUsed ? '本回合已进化' : '本回合可进化 1 次'}
+          {/* 进化 / 超进化 */}
+          <div className="grid grid-cols-2 gap-1.5">
+            <div className={`rounded-lg border px-2 py-1 flex items-center justify-between gap-1.5 ${
+              pl.evolveUsed || pl.ep <= 0
+                ? 'border-border/60 bg-muted/30'
+                : 'border-violet-200/70 dark:border-violet-900/60 bg-violet-50/50 dark:bg-violet-950/25'
+            }`}>
+              <div className="flex items-center gap-1 min-w-0">
+                <Sparkles className="h-3.5 w-3.5 text-violet-500 shrink-0" />
+                <span className="text-[11px] text-muted-foreground truncate">
+                  {pl.evolveUsed ? '本回合已进化' : pl.ep <= 0 ? 'EP 不足' : '可进化 1 次'}
+                </span>
+              </div>
+              <Button
+                size="sm" variant={pl.evolveUsed || pl.ep <= 0 ? 'outline' : 'default'}
+                className="h-7 text-[11px] px-2.5 gap-1 shrink-0"
+                onClick={() => doEvolve(p)} disabled={pl.evolveUsed || pl.ep <= 0}
+              >
+                <Sparkles className="h-3.5 w-3.5" />进化
+              </Button>
             </div>
-            <Button
-              size="sm" variant={pl.evolveUsed || pl.ep <= 0 ? 'outline' : 'default'}
-              className="h-7 text-[11px] px-2.5 gap-1"
-              onClick={() => doEvolve(p)} disabled={pl.evolveUsed || pl.ep <= 0}
-            >
-              <Sparkles className="h-3.5 w-3.5" />进化
-            </Button>
+            <div className={`rounded-lg border px-2 py-1 flex items-center justify-between gap-1.5 ${
+              pl.ultraUsed
+                ? 'border-border/60 bg-muted/30'
+                : ultraReady
+                  ? 'border-amber-300/80 dark:border-amber-700/70 bg-amber-50/70 dark:bg-amber-950/30'
+                  : 'border-border/60 bg-muted/30'
+            }`}>
+              <div className="flex items-center gap-1 min-w-0">
+                <Star className={`h-3.5 w-3.5 shrink-0 ${ultraReady && !pl.ultraUsed ? 'text-amber-500 fill-amber-400' : 'text-muted-foreground'}`} />
+                <span className="text-[11px] text-muted-foreground truncate">
+                  {pl.ultraUsed ? '超进化已用' : ultraReady ? '超进化可用' : `第 ${unlockTurn} 回合解锁`}
+                </span>
+              </div>
+              <Button
+                size="sm" variant={ultraReady && !pl.ultraUsed ? 'default' : 'outline'}
+                className="h-7 text-[11px] px-2.5 gap-1 shrink-0"
+                onClick={() => doUltraEvolve(p)} disabled={!ultraReady || pl.ultraUsed}
+              >
+                <Star className="h-3.5 w-3.5" />超进化
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -450,7 +493,7 @@ export function ShadowverseBattlePage() {
             <div className="h-7 w-7 rounded-full bg-muted flex items-center justify-center flex-shrink-0"><RotateCcw className="w-3.5 h-3.5" /></div>
             <div className="flex-1 min-w-0">
               <div className="text-sm font-medium">对局开始</div>
-              <div className="text-xs text-muted-foreground">体力、PP、EP、手牌按设置初始化</div>
+              <div className="text-xs text-muted-foreground">体力、PP、EP 与回合数按设置初始化</div>
             </div>
             {historyIndex === -1 && <Badge>当前</Badge>}
           </button>
@@ -517,15 +560,48 @@ export function ShadowverseBattlePage() {
         />
       </div>
     )
+    const setProfession = (p: PlayerIdx, profession: string) => {
+      setConfig(c => {
+        const professions = [...c.professions] as [string, string]
+        professions[p] = profession
+        return { ...c, professions }
+      })
+    }
     return (
       <div className="space-y-3 max-w-3xl mx-auto">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-xl font-bold">影之诗进化对决 · 对战工具</h1>
-            <p className="text-sm text-muted-foreground">先设置对局参数，并开始记录</p>
+            <p className="text-sm text-muted-foreground">设置双方职业与对局参数，开始记录</p>
           </div>
           <DiceButton />
         </div>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base flex items-center gap-2"><Swords className="h-4 w-4 text-emerald-500" />双方职业</CardTitle>
+            <CardDescription className="text-xs">选择双方主战者职业，对局面板会同步标注</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-0 space-y-2">
+            {([0, 1] as PlayerIdx[]).map(p => (
+              <div key={p} className="flex flex-wrap items-center gap-1.5">
+                <span className={`text-xs font-semibold w-10 shrink-0 ${p === 0 ? 'text-rose-600 dark:text-rose-400' : 'text-indigo-600 dark:text-indigo-400'}`}>
+                  {playerName(p)}
+                </span>
+                {SVE_PROFESSIONS.map(prof => (
+                  <Button
+                    key={prof} size="sm"
+                    variant={config.professions[p] === prof ? 'default' : 'outline'}
+                    className="h-7 text-[11px] px-2.5"
+                    onClick={() => setProfession(p, prof)}
+                  >
+                    {prof}
+                  </Button>
+                ))}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader className="pb-2">
@@ -550,15 +626,13 @@ export function ShadowverseBattlePage() {
             <CardDescription className="text-xs">按实体卡规则预设，数值可直接点击输入修改</CardDescription>
           </CardHeader>
           <CardContent className="pt-0">
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-3 gap-2.5">
               <SetupStepper label="初始体力" value={config.hp} min={1} max={99} onChange={v => setConfig(c => ({ ...c, hp: v }))} />
               <SetupStepper label="先攻 EP" value={config.firstEp} max={20} onChange={v => setConfig(c => ({ ...c, firstEp: v }))} />
               <SetupStepper label="后攻 EP" value={config.secondEp} max={20} onChange={v => setConfig(c => ({ ...c, secondEp: v }))} />
-              <SetupStepper label="初始手牌" value={config.hand} max={20} onChange={v => setConfig(c => ({ ...c, hand: v }))} />
-              <SetupStepper label="卡组张数" value={config.deck} min={1} max={99} onChange={v => setConfig(c => ({ ...c, deck: v }))} />
             </div>
             <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-              规则速记：体力降至 0 判负 · 最大 PP 每回合 +1（上限 10）· 每回合最多进化 1 次 · 手牌上限 7 · 卡组抽空判负。
+              规则速记：体力降至 0 判负 · 最大 PP 每回合 +1（上限 10）· 每回合最多进化 1 次（EP 先攻 2 / 后攻 3）· 超进化点每方每局 1 次，先攻第 7 回合起、后攻第 6 回合起可用，不消耗 EP。
             </p>
           </CardContent>
         </Card>
@@ -587,7 +661,7 @@ export function ShadowverseBattlePage() {
           <div>
             <h1 className="text-sm font-bold leading-tight">影之诗进化对决 · 对战工具</h1>
             <p className="text-[11px] text-muted-foreground">
-              第 {battle.turn} 回合 · {battle.active === 0 ? '对手' : '我方'}行动中 · {battle.first === 1 ? '我方' : '对手'}先攻
+              {battle.first === 1 ? '我方' : '对手'}先攻 · 我方第 {battle.players[1].turns} 回合 / 对手第 {battle.players[0].turns} 回合 · {playerName(battle.active)}行动中
             </p>
           </div>
         </div>
@@ -622,7 +696,7 @@ export function ShadowverseBattlePage() {
             <Button size="sm" className="gap-1 h-8" onClick={endTurn}>
               <Play className="h-3.5 w-3.5" />结束回合
             </Button>
-            <span className="text-[11px] text-muted-foreground">第 {battle.turn} 回合</span>
+            <span className="text-[11px] text-muted-foreground">我方 T{battle.players[1].turns} · 对手 T{battle.players[0].turns}</span>
           </div>
           <Separator className="flex-1" />
         </div>
