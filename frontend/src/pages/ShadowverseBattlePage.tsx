@@ -15,6 +15,7 @@ import { toast } from 'sonner'
 import { inventoryService, type SveLeader } from '@/services/inventory'
 import { proxiedImageUrl } from '@/lib/image'
 import { prepareLeaderFeatures, recognizeLeader, type RecognitionResult } from '@/lib/sveLeaderRecognition'
+import { recognizeByOcr } from '@/lib/sveLeaderOcr'
 
 /**
  * 影之诗进化对决（实体卡 SVE）对战计分工具。
@@ -126,8 +127,10 @@ function LeaderIdentifyDialog({ open, onOpenChange, onPick }: {
   const fileRef = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState<string>('')
   const [candidates, setCandidates] = useState<RecognitionResult[]>([])
+  const [ocrText, setOcrText] = useState('')
   const [preparing, setPreparing] = useState(false)
   const [progress, setProgress] = useState(0)
+  const [stage, setStage] = useState('')
   const [error, setError] = useState('')
 
   const { data: leadersData, isLoading } = useQuery({
@@ -137,7 +140,7 @@ function LeaderIdentifyDialog({ open, onOpenChange, onPick }: {
   })
   const leaders = leadersData?.success ? leadersData.data : []
 
-  const reset = () => { setPreview(''); setCandidates([]); setPreparing(false); setProgress(0); setError('') }
+  const reset = () => { setPreview(''); setCandidates([]); setOcrText(''); setPreparing(false); setProgress(0); setStage(''); setError('') }
   const handleClose = (v: boolean) => { if (!v) reset(); onOpenChange(v) }
 
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -154,17 +157,45 @@ function LeaderIdentifyDialog({ open, onOpenChange, onPick }: {
     const file = fileRef.current?.files?.[0]
     if (!file) { setError('请先上传主战者卡图或截图'); return }
     if (!leaders.length) { setError('主战者库尚未加载完成'); return }
-    setPreparing(true); setProgress(0); setError(''); setCandidates([])
+    setPreparing(true); setProgress(0); setError(''); setCandidates([]); setOcrText('')
     try {
-      // 首次会预处理 129 张官方卡图（结果缓存到 localStorage），之后直接读取缓存
+      // 第一步：OCR 识别卡名（准确率高，对截图/翻拍/裁剪鲁棒）
+      setStage('正在 OCR 识别卡名…')
+      let ocrResults: RecognitionResult[] = []
+      try {
+        const ocr = await recognizeByOcr(file, leaders, 6, (p, status) => {
+          setStage(`正在 OCR 识别卡名… ${Math.round(p * 100)}%`)
+          if (status === 'recognizing text') setProgress(Math.round(p * 100))
+        })
+        setOcrText(ocr.rawText.replace(/\s+/g, ' ').trim().slice(0, 120))
+        ocrResults = ocr.matches.map(m => ({ leader: m.leader, score: m.score }))
+      } catch (ocrErr) {
+        // OCR 失败（如语言包加载失败）时降级到纯图像比对
+        console.warn('OCR 识别失败，降级到图像比对:', ocrErr)
+        setOcrText('（OCR 不可用，已切换为图像比对）')
+      }
+
+      // 第二步：图像比对作为兜底/补充（pHash + 多窗口）
+      setStage('正在图像比对…')
       const features = await prepareLeaderFeatures(leaders, (done, total) => setProgress(total ? Math.round(done / total * 100) : 0))
-      const results = await recognizeLeader(file, leaders, features, 6)
+      const imageResults = await recognizeLeader(file, leaders, features, 6)
+
+      // 第三步：合并去重。OCR 命中（score≥0.85）优先，图像候选补足到 6 个。
+      const merged = new Map<string, RecognitionResult>()
+      for (const r of ocrResults) merged.set(r.leader.itemNo, r)
+      for (const r of imageResults) {
+        const prev = merged.get(r.leader.itemNo)
+        if (!prev) merged.set(r.leader.itemNo, r)
+        else if (r.score > prev.score && prev.score < 0.85) merged.set(r.leader.itemNo, r)
+      }
+      const results = [...merged.values()].sort((a, b) => b.score - a.score).slice(0, 6)
       setCandidates(results)
       if (!results.length) setError('未能识别，请手动选择职业')
     } catch (err) {
       setError(err instanceof Error ? err.message : '识别失败，请重试')
     } finally {
       setPreparing(false)
+      setStage('')
     }
   }
 
@@ -174,7 +205,7 @@ function LeaderIdentifyDialog({ open, onOpenChange, onPick }: {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><ScanLine className="h-5 w-5 text-emerald-500" />识别主战者</DialogTitle>
           <DialogDescription>
-            上传主战者卡图或游戏截图，与库中 {leaders.length || 129} 张官方主战者卡做图像比对，自动带出职业。识别后请点击候选确认。
+            上传主战者卡图或游戏截图，先 OCR 识别卡名、再图像比对兜底，与库中 {leaders.length || 129} 张官方主战者卡匹配并自动带出职业。识别后请点击候选确认。
           </DialogDescription>
         </DialogHeader>
 
@@ -189,7 +220,7 @@ function LeaderIdentifyDialog({ open, onOpenChange, onPick }: {
             </Button>
             <Button size="sm" onClick={runIdentify} disabled={preparing || isLoading || !preview} className="gap-1.5 ml-auto">
               {preparing ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanLine className="h-4 w-4" />}
-              {preparing ? `识别中 ${progress}%` : '开始识别'}
+              {preparing ? (stage || '识别中…') : '开始识别'}
             </Button>
           </div>
 
@@ -205,6 +236,9 @@ function LeaderIdentifyDialog({ open, onOpenChange, onPick }: {
           )}
           {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
           {isLoading && <p className="text-xs text-muted-foreground">正在加载主战者库…</p>}
+          {ocrText && !preparing && (
+            <p className="text-[11px] text-muted-foreground">OCR 识别文字：{ocrText}</p>
+          )}
 
           {candidates.length > 0 && (
             <div className="space-y-2">

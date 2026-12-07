@@ -909,6 +909,13 @@ router.get('/sve-leaders', protect, async (req, res) => {
       return null;
     };
 
+    // 官方卡图中异画版文件名用小写 s（如 bp04-lds01.png），
+    // 而数据源写作带圈字符 Ⓢ(U+24C8)/ⓢ(U+24E2)，直连源站会 404。统一规范化为 s。
+    const normalizeCardImage = (url) => {
+      if (!url) return url;
+      return String(url).replace(/[\u24C8\u24E2]/g, 's');
+    };
+
     const map = new Map();
     for (const it of items) {
       const key = it.itemNo || `${it.itemName}|${it.setName}`;
@@ -919,7 +926,7 @@ router.get('/sve-leaders', protect, async (req, res) => {
           itemName: it.itemName || '',
           profession: it.profession || '',
           setName,
-          images: (it.images || []).filter(Boolean),
+          images: (it.images || []).filter(Boolean).map(normalizeCardImage),
           isLinkage: /^(CP|CSD|DSD|ETD)/.test(setName),
           linkageIp: ipOf(setName),
         });
