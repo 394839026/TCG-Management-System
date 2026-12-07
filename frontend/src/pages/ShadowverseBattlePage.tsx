@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import {
   Swords, Heart, Zap, Sparkles, Crown, RotateCcw, Minus, Plus,
   ArrowLeft, Check, Maximize, Minimize, History, Undo2, Redo2, Clock, ChevronRight,
-  Flag, Play, Star,
+  Flag, Play, Star, UserRound,
 } from 'lucide-react'
 
 /**
@@ -51,6 +51,7 @@ interface SveBattleState {
   active: PlayerIdx
   first: PlayerIdx
   professions: [string, string]
+  solo: boolean // 单人练习：只显示我方，回合推进只作用我方
 }
 
 interface SveAction {
@@ -62,6 +63,7 @@ interface SveAction {
 }
 
 interface SetupConfig {
+  solo: boolean // 单人练习：只需要玩家一个人
   first: PlayerIdx
   hp: number
   secondEp: number // 只有后攻获得进化点，先攻固定 0
@@ -113,14 +115,14 @@ const playerName = (p: PlayerIdx) => (p === 0 ? '对手' : '我方')
 export function ShadowverseBattlePage() {
   const [step, setStep] = useState<'setup' | 'battle'>('setup')
   const [config, setConfig] = useState<SetupConfig>({
-    first: 1, hp: 20, secondEp: 3, professions: ['龙族', '妖精'],
+    solo: true, first: 1, hp: 20, secondEp: 3, professions: ['龙族', '妖精'],
   })
   const [battle, setBattle] = useState<SveBattleState>({
     players: [
       { hp: 20, maxPp: 0, pp: 0, ep: 3, turns: 0, evolveUsed: false, epUsedThisTurn: false, ultraUsed: false },
       { hp: 20, maxPp: 1, pp: 1, ep: 0, turns: 1, evolveUsed: false, epUsedThisTurn: false, ultraUsed: false },
     ],
-    active: 1, first: 1, professions: ['龙族', '妖精'],
+    active: 1, first: 1, professions: ['龙族', '妖精'], solo: true,
   })
   const [actions, setActions] = useState<SveAction[]>([])
   const [historyIndex, setHistoryIndex] = useState(-1)
@@ -188,6 +190,7 @@ export function ShadowverseBattlePage() {
       : [mk(config.secondEp, 0, false), mk(0, 1, true)]
     const initial: SveBattleState = {
       players, active: config.first, first: config.first, professions: [...config.professions] as [string, string],
+      solo: config.solo,
     }
     initialRef.current = initial
     battleRef.current = initial
@@ -284,6 +287,20 @@ export function ShadowverseBattlePage() {
       }
       return { ...prev, players, active: next }
     }, `结束回合 → ${playerName(next)} 第 ${current.players[next].turns + 1} 回合`, playerName(current.active))
+  }
+
+  /** 单人练习：只推进我方回合，不切换行动方；后攻首回合同样直接获得 2 PP */
+  const nextSoloTurn = () => {
+    commit(prev => {
+      const players = [...prev.players] as [SvePlayerState, SvePlayerState]
+      const me = players[1]
+      const newMaxPp = Math.min(10, me.turns === 0 && me.maxPp === 0 ? 2 : me.maxPp + 1)
+      players[1] = {
+        ...me, maxPp: newMaxPp, pp: newMaxPp, turns: me.turns + 1,
+        evolveUsed: false, epUsedThisTurn: false,
+      }
+      return { ...prev, players, active: 1 }
+    }, `下一回合 → 我方第 ${battleRef.current.players[1].turns + 1} 回合`, '我方')
   }
 
   const rollDice = () => {
@@ -607,11 +624,28 @@ export function ShadowverseBattlePage() {
 
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base flex items-center gap-2"><Swords className="h-4 w-4 text-emerald-500" />双方职业</CardTitle>
-            <CardDescription className="text-xs">选择双方主战者职业，对局面板会同步标注</CardDescription>
+            <CardTitle className="text-base flex items-center gap-2"><UserRound className="h-4 w-4 text-emerald-500" />对局模式</CardTitle>
+            <CardDescription className="text-xs">单人练习只需一个人，双人对战记录双方状态</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant={config.solo ? 'default' : 'outline'} onClick={() => setConfig(c => ({ ...c, solo: true }))} className="gap-1.5">
+                <UserRound className="h-4 w-4" />单人练习
+              </Button>
+              <Button variant={!config.solo ? 'default' : 'outline'} onClick={() => setConfig(c => ({ ...c, solo: false }))} className="gap-1.5">
+                <Swords className="h-4 w-4" />双人对战
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base flex items-center gap-2"><Swords className="h-4 w-4 text-emerald-500" />{config.solo ? '我方职业' : '双方职业'}</CardTitle>
+            <CardDescription className="text-xs">{config.solo ? '选择我的主战者职业，面板会同步标注' : '选择双方主战者职业，对局面板会同步标注'}</CardDescription>
           </CardHeader>
           <CardContent className="pt-0 space-y-2">
-            {([0, 1] as PlayerIdx[]).map(p => (
+            {(config.solo ? ([1] as PlayerIdx[]) : ([0, 1] as PlayerIdx[])).map(p => (
               <div key={p} className="space-y-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className={`text-xs font-semibold w-10 shrink-0 ${p === 0 ? 'text-rose-600 dark:text-rose-400' : 'text-indigo-600 dark:text-indigo-400'}`}>
@@ -648,8 +682,8 @@ export function ShadowverseBattlePage() {
 
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base flex items-center gap-2"><Crown className="h-4 w-4 text-amber-500" />先攻方</CardTitle>
-            <CardDescription className="text-xs">可用骰子决定；后攻方通常获得更多进化点</CardDescription>
+            <CardTitle className="text-base flex items-center gap-2"><Crown className="h-4 w-4 text-amber-500" />{config.solo ? '我方先后攻' : '先攻方'}</CardTitle>
+            <CardDescription className="text-xs">{config.solo ? '单人练习按先后攻获得对应的 PP 与进化点' : '可用骰子决定；后攻方通常获得更多进化点'}</CardDescription>
           </CardHeader>
           <CardContent className="pt-0">
             <div className="grid grid-cols-2 gap-2">
@@ -657,7 +691,7 @@ export function ShadowverseBattlePage() {
                 <Check className={`h-4 w-4 mr-1 ${config.first === 1 ? '' : 'opacity-0'}`} />我方先攻
               </Button>
               <Button variant={config.first === 0 ? 'default' : 'outline'} onClick={() => setConfig(c => ({ ...c, first: 0 }))}>
-                <Check className={`h-4 w-4 mr-1 ${config.first === 0 ? '' : 'opacity-0'}`} />对手先攻
+                <Check className={`h-4 w-4 mr-1 ${config.first === 0 ? '' : 'opacity-0'}`} />{config.solo ? '我方后攻' : '对手先攻'}
               </Button>
             </div>
           </CardContent>
@@ -701,9 +735,11 @@ export function ShadowverseBattlePage() {
             <Swords className="w-4 h-4 text-white" />
           </div>
           <div>
-            <h1 className="text-sm font-bold leading-tight">影之诗进化对决 · 对战工具</h1>
+            <h1 className="text-sm font-bold leading-tight">影之诗进化对决 · {battle.solo ? '单人练习' : '对战工具'}</h1>
             <p className="text-[11px] text-muted-foreground">
-              {battle.first === 1 ? '我方' : '对手'}先攻 · 我方第 {battle.players[1].turns} 回合 / 对手第 {battle.players[0].turns} 回合 · {playerName(battle.active)}行动中
+              {battle.solo
+                ? `单人练习 · 我方${battle.first === 1 ? '先攻' : '后攻'} · 第 ${battle.players[1].turns} 回合`
+                : `${battle.first === 1 ? '我方' : '对手'}先攻 · 我方第 ${battle.players[1].turns} 回合 / 对手第 ${battle.players[0].turns} 回合 · ${playerName(battle.active)}行动中`}
             </p>
           </div>
         </div>
@@ -730,15 +766,17 @@ export function ShadowverseBattlePage() {
       </div>
 
       <div className="max-w-2xl mx-auto space-y-1.5">
-        <PlayerPanel p={0} />
+        {!battle.solo && <PlayerPanel p={0} />}
         <div className="flex items-center gap-2 py-0.5">
           <Separator className="flex-1" />
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold tracking-widest text-muted-foreground">VS</span>
-            <Button size="sm" className="gap-1 h-8" onClick={endTurn}>
-              <Play className="h-3.5 w-3.5" />结束回合
+            {!battle.solo && <span className="text-[11px] font-bold tracking-widest text-muted-foreground">VS</span>}
+            <Button size="sm" className="gap-1 h-8" onClick={battle.solo ? nextSoloTurn : endTurn}>
+              <Play className="h-3.5 w-3.5" />{battle.solo ? '下一回合' : '结束回合'}
             </Button>
-            <span className="text-[11px] text-muted-foreground">我方 T{battle.players[1].turns} · 对手 T{battle.players[0].turns}</span>
+            {battle.solo
+              ? <span className="text-[11px] text-muted-foreground">我方 T{battle.players[1].turns} · 点击推进自己的回合</span>
+              : <span className="text-[11px] text-muted-foreground">我方 T{battle.players[1].turns} · 对手 T{battle.players[0].turns}</span>}
           </div>
           <Separator className="flex-1" />
         </div>

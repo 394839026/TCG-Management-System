@@ -5,9 +5,9 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
-import { Swords, Zap, Sparkles, RotateCcw, Minus, Plus, Users, ArrowLeft, Trophy, Check, Star, Maximize, Minimize, History, Undo2, Redo2, Clock, ChevronRight } from 'lucide-react'
+import { Swords, Zap, Sparkles, RotateCcw, Minus, Plus, Users, ArrowLeft, Trophy, Check, Star, Maximize, Minimize, History, Undo2, Redo2, Clock, ChevronRight, UserRound } from 'lucide-react'
 
-type GameMode = '1v1' | '2v2' | '4player' | null
+type GameMode = 'solo' | '1v1' | '2v2' | '4player' | null
 type AppStep = 'mode' | 'colors' | 'battle'
 
 interface PlayerState {
@@ -142,6 +142,7 @@ export function RuneBattleCalculatorPage() {
   ]
 
   const getPlayerNames = (mode: GameMode) => {
+    if (mode === 'solo') return ['我方']
     if (mode === '1v1') return ['对手', '我方']
     if (mode === '2v2') return ['红方1', '红方2', '绿方1', '绿方2']
     return ['玩家1', '玩家2', '玩家3', '玩家4']
@@ -149,7 +150,9 @@ export function RuneBattleCalculatorPage() {
 
   const selectMode = (mode: GameMode) => {
     let playerCount = 2
-    if (mode === '2v2' || mode === '4player') {
+    if (mode === 'solo') {
+      playerCount = 1
+    } else if (mode === '2v2' || mode === '4player') {
       playerCount = 4
     }
     const players: PlayerState[] = []
@@ -945,7 +948,20 @@ export function RuneBattleCalculatorPage() {
           <DiceButton />
         </div>
 
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+          <Card className="cursor-pointer hover:bg-accent/50 transition-colors border-primary/50 bg-primary/5" onClick={() => selectMode('solo')}>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <UserRound className="w-5 h-5" />
+                单人练习
+              </CardTitle>
+              <CardDescription>一个人记录自己的分数与资源</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <p className="text-muted-foreground">只显示我方面板，适合 solo 练习与卡组测算</p>
+            </CardContent>
+          </Card>
+
           <Card className="cursor-pointer hover:bg-accent/50 transition-colors" onClick={() => selectMode('1v1')}>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -1042,9 +1058,9 @@ export function RuneBattleCalculatorPage() {
           </div>
           <div>
             <h1 className="text-lg font-bold leading-tight">
-              对战工具 <span className="text-sm font-normal text-muted-foreground">· {gameMode === '1v1' ? '1v1 模式' : gameMode === '2v2' ? '2v2 模式' : '4 人混战'}</span>
+              对战工具 <span className="text-sm font-normal text-muted-foreground">· {gameMode === 'solo' ? '单人练习' : gameMode === '1v1' ? '1v1 模式' : gameMode === '2v2' ? '2v2 模式' : '4 人混战'}</span>
             </h1>
-            <p className="text-xs text-muted-foreground">实时追踪各方的分数、法力与符能状态</p>
+            <p className="text-xs text-muted-foreground">实时追踪{gameMode === 'solo' ? '我方' : '各方'}的分数、法力与符能状态</p>
           </div>
         </div>
         <div className="flex items-center gap-1.5">
@@ -1070,6 +1086,12 @@ export function RuneBattleCalculatorPage() {
           </Button>
         </div>
       </div>
+
+      {gameMode === 'solo' && (
+        <div className={isFullscreen ? "h-[calc(100vh-120px)] flex items-start justify-center pt-2" : "max-w-2xl mx-auto"}>
+          <PlayerCard playerIndex={0} name="我方" />
+        </div>
+      )}
 
       {gameMode === '1v1' && (
         <div className={isFullscreen ? "h-[calc(100vh-120px)] flex flex-col justify-between" : "space-y-3 max-w-2xl mx-auto"}>
