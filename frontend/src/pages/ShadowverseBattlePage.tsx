@@ -253,7 +253,7 @@ export function ShadowverseBattlePage() {
       if (pl.ep <= 0) { toast.warning(`${who}没有进化点 EP，无法用 EP 进化`); return }
       if (pl.epUsedThisTurn) { toast.warning(`${who}本回合已用过 1 点 EP`); return }
     } else if (pl.pp <= 0) {
-      toast.warning(`${who}剩余 PP 不足，无法支付进化（需 1 PP）`)
+      toast.warning(`${who}剩余 PP 不足，无法支付进化`)
       return
     }
     commit(prev => {
