@@ -943,6 +943,21 @@ export function ShadowverseBattlePage() {
       </div>
 
       <div className="max-w-2xl mx-auto space-y-1.5">
+        {battle.solo && identifiedLeader && (
+          <div className="flex flex-col items-center gap-1 py-1">
+            {proxiedImageUrl(identifiedLeader.images?.[0]) && (
+              <img
+                src={proxiedImageUrl(identifiedLeader.images?.[0])}
+                alt={identifiedLeader.itemName}
+                className="h-40 w-auto max-w-full object-contain rounded-lg drop-shadow-md"
+                onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }}
+              />
+            )}
+            <div className="text-[11px] font-medium text-muted-foreground">
+              {identifiedLeader.itemName} · {battle.professions[1]}{identifiedLeader.isLinkage ? ` · 联动(${identifiedLeader.linkageIp || identifiedLeader.setName})` : ''}
+            </div>
+          </div>
+        )}
         {!battle.solo && <PlayerPanel p={0} />}
         <div className="flex items-center gap-2 py-0.5">
           <Separator className="flex-1" />
