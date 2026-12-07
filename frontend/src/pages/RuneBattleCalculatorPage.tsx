@@ -635,7 +635,6 @@ export function RuneBattleCalculatorPage() {
             <Star className={`${compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} text-lime-500 fill-lime-400`} />
             <span className="font-medium">经验值</span>
           </Label>
-          {!compact && <span className="text-xs text-muted-foreground">每级 {EXP_BAR_MAX}</span>}
         </div>
         <div className="flex items-center gap-1.5">
           <Button
@@ -805,11 +804,6 @@ export function RuneBattleCalculatorPage() {
         <span className="bg-gradient-to-r from-red-600 via-yellow-600 to-blue-600 bg-clip-text text-transparent font-semibold">
           总符能
         </span>
-        {!compact && (
-          <span className="text-xs text-muted-foreground">
-            (≥ {minValue})
-          </span>
-        )}
       </Label>
       <StepperControl
         value={value}
