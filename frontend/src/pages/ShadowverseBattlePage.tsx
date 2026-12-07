@@ -10,6 +10,7 @@ import {
   ArrowLeft, Check, Maximize, Minimize, History, Undo2, Redo2, Clock, ChevronRight,
   Flag, Play, Star, UserRound,
 } from 'lucide-react'
+import { toast } from 'sonner'
 
 /**
  * 影之诗进化对决（实体卡 SVE）对战计分工具。
@@ -17,7 +18,7 @@ import {
  * 规则要点（参考官方 Play Guide 与实体规则书）：
  * - 主战者体力初始 20，降至 0 以下判负
  * - PP：先攻第 1 回合 1 点，后攻第 1 回合 2 点；之后每回合最大 +1（上限 10），回合开始时剩余 PP 回满
- * - 主动进化次数：每回合 1 次，先攻后攻都有，是本回合的「次数」资源
+ * - 主动进化次数：每回合 1 次，先攻后攻都有，是本回合的「次数」资源；支付进化时需消耗 1 点剩余 PP（不足则提示），或用 1 EP 代替 PP
  * - 进化点 EP：是可消耗的「点数」资源，只有后攻获得（先攻 0 点）；
  *   支付进化费用时可代替 1 点 PP，每回合最多用 1 点，用完即少
  * - 超进化点：每方每局 1 次；先攻从第 7 回合起、后攻从第 6 回合起可用；
@@ -242,22 +243,30 @@ export function ShadowverseBattlePage() {
 
   /**
    * 主动进化：每回合 1 次，先攻后攻均可（次数资源）。
-   * useEp 表示本次进化是否消耗 1 点 EP 代替 1 点 PP（EP 是点数资源，仅后攻拥有，每回合最多用 1 点）。
+   * useEp=false 支付 1 点剩余 PP；useEp=true 用 1 点 EP 代替 PP（EP 仅后攻拥有，每回合最多用 1 点）。
    */
   const doEvolve = (p: PlayerIdx, useEp: boolean) => {
     const pl = battleRef.current.players[p]
-    if (pl.evolveUsed) return
-    if (useEp && (pl.ep <= 0 || pl.epUsedThisTurn)) return
     const who = playerName(p)
+    if (pl.evolveUsed) return
+    if (useEp) {
+      if (pl.ep <= 0) { toast.warning(`${who}没有进化点 EP，无法用 EP 进化`); return }
+      if (pl.epUsedThisTurn) { toast.warning(`${who}本回合已用过 1 点 EP`); return }
+    } else if (pl.pp <= 0) {
+      toast.warning(`${who}剩余 PP 不足，无法支付进化（需 1 PP）`)
+      return
+    }
     commit(prev => {
       const players = [...prev.players] as [SvePlayerState, SvePlayerState]
       players[p] = {
         ...players[p],
         evolveUsed: true,
-        ...(useEp ? { ep: Math.max(0, players[p].ep - 1), epUsedThisTurn: true } : {}),
+        ...(useEp
+          ? { ep: Math.max(0, players[p].ep - 1), epUsedThisTurn: true }
+          : { pp: Math.max(0, players[p].pp - 1) }),
       }
       return { ...prev, players }
-    }, `${who} 主动进化${useEp ? '（使用 1 EP 代替 1 PP）' : '（支付 PP）'}`, who)
+    }, `${who} 主动进化${useEp ? '（使用 1 EP 代替 1 PP）' : '（支付 1 PP）'}`, who)
   }
 
   const doUltraEvolve = (p: PlayerIdx) => {
@@ -478,7 +487,7 @@ export function ShadowverseBattlePage() {
                 size="sm" variant={pl.evolveUsed ? 'outline' : 'default'}
                 className="h-7 text-[11px] px-2 gap-1"
                 onClick={() => doEvolve(p, false)} disabled={pl.evolveUsed}
-                title="消耗本回合 1 次主动进化机会，支付 PP"
+                title="消耗本回合 1 次进化机会并支付 1 PP；PP 不足时会提示"
               >
                 <Sparkles className="h-3 w-3" />进化
               </Button>
@@ -708,7 +717,7 @@ export function ShadowverseBattlePage() {
               <SetupStepper label="后攻进化点 EP" value={config.secondEp} max={20} onChange={v => setConfig(c => ({ ...c, secondEp: v }))} />
             </div>
             <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-              规则速记：体力降至 0 判负 · <b>先攻开局 1 PP、后攻第 1 回合 2 PP</b>，之后最大 PP 每回合 +1（上限 10）· <b>主动进化次数</b>每回合 1 次，先攻后攻都有；<b>进化点 EP</b> 是点数资源，只有后攻获得（先攻 0），可在进化时代替 1 PP、每回合最多用 1 点 · 超进化点每方每局 1 次，先攻第 7 回合起、后攻第 6 回合起可用，不消耗 EP。
+              规则速记：体力降至 0 判负 · <b>先攻开局 1 PP、后攻第 1 回合 2 PP</b>，之后最大 PP 每回合 +1（上限 10）· <b>主动进化</b>每回合 1 次，先攻后攻都有，支付 1 PP（不足会提示）；<b>进化点 EP</b> 是点数资源，只有后攻获得（先攻 0），可代替 1 PP、每回合最多用 1 点 · 超进化点每方每局 1 次，先攻第 7 回合起、后攻第 6 回合起可用，不消耗 EP。
             </p>
           </CardContent>
         </Card>
