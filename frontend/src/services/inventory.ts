@@ -66,6 +66,17 @@ export interface PoolCard {
   ownedQuantity: number
 }
 
+// 影之诗主战者库条目（对战工具「主战者识别」用）
+export interface SveLeader {
+  itemNo: string
+  itemName: string
+  profession: string
+  setName: string
+  images: string[]
+  isLinkage: boolean
+  linkageIp: string | null
+}
+
 export interface InventoryStats {
   totalItems: number
   totalQuantity: number
@@ -137,6 +148,12 @@ export const inventoryService = {
   getCardPool: async (params?: { gameType?: string; search?: string }) => {
     const response = await apiClient.get('/inventory/card-pool', { params })
     return response.data as { success: boolean; data: PoolCard[] }
+  },
+
+  // 影之诗主战者库（对战工具「主战者识别」用）
+  getSveLeaders: async () => {
+    const response = await apiClient.get('/inventory/sve-leaders')
+    return response.data as { success: boolean; data: SveLeader[] }
   },
 
   create: async (data: Partial<InventoryItem>) => {

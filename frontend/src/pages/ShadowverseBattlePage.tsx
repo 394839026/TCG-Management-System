@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -8,16 +9,19 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import {
   Swords, Heart, Zap, Sparkles, Crown, RotateCcw, Minus, Plus,
   ArrowLeft, Check, Maximize, Minimize, History, Undo2, Redo2, Clock, ChevronRight,
-  Flag, Play, Star, UserRound,
+  Flag, Play, Star, UserRound, ScanLine, Upload, Loader2, Camera, ImagePlus,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { inventoryService, type SveLeader } from '@/services/inventory'
+import { proxiedImageUrl } from '@/lib/image'
+import { prepareLeaderFeatures, recognizeLeader, type RecognitionResult } from '@/lib/sveLeaderRecognition'
 
 /**
  * 影之诗进化对决（实体卡 SVE）对战计分工具。
  * 只记录对局关键数值，不统计手牌 / 卡组 / 场面随从。
  * 规则要点（参考官方 Play Guide 与实体规则书）：
  * - 主战者体力初始 20，降至 0 以下判负
- * - PP：先攻第 1 回合 1 点，后攻第 1 回合 2 点；之后每回合最大 +1（上限 10），回合开始时剩余 PP 回满
+ * - PP：与先后攻无关，双方第 1 回合均 1 点；之后每回合最大 +1（上限 10），回合开始时剩余 PP 回满；后攻补偿为多抽 1 张牌 + 3 EP
  * - 主动进化次数：每回合 1 次，先攻后攻都有，是本回合的「次数」资源；支付进化时需消耗 1 点剩余 PP（不足则提示），或用 1 EP 代替 PP
  * - 进化点 EP：是可消耗的「点数」资源，只有后攻获得（先攻 0 点）；
  *   支付进化费用时可代替 1 点 PP，每回合最多用 1 点，用完即少
@@ -113,6 +117,131 @@ const ACCENTS: Record<string, { text: string; border: string; hover: string; fil
 
 const playerName = (p: PlayerIdx) => (p === 0 ? '对手' : '我方')
 
+/** 主战者识别弹窗：上传卡图/截图 → 图像比对 → 候选确认 */
+function LeaderIdentifyDialog({ open, onOpenChange, onPick }: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  onPick: (leader: SveLeader) => void
+}) {
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [preview, setPreview] = useState<string>('')
+  const [candidates, setCandidates] = useState<RecognitionResult[]>([])
+  const [preparing, setPreparing] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const [error, setError] = useState('')
+
+  const { data: leadersData, isLoading } = useQuery({
+    queryKey: ['sve-leaders'],
+    queryFn: () => inventoryService.getSveLeaders(),
+    enabled: open,
+  })
+  const leaders = leadersData?.success ? leadersData.data : []
+
+  const reset = () => { setPreview(''); setCandidates([]); setPreparing(false); setProgress(0); setError('') }
+  const handleClose = (v: boolean) => { if (!v) reset(); onOpenChange(v) }
+
+  const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    setCandidates([]); setError('')
+    if (!file) { setPreview(''); return }
+    if (!file.type.startsWith('image/')) { setError('请选择图片文件'); return }
+    const reader = new FileReader()
+    reader.onload = () => setPreview(String(reader.result))
+    reader.readAsDataURL(file)
+  }
+
+  const runIdentify = async () => {
+    const file = fileRef.current?.files?.[0]
+    if (!file) { setError('请先上传主战者卡图或截图'); return }
+    if (!leaders.length) { setError('主战者库尚未加载完成'); return }
+    setPreparing(true); setProgress(0); setError(''); setCandidates([])
+    try {
+      // 首次会预处理 129 张官方卡图（结果缓存到 localStorage），之后直接读取缓存
+      const features = await prepareLeaderFeatures(leaders, (done, total) => setProgress(total ? Math.round(done / total * 100) : 0))
+      const results = await recognizeLeader(file, leaders, features, 6)
+      setCandidates(results)
+      if (!results.length) setError('未能识别，请手动选择职业')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '识别失败，请重试')
+    } finally {
+      setPreparing(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleClose}>
+      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><ScanLine className="h-5 w-5 text-emerald-500" />识别主战者</DialogTitle>
+          <DialogDescription>
+            上传主战者卡图或游戏截图，与库中 {leaders.length || 129} 张官方主战者卡做图像比对，自动带出职业。识别后请点击候选确认。
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3">
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFile} />
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()} className="gap-1.5">
+              <Upload className="h-4 w-4" />上传图片
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()} className="gap-1.5">
+              <ImagePlus className="h-4 w-4" />重新选择
+            </Button>
+            <Button size="sm" onClick={runIdentify} disabled={preparing || isLoading || !preview} className="gap-1.5 ml-auto">
+              {preparing ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanLine className="h-4 w-4" />}
+              {preparing ? `识别中 ${progress}%` : '开始识别'}
+            </Button>
+          </div>
+
+          {preview && (
+            <div className="rounded-lg border bg-muted/30 p-2 flex justify-center">
+              <img src={preview} alt="待识别图片" className="max-h-48 max-w-full object-contain rounded" />
+            </div>
+          )}
+          {preparing && (
+            <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+              <div className="h-full bg-emerald-500 transition-all" style={{ width: `${progress}%` }} />
+            </div>
+          )}
+          {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
+          {isLoading && <p className="text-xs text-muted-foreground">正在加载主战者库…</p>}
+
+          {candidates.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold">识别结果（点击确认）：</p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {candidates.map((c, i) => (
+                  <button
+                    key={c.leader.itemNo}
+                    onClick={() => { onPick(c.leader); handleClose(false) }}
+                    className="rounded-lg border p-1.5 text-left hover:border-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 transition-colors"
+                  >
+                    <div className="aspect-[3/4] w-full overflow-hidden rounded bg-muted">
+                      <img
+                        src={proxiedImageUrl(c.leader.images?.[0])}
+                        alt={c.leader.itemName}
+                        className="w-full h-full object-contain"
+                        onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }}
+                      />
+                    </div>
+                    <div className="mt-1 text-xs font-medium truncate">{c.leader.itemName}</div>
+                    <div className="flex items-center justify-between gap-1 mt-0.5">
+                      <span className="text-[10px] text-muted-foreground truncate">{c.leader.isLinkage ? (c.leader.linkageIp || '联动') : c.leader.profession}</span>
+                      <Badge variant={i === 0 ? 'default' : 'secondary'} className="text-[10px] px-1 py-0">
+                        {Math.round(c.score * 100)}%
+                      </Badge>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function ShadowverseBattlePage() {
   const [step, setStep] = useState<'setup' | 'battle'>('setup')
   const [config, setConfig] = useState<SetupConfig>({
@@ -131,6 +260,10 @@ export function ShadowverseBattlePage() {
   const [diceResult, setDiceResult] = useState<number | null>(null)
   const [diceOpen, setDiceOpen] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
+
+  // 主战者识别（单人练习）
+  const [identifyOpen, setIdentifyOpen] = useState(false)
+  const [identifiedLeader, setIdentifiedLeader] = useState<SveLeader | null>(null)
 
   const battleRef = useRef(battle)
   const historyIndexRef = useRef(historyIndex)
@@ -621,6 +754,16 @@ export function ShadowverseBattlePage() {
         return { ...c, professions }
       })
     }
+    // 识别确认：自动带出基础职业；联动主战保留基础职业，联动 IP 由用户手动切换
+    const onLeaderPicked = (leader: SveLeader) => {
+      setProfession(1, leader.profession)
+      setIdentifiedLeader(leader)
+      if (leader.isLinkage) {
+        toast.info(`已识别「${leader.itemName}」，基础职业 ${leader.profession}；如需联动职业请手动选择「${leader.linkageIp || '对应 IP'}」`)
+      } else {
+        toast.success(`已识别「${leader.itemName}」，职业已设为 ${leader.profession}`)
+      }
+    }
     return (
       <div className="space-y-3 max-w-3xl mx-auto">
         <div className="flex items-center justify-between">
@@ -654,6 +797,30 @@ export function ShadowverseBattlePage() {
             <CardDescription className="text-xs">{config.solo ? '选择我的主战者职业，面板会同步标注' : '选择双方主战者职业，对局面板会同步标注'}</CardDescription>
           </CardHeader>
           <CardContent className="pt-0 space-y-2">
+            {config.solo && (
+              <div className="flex items-center gap-2 rounded-lg border border-emerald-200/70 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/15 px-2.5 py-2">
+                <Button size="sm" variant="outline" onClick={() => setIdentifyOpen(true)} className="gap-1.5 shrink-0">
+                  <ScanLine className="h-4 w-4 text-emerald-500" />识别主战者
+                </Button>
+                {identifiedLeader ? (
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {proxiedImageUrl(identifiedLeader.images?.[0]) && (
+                      <img src={proxiedImageUrl(identifiedLeader.images?.[0])} alt="" className="h-9 w-7 object-contain rounded shrink-0"
+                        onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }} />
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium truncate">{identifiedLeader.itemName}</div>
+                      <div className="text-[10px] text-muted-foreground truncate">
+                        职业 {config.professions[1]}{identifiedLeader.isLinkage ? ` · 联动(${identifiedLeader.linkageIp || identifiedLeader.setName})` : ''}
+                      </div>
+                    </div>
+                    <button onClick={() => setIdentifiedLeader(null)} className="ml-auto text-[10px] text-muted-foreground hover:text-rose-500 shrink-0">清除</button>
+                  </div>
+                ) : (
+                  <span className="text-[11px] text-muted-foreground">上传卡图或截图，自动识别主战者并带出职业</span>
+                )}
+              </div>
+            )}
             {(config.solo ? ([1] as PlayerIdx[]) : ([0, 1] as PlayerIdx[])).map(p => (
               <div key={p} className="space-y-1">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -728,6 +895,7 @@ export function ShadowverseBattlePage() {
           </Button>
         </div>
         <DiceDialog />
+        <LeaderIdentifyDialog open={identifyOpen} onOpenChange={setIdentifyOpen} onPick={onLeaderPicked} />
       </div>
     )
   }

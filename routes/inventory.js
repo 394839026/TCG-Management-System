@@ -888,6 +888,52 @@ router.get('/card-pool', protect, async (req, res) => {
   }
 });
 
+// @route   GET /api/inventory/sve-leaders
+// @desc    影之诗主战者库（按编号去重），供对战工具「主战者识别」使用
+// @access  Private
+router.get('/sve-leaders', protect, async (req, res) => {
+  try {
+    const items = await InventoryItem.find({
+      gameType: 'shadowverse-evolve',
+      itemType: '主战者'
+    }).lean();
+
+    const ipOf = (setName) => {
+      const s = String(setName || '');
+      for (const [ip, sets] of Object.entries(SVE_LINKAGE_IP_SETS)) {
+        if (sets.includes(s)) return ip;
+      }
+      // 前缀兜底：部分联动盒未列入精确映射，按系列归类
+      if (/^DSD01/.test(s)) return '赛马娘';
+      if (/^ETD/.test(s)) return '偶像大师';
+      return null;
+    };
+
+    const map = new Map();
+    for (const it of items) {
+      const key = it.itemNo || `${it.itemName}|${it.setName}`;
+      if (!map.has(key)) {
+        const setName = it.setName || '';
+        map.set(key, {
+          itemNo: it.itemNo || '',
+          itemName: it.itemName || '',
+          profession: it.profession || '',
+          setName,
+          images: (it.images || []).filter(Boolean),
+          isLinkage: /^(CP|CSD|DSD|ETD)/.test(setName),
+          linkageIp: ipOf(setName),
+        });
+      }
+    }
+
+    const leaders = [...map.values()].sort((a, b) => a.itemNo.localeCompare(b.itemNo, 'zh-CN'));
+    res.json({ success: true, data: leaders });
+  } catch (error) {
+    console.error('获取影之诗主战者库失败:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
 router.get('/:id', protect, async (req, res) => {
   try {
     const item = await InventoryItem.findById(req.params.id);
