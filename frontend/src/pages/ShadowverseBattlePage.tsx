@@ -182,7 +182,7 @@ export function ShadowverseBattlePage() {
   }
 
   const startBattle = () => {
-    // 先攻无进化点、开局 1 PP；只有后攻获得 EP（实体卡规则）
+    // PP 与先后攻无关：先攻开局即 T1/1 PP；后攻开局 T0/0 PP，首次行动 +1 变 T1/1 PP。只有后攻获得 EP（实体卡规则）
     const mk = (ep: number, turns: number, isFirst: boolean): SvePlayerState => ({
       hp: config.hp, maxPp: isFirst ? 1 : 0, pp: isFirst ? 1 : 0, ep, turns, evolveUsed: false, epUsedThisTurn: false, ultraUsed: false,
     })
@@ -288,8 +288,8 @@ export function ShadowverseBattlePage() {
     commit(prev => {
       const players = [...prev.players] as [SvePlayerState, SvePlayerState]
       const np = players[next]
-      // 后攻首次行动直接获得 2 PP（先攻第 1 回合 1 PP，之后双方每回合 +1）
-      const newMaxPp = Math.min(10, np.turns === 0 && np.maxPp === 0 ? 2 : np.maxPp + 1)
+      // PP 与先后攻无关：双方第 1 回合均 1 PP，之后每回合 +1（上限 10）
+      const newMaxPp = Math.min(10, np.maxPp + 1)
       players[next] = {
         ...np, maxPp: newMaxPp, pp: newMaxPp, turns: np.turns + 1,
         evolveUsed: false, epUsedThisTurn: false,
@@ -298,12 +298,12 @@ export function ShadowverseBattlePage() {
     }, `结束回合 → ${playerName(next)} 第 ${current.players[next].turns + 1} 回合`, playerName(current.active))
   }
 
-  /** 单人练习：只推进我方回合，不切换行动方；后攻首回合同样直接获得 2 PP */
+  /** 单人练习：只推进我方回合，不切换行动方；PP 与先后攻无关，双方每回合 +1 */
   const nextSoloTurn = () => {
     commit(prev => {
       const players = [...prev.players] as [SvePlayerState, SvePlayerState]
       const me = players[1]
-      const newMaxPp = Math.min(10, me.turns === 0 && me.maxPp === 0 ? 2 : me.maxPp + 1)
+      const newMaxPp = Math.min(10, me.maxPp + 1)
       players[1] = {
         ...me, maxPp: newMaxPp, pp: newMaxPp, turns: me.turns + 1,
         evolveUsed: false, epUsedThisTurn: false,
@@ -717,7 +717,7 @@ export function ShadowverseBattlePage() {
               <SetupStepper label="后攻进化点 EP" value={config.secondEp} max={20} onChange={v => setConfig(c => ({ ...c, secondEp: v }))} />
             </div>
             <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-              规则速记：体力降至 0 判负 · <b>先攻开局 1 PP、后攻第 1 回合 2 PP</b>，之后最大 PP 每回合 +1（上限 10）· <b>主动进化</b>每回合 1 次，先攻后攻都有，支付 1 PP（不足会提示）；<b>进化点 EP</b> 是点数资源，只有后攻获得（先攻 0），可代替 1 PP、每回合最多用 1 点 · 超进化点每方每局 1 次，先攻第 7 回合起、后攻第 6 回合起可用，不消耗 EP。
+              规则速记：体力降至 0 判负 · <b>双方第 1 回合均为 1 PP</b>（先后攻一致），之后最大 PP 每回合 +1（上限 10）；后攻补偿为多抽 1 张牌 + 3 EP · <b>主动进化</b>每回合 1 次，先攻后攻都有，支付 1 PP（不足会提示）；<b>进化点 EP</b> 是点数资源，只有后攻获得（先攻 0），可代替 1 PP、每回合最多用 1 点 · 超进化点每方每局 1 次，先攻第 7 回合起、后攻第 6 回合起可用，不消耗 EP。
             </p>
           </CardContent>
         </Card>
