@@ -40,3 +40,37 @@ test('GAME_TYPES 仍保留完整枚举（隐藏由过滤层处理，不删枚举
   assert.ok(GAME_TYPES.includes('digimon'));
   assert.ok(GAME_TYPES.includes('pokemon'));
 });
+
+test('卡牌搜索：普通词覆盖描述与关键词字段', () => {
+  const { buildSearchFragment } = require('../utils/cardSearch');
+  const fragment = buildSearchFragment('强攻');
+  const fields = fragment.$or.map(condition => Object.keys(condition)[0]);
+  assert.ok(fields.includes('description'));
+  assert.ok(fields.includes('keywords'));
+  assert.ok(fields.includes('itemName'));
+});
+
+test('卡牌搜索：定向字段与数值比较解析', () => {
+  const { parseCardSearch } = require('../utils/cardSearch');
+  assert.deepEqual(parseCardSearch('描述:疾驰'), { kind: 'field', fields: ['description'], value: '疾驰' });
+  assert.deepEqual(parseCardSearch('关键词：进化时'), { kind: 'field', fields: ['keywords'], value: '进化时' });
+  assert.deepEqual(parseCardSearch('费用>=3'), { kind: 'numeric', op: '$gte', value: 3 });
+});
+
+test('卡牌搜索：合并已有条件时不覆盖 $or，且不产生嵌套 $and 数组', () => {
+  const { applyCardSearch } = require('../utils/cardSearch');
+  const query = { $or: [{ gameType: 'rune' }, { gameType: 'shadowverse-evolve' }] };
+  applyCardSearch(query, '费用>=3');
+  assert.equal(query.$or, undefined);
+  assert.equal(query.$and.length, 2);
+  assert.deepEqual(query.$and[1], { manaCost: { $gte: 3 } });
+});
+
+test('卡牌搜索：内存匹配支持描述字段与数值比较', () => {
+  const { matchesCardSearch } = require('../utils/cardSearch');
+  const card = { itemName: '灼焰飞龙', description: '急速（额外支付1和红色）', keywords: ['急速'], manaCost: 5 };
+  assert.equal(matchesCardSearch(card, '急速'), true);
+  assert.equal(matchesCardSearch(card, '描述:红色'), true);
+  assert.equal(matchesCardSearch(card, '费用>=5'), true);
+  assert.equal(matchesCardSearch(card, '费用<=4'), false);
+});

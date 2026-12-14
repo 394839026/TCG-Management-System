@@ -15,11 +15,20 @@ const protect = async (req, res, next) => {
       token = req.headers.authorization.split(' ')[1];
       // 验证令牌
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      // 查找用户并附加到请求对象（不包含密码）
-      req.user = await User.findById(decoded.id).select('-password');
+      // 查找用户并附加到请求对象：使用包含式投影，只取下游实际需要的字段（天然排除 password/登录历史等大字段）
+      // 字段来源：routes/ 与 middleware/ 中 req.user._id / role / username / email / avatar /
+      // tokenVersion / userType，以及 utils/taskProgress、routes/bounties 的 checkEligibility 用到的 level / teams
+      req.user = await User.findById(decoded.id)
+        .select('_id username email avatar role tokenVersion userType level teams')
+        .lean();
       // 用户已删除但令牌仍有效时拒绝访问，避免下游空指针
       if (!req.user) {
         return res.status(401).json({ message: '未授权，用户不存在' });
+      }
+      // 令牌版本校验：改密或禁用后旧令牌立即失效
+      const tokenVersion = decoded.tokenVersion ?? 0;
+      if (tokenVersion !== (req.user.tokenVersion || 0)) {
+        return res.status(401).json({ message: '登录状态已失效，请重新登录' });
       }
       // 继续下一个中间件或路由处理
       return next();

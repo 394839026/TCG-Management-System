@@ -1,3 +1,12 @@
 node_modules/
 .env
 .DS_Store
+
+# 本地卡图库：体积大（约 680MB），由 scripts/build-card-library.cjs 在部署时生成，不进 git
+frontend/public/card-library/
+frontend/public/card-library-map.json
+# 诊断/审计脚本运行产物（临时文件，不进 git）
+output/
+
+# 本地卡图诊断别名文件（运行时生成）
+scripts/card-url-aliases.json

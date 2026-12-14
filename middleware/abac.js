@@ -90,9 +90,10 @@ async function checkTeamPermission(user, teamId, actions) {
   }
   
   if (actions.includes('write')) {
+    const perms = member.permissions || {};
     return member.role === 'leader' || 
            member.role === 'manager' || 
-           member.permissions.canManageInventory;
+           perms.canManageInventory === true;
   }
   
   if (actions.includes('delete')) {
@@ -127,15 +128,20 @@ async function checkShopPermission(user, shopId, actions) {
   });
   if (!employee) return false;
   
+  const perms = employee.permissions || {};
+  // 普通库存读取：在职员工即可；报表/看板/客户列表需显式 canViewReports
   if (actions.includes('read')) {
-    return employee.permissions.canViewReports || actions.length === 1;
+    return true;
   }
-  
+  if (actions.includes('readReports')) {
+    return perms.canViewReports === true;
+  }
+
   if (actions.includes('write')) {
     return employee.role === 'owner' || 
            employee.role === 'operator' || 
-           employee.permissions.canManageInventory ||
-           employee.permissions.canRecordSales;
+           perms.canManageInventory === true ||
+           perms.canRecordSales === true;
   }
   
   if (actions.includes('delete')) {
@@ -145,7 +151,7 @@ async function checkShopPermission(user, shopId, actions) {
   if (actions.includes('manage')) {
     return employee.role === 'owner' || 
            employee.role === 'operator' || 
-           employee.permissions.canManageEmployees;
+           perms.canManageEmployees === true;
   }
   
   return false;

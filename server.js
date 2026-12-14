@@ -7,14 +7,22 @@ const fs = require('fs');
 const connectDB = require('./config/db');
 const { requireFeature } = require('./config/features');
 const { rateLimit, gachaLimiter } = require('./middleware/concurrencyControl');
+const { noSqlInject } = require('./middleware/noSqlInject');
 
 // 加载环境变量
 dotenv.config();
 
 // JWT 密钥安全检查：生产环境拒绝弱口令/占位符，开发环境仅告警
-const WEAK_JWT_SECRETS = ['local-dev-secret-for-testing-only', 'secret', 'changeme', 'test', 'dev'];
+const WEAK_JWT_SECRETS = [
+  'local-dev-secret-for-testing-only', 'change-this', 'changeme',
+  'random-secret', 'secret', 'test', 'dev'
+];
 const activeJwtSecret = process.env.JWT_SECRET || '';
-if (!activeJwtSecret || WEAK_JWT_SECRETS.includes(activeJwtSecret) || activeJwtSecret.length < 16) {
+// 用 includes 而非全等：像 <weak-key>-123456 这种“弱口令+后缀”同样必须拒绝
+const usesWeakSecret = !activeJwtSecret ||
+  activeJwtSecret.length < 32 ||
+  WEAK_JWT_SECRETS.some(weak => activeJwtSecret.toLowerCase().includes(weak));
+if (usesWeakSecret) {
   const warning = '⚠️  JWT_SECRET 未设置或为弱口令，请设置为 32 字节以上随机值（openssl rand -hex 32）';
   if (process.env.NODE_ENV === 'production') {
     console.error(warning + '；生产环境拒绝启动。');
@@ -29,6 +37,7 @@ require('./models/ShopInventoryItem');
 require('./models/Shop');
 require('./models/Order');
 require('./models/ShopConversation');
+// 旧群聊模型仅用于存量数据迁移（scripts/migrate-groupchats.js）；新业务统一用 Conversation
 require('./models/GroupChat');
 require('./models/UserStatsHistory');
 require('./models/Announcement');
@@ -38,36 +47,80 @@ require('./models/PlatformStoreItem');
 require('./models/PlatformStoreRedemption');
 require('./models/GachaProbability');
 require('./models/GachaSimulationRecord');
+require('./models/SveGachaCard');
+require('./models/SveGachaSave');
 require('./models/UserCollectionProgress');
 require('./models/InventoryViewRequest');
 require('./models/Music');
-const { GroupChat: GroupChatModel } = require('./models/GroupChat');
+const { Conversation: ConversationModel } = require('./models/Conversation');
+const chatService = require('./services/chatService');
 
 const app = express();
 
+// 部署在 Nginx 之后时信任一级代理，使 req.ip / 限流取到真实客户端 IP
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.set('query parser', 'simple');
+
 // 中间件
-app.use(cors());
+// CORS 白名单：前端通过 Vite/Nginx 同源代理访问 API，生产环境仅放行显式配置的来源
+const allowedOrigins = new Set([
+  'http://localhost:3001', 'http://localhost:5173',
+  'http://127.0.0.1:3001', 'http://127.0.0.1:5173',
+  ...(process.env.CORS_ORIGIN || '').split(',').map(s => s.trim()).filter(Boolean),
+]);
+app.use(cors({
+  origin: (origin, callback) => {
+    // 无 Origin 头（同源请求、curl、服务端调用）放行
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.has(origin)) return callback(null, true);
+    if (process.env.NODE_ENV !== 'production') return callback(null, true); // 开发环境宽松
+    return callback(new Error('CORS origin not allowed'));
+  },
+  credentials: true,
+}));
+// 基础安全响应头（不启用 CSP：项目大量使用内联样式与 SVG data URI，强 CSP 会破坏页面）
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
+// SSE 实时事件流：放在 compression 之前，避免流式响应被 gzip 缓冲而失去实时性
+app.use('/api/events', require('./routes/events'));
 // 对 JSON 等文本响应启用 gzip，显著降低卡牌库等大数据接口的传输体积
 app.use(compression());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+// 统一拒绝 MongoDB 操作符键与原型污染键，防止 NoSQL 注入进入业务路由
+app.use(noSqlInject);
+
+// 健康检查：探活 + 依赖连通性。DB 断开时返回 503，避免负载均衡把失能实例判为健康。
+app.get('/api/health', (req, res) => {
+  const mongoose = require('mongoose');
+  const dbState = mongoose.connection.readyState; // 1 = connected
+  const ok = dbState === 1;
+  res.status(ok ? 200 : 503).json({
+    ok,
+    uptime: process.uptime(),
+    db: ok ? 'connected' : 'disconnected',
+  });
+});
 
 // 静态文件服务 - 放在路由前面，确保文件可以正常访问
 app.use(express.static(path.join(__dirname, 'public')));
 
-// 请求日志中间件
-app.use((req, res, next) => {
-  console.log(`[REQUEST] ${req.method} ${req.path}`);
-  
-  // 发送后也记录
-  const originalSend = res.send;
-  res.send = function(data) {
-    console.log(`[RESPONSE] ${req.method} ${req.path} - Status: ${res.statusCode}`);
-    return originalSend.call(this, data);
-  };
-  
-  next();
-});
+// 逐请求日志仅在显式开启 DEBUG=true 时启用；正常路径不再劫持 res.send
+if (String(process.env.DEBUG || '').toLowerCase() === 'true') {
+  app.use((req, res, next) => {
+    console.log(`[REQUEST] ${req.method} ${req.path}`);
+    res.on('finish', () => {
+      console.log(`[RESPONSE] ${req.method} ${req.path} - Status: ${res.statusCode}`);
+    });
+    next();
+  });
+}
 
 // 路由
 app.use('/api/auth', require('./routes/auth'));
@@ -102,14 +155,16 @@ const gachaRateLimit = rateLimit(gachaLimiter);
 app.use('/api/gacha', gachaGuard, gachaRateLimit, require('./routes/gacha'));
 app.use('/api/gacha-probability', gachaGuard, gachaRateLimit, require('./routes/gachaProbability'));
 app.use('/api/gacha-user', gachaGuard, gachaRateLimit, require('./routes/gachaUser'));
+// M11 模拟抽卡（并入的影之诗模拟器）：卡池与用户存档均入库，不受旧 gacha 开关限制
+app.use('/api/sve-gacha', require('./routes/sveGacha'));
 app.use('/api/inventory-view-requests', require('./routes/inventoryViewRequests'));
 app.use('/api/music', require('./routes/music'));
 app.use('/api/backpack', require('./routes/backpack').router);
 app.use('/api/image-proxy', require('./routes/imageProxy'));
 
-// 首页路由
+// 根路由：前端由 Vite/Nginx 独立托管，后端只提供 API（public/index.html 不存在）
 app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  res.json({ success: true, message: 'TCG API 服务运行中', docs: '/api' });
 });
 
 // 错误处理中间件
@@ -127,20 +182,28 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 8000;
 
-app.listen(PORT, '0.0.0.0', async () => {
-  console.log(`✅ 服务器成功运行在端口 ${PORT}`);
+// 启动顺序：先建立共享层（Redis 可选）与数据库连接，全部就绪后再监听端口。
+// 这样 health 在进程监听时已能正确反映依赖状态，也不会因 bufferCommands=false 丢失早期请求。
+let server;
+async function bootstrap() {
+  // 共享层：配置 REDIS_URL 时启用 Redis，否则内存降级（不阻塞启动）
+  require('./config/redis').initRedis();
 
-  // 必须先完成数据库连接，再启动任何数据库操作（bufferCommands=false 下不能缓冲）
   try {
     await connectDB();
   } catch (error) {
-    console.error('❌ 数据库连接失败，定时任务与索引创建已跳过:', error.message);
-    return;
+    console.error('❌ 数据库连接失败，服务未启动:', error.message);
+    process.exit(1);
   }
+
+  // 依赖就绪后再监听
+  server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`✅ 服务器成功运行在端口 ${PORT}`);
+  });
 
   // 启动定时任务：每小时清理一次过期群聊
   startGroupChatCleanup();
-  
+
   // 生产环境 autoIndex=false，这里显式同步一次 schema 索引（只执行一次）
   console.log('🔧 正在确保数据库索引...');
   try {
@@ -149,7 +212,39 @@ app.listen(PORT, '0.0.0.0', async () => {
   } catch (error) {
     console.error('❌ 索引创建失败:', error);
   }
-});
+}
+bootstrap();
+
+// 优雅关闭：先停止接收新请求、等待在途请求完成，再断开数据库（PM2 reload 不中断在途请求）
+let shuttingDown = false;
+async function gracefulShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[SHUTDOWN] 收到 ${signal}，开始优雅关闭`);
+  if (!server) {
+    await require('./config/redis').closeRedis().catch(() => {});
+    process.exit(0);
+  }
+  server.close(async () => {
+    try {
+      const mongoose = require('mongoose');
+      await mongoose.connection.close();
+      console.log('[SHUTDOWN] 数据库连接已关闭');
+      await require('./config/redis').closeRedis();
+      console.log('[SHUTDOWN] Redis 连接已关闭');
+    } catch (e) {
+      console.error('[SHUTDOWN] 关闭数据库失败:', e.message);
+    }
+    process.exit(0);
+  });
+  // 兜底：30s 内未关闭则强制退出，避免悬挂
+  setTimeout(() => {
+    console.error('[SHUTDOWN] 超时，强制退出');
+    process.exit(1);
+  }, 30000).unref();
+}
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
 // 确保所有关键索引存在（逐项容错，单个失败不影响其余）
 async function ensureIndexes() {
@@ -196,17 +291,18 @@ async function cleanupExpiredGroupChats() {
     const now = new Date();
     console.log(`[定时任务] 开始清理过期群聊 (${now.toLocaleString()})`);
     
-    // 查找并删除所有已过期的群聊
-    const expiredGroupChats = await GroupChatModel.find({
+    // 查找并删除所有已过期的群聊（新范式：Conversation + 级联清理消息/状态）
+    const expiredGroupChats = await ConversationModel.find({
+      type: 'group',
       expiresAt: { $exists: true, $lte: now }
-    });
+    }).select('name');
 
     if (expiredGroupChats.length > 0) {
       console.log(`[定时任务] 找到 ${expiredGroupChats.length} 个已过期的群聊`);
 
       for (const groupChat of expiredGroupChats) {
         try {
-          await GroupChatModel.findByIdAndDelete(groupChat._id);
+          await chatService.deleteConversation(groupChat._id);
           console.log(`[定时任务] 已删除过期群聊: ${groupChat.name} (${groupChat._id})`);
         } catch (deleteError) {
           console.error(`[定时任务] 删除群聊 ${groupChat._id} 失败:`, deleteError);

@@ -8,14 +8,14 @@ const bcrypt = require('bcryptjs');
 // 用户Schema定义
 const userSchema = new mongoose.Schema({
   // 用户唯一标识 - 格式: TCG+年份后两位+4位序号
+  // 占位默认值（ObjectId 保证唯一，使 validate 阶段通过）；pre-save 会替换为计数器序号。
+  // 不使用 4 位随机数，从根本上消除碰撞。
   uid: {
     type: String,
     unique: true,
     required: true,
     immutable: true,
-    default: function() {
-      return `TCG${new Date().getFullYear().toString().slice(-2)}${String(Math.floor(Math.random() * 9000) + 1000)}`;
-    }
+    default: () => `TCG${new Date().getFullYear().toString().slice(-2)}${new mongoose.Types.ObjectId().toString().slice(-12)}`,
   },
   // 用户名
   username: {
@@ -41,6 +41,11 @@ const userSchema = new mongoose.Schema({
     required: [true, '密码是必填项'],
     minlength: [6, '密码至少需要6个字符']
   },
+  // 令牌版本：改密/禁用后递增，使此前签发的 JWT 立即失效
+  tokenVersion: {
+    type: Number,
+    default: 0
+  },
   // 用户角色 - 普通用户、管理员、超级管理员
   role: {
     type: String,
@@ -62,7 +67,7 @@ const userSchema = new mongoose.Schema({
   settings: {
     theme: {
       type: String,
-      enum: ['default', 'dark', 'light', 'ocean', 'forest', 'sunset'],
+      enum: ['default', 'dark', 'light', 'ocean', 'forest', 'sunset', 'guild'],
       default: 'default'
     },
     primaryColor: {
@@ -145,6 +150,13 @@ const userSchema = new mongoose.Schema({
     default: 0,
     min: 0
   },
+  // 交易信誉（线下实体卡交易的信用账本，写评价后由 recalcReputation 重算）
+  reputation: {
+    average: { type: Number, default: 0, min: 0, max: 5 },  // 平均星级，展示用
+    count: { type: Number, default: 0, min: 0 },            // 收到的评价数
+    dealCount: { type: Number, default: 0, min: 0 },        // 完成的交易数
+    positiveRate: { type: Number, default: 0, min: 0, max: 100 } // 好评率%（rating>=4）
+  },
   // 每日经验领取记录
   lastDailyExpGrant: String,
   // 签到系统
@@ -175,21 +187,20 @@ const userSchema = new mongoose.Schema({
   timestamps: true // 自动添加createdAt和updatedAt字段
 });
 
-// 保存前自动生成UID（支持新用户和已有用户）
+// 保存前自动生成 UID：使用独立计数集合 + findOneAndUpdate($inc) 原子取号。
+// 相比旧的「查最后一条 +1」与随机 default 两套逻辑，此方案并发安全、无碰撞、无死代码。
 userSchema.pre('save', async function() {
-  if (!this.uid) {
+  // 仅当 uid 是「占位值」（非标准 TCG+年+纯4位数字）时才分配计数器序号；
+  // 用户/管理员显式指定的 uid 保持不变。
+  const isPlaceholder = !/^TCG\d{2}\d{4}$/.test(this.uid || '');
+  if (isPlaceholder) {
     const currentYear = new Date().getFullYear().toString().slice(-2);
-    const lastUser = await User.findOne({}, {}, { sort: { createdAt: -1 } });
-    
-    let sequence = 1;
-    if (lastUser && lastUser.uid) {
-      const lastUid = lastUser.uid;
-      const lastSequence = parseInt(lastUid.slice(-4));
-      if (!isNaN(lastSequence)) {
-        sequence = lastSequence + 1;
-      }
-    }
-    
+    const counter = await mongoose.connection.db.collection('counters').findOneAndUpdate(
+      { _id: `uid:${currentYear}` },
+      { $inc: { seq: 1 } },
+      { upsert: true, returnDocument: 'after' }
+    );
+    const sequence = counter?.seq || 1;
     this.uid = `TCG${currentYear}${String(sequence).padStart(4, '0')}`;
   }
 });

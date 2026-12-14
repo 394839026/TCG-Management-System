@@ -7,6 +7,8 @@ const Notification = require('../models/Notification');
 const { protect, authorize } = require('../middleware/auth');
 const { filterSensitiveFields, USER_PROFILE_ALLOWED, USER_SETTINGS_ALLOWED } = require('../utils/security');
 const { rateLimit } = require('../middleware/concurrencyControl');
+const { broadcast } = require('../utils/eventBus');
+const { parsePagination } = require('../utils/pagination');
 
 // 认证接口限流：按 IP + 账号，防止暴力破解/批量撞库
 const authLimiter = rateLimit({
@@ -16,9 +18,18 @@ const authLimiter = rateLimit({
   keyGenerator: (req) => `${req.ip}:${req.body?.username || req.body?.email || ''}`
 });
 
-// 生成JWT令牌
-const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, {
+// IP 维度总闸：authLimiter 的 key 含请求体里的账号，攻击者轮换邮箱/用户名即可绕过。
+// 这里追加一个只看 IP 的限流，账号维度仍由 authLimiter 负责，双层同时生效。
+const authIpLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  message: '请求过于频繁，请稍后再试',
+  keyGenerator: (req) => req.ip
+});
+
+// 生成JWT令牌（携带 tokenVersion，改密后旧令牌立即失效）
+const generateToken = (user) => {
+  return jwt.sign({ id: user._id, tokenVersion: user.tokenVersion || 0 }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRE || '7d'
   });
 };
@@ -41,7 +52,7 @@ const sendNotification = async (recipient, type, title, content, data = {}) => {
 // @route   POST /api/auth/register
 // @desc    用户注册
 // @access  Public
-router.post('/register', authLimiter, [
+router.post('/register', authIpLimiter, authLimiter, [
   body('username')
     .trim()
     .isLength({ min: 3, max: 20 })
@@ -98,7 +109,8 @@ router.post('/register', authLimiter, [
         level: user.level,
         exp: user.exp,
         points: user.points,
-        token: generateToken(user._id)
+        coins: user.coins,
+        token: generateToken(user)
       }
     });
   } catch (error) {
@@ -110,7 +122,7 @@ router.post('/register', authLimiter, [
 // @route   POST /api/auth/login
 // @desc    用户登录
 // @access  Public
-router.post('/login', authLimiter, [
+router.post('/login', authIpLimiter, authLimiter, [
   body('email').isEmail().withMessage('请输入有效的邮箱地址'),
   body('password').notEmpty().withMessage('请输入密码')
 ], async (req, res) => {
@@ -147,7 +159,8 @@ router.post('/login', authLimiter, [
         level: user.level,
         exp: user.exp,
         points: user.points,
-        token: generateToken(user._id)
+        coins: user.coins,
+        token: generateToken(user)
       }
     });
   } catch (error) {
@@ -289,6 +302,7 @@ router.get('/users/:userId/profile', protect, async (req, res) => {
         bio: user.bio,
         level: user.level,
         points: user.points,
+        reputation: user.reputation || { average: 0, count: 0, dealCount: 0, positiveRate: 0 },
         createdAt: user.createdAt
       }
     });
@@ -442,11 +456,19 @@ router.get('/users',
   authorize('admin', 'superadmin'),
   async (req, res) => {
     try {
-      const users = await User.find().select('-password');
-      
+      // 管理端用户列表：默认一页取回全部（上限 1000），避免无上限 find 拖垮数据库。
+      const { page, limit, skip } = parsePagination(req.query, 1000, 1000);
+      const [users, total] = await Promise.all([
+        User.find().select('-password').sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+        User.countDocuments()
+      ]);
+
       res.json({
         success: true,
-        count: users.length,
+        count: total,
+        currentPage: page,
+        limit,
+        pages: Math.ceil(total / limit),
         data: users
       });
     } catch (error) {
@@ -591,6 +613,7 @@ router.delete('/users/:id',
 
       await User.findByIdAndDelete(userId);
 
+      broadcast({ type: 'delete', resource: 'user', id: userId });
       res.json({
         success: true,
         message: '用户已删除'
@@ -637,8 +660,9 @@ router.put('/change-password',
         return res.status(401).json({ message: '当前密码错误' });
       }
 
-      // 更新密码
+      // 更新密码并递增令牌版本，使此前签发的所有 JWT 立即失效
       user.password = newPassword;
+      user.tokenVersion = (user.tokenVersion || 0) + 1;
       await user.save();
 
       // 发送通知
