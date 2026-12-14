@@ -45,6 +45,12 @@ export interface User {
   canCheckIn?: boolean
   totalCheckIns?: number
   lastCheckInDate?: string
+  reputation?: {
+    average: number
+    count: number
+    dealCount: number
+    positiveRate: number
+  }
   permissions?: Permissions
 }
 
@@ -163,6 +169,12 @@ export const authService = {
 
   changePassword: async (data: ChangePasswordData): Promise<{ success: boolean; message: string }> => {
     const response = await apiClient.put('/auth/change-password', data)
+    return response.data
+  },
+
+  // 更新个人资料（白名单字段：username / bio / avatar 等，不含 email）
+  updateProfile: async (data: Partial<Pick<User, 'username' | 'bio' | 'avatar'>>): Promise<{ success: boolean; message: string; data: User }> => {
+    const response = await apiClient.put('/auth/profile', data)
     return response.data
   },
 }

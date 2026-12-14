@@ -1,233 +1,359 @@
-import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { Check, X, Star, Clock, ShoppingCart, MessageCircle, ThumbsUp } from 'lucide-react';
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Check, Clock, ShoppingCart, MessageCircle, X, Star } from 'lucide-react'
+import { formatCurrency } from '@/lib/utils'
+import { api, tradeService, PendingReview, Reputation } from '@/services/api'
+import { ProxiedCardImage } from '@/components/ProxiedCardImage'
+import { AsyncState } from '@/components/common/AsyncState'
+import { ReviewDialog } from '@/components/marketplace/ReviewDialog'
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog'
+import { toast } from 'sonner'
 
-import { toast } from 'sonner';
-import { formatCurrency } from '@/lib/utils';
+type ListingStatus = 'active' | 'pending' | 'completed' | 'cancelled'
+
+interface ItemDetail {
+  itemName?: string
+  images?: string[]
+  rarity?: string
+  originalRarity?: string
+  gameType?: string[]
+  itemNo?: string
+  condition?: string
+}
+
+const RARITY_LABELS: Record<string, string> = {
+  N: '普通', N_FOIL: '普通（闪）', U: '不凡', U_FOIL: '不凡（闪）',
+  R: '稀有', E: '史诗', AA: '异画', AA_SIGN: '异画（签字）', AA_ULTIMATE: '异画（终极）',
+  common: '普通', uncommon: '不凡', rare: '稀有', super_rare: '超级稀有',
+  ultra_rare: '超稀有', secret_rare: '秘稀有',
+}
+const CONDITION_LABELS: Record<string, string> = {
+  mint: '全新', near_mint: '近全新', excellent: '极佳', good: '良好', fair: '一般', poor: '较差',
+}
+
+interface InterestedUser {
+  _id: string
+  username: string
+  avatar?: string
+}
+
+interface MyListing {
+  _id: string
+  orderNumber?: string
+  type: 'sell' | 'buy' | 'trade'
+  status: ListingStatus
+  items: Array<{ itemName?: string; quantity?: number; detail?: ItemDetail | null }>
+  price: number
+  createdAt: string
+  interestedUsers?: InterestedUser[] | string[]
+  buyer?: InterestedUser | string | null
+}
+
+const statusConfig: Record<ListingStatus, { label: string; color: string; icon: typeof Check }> = {
+  completed: { label: '已完成', color: 'bg-green-500/20 text-green-500', icon: Check },
+  active: { label: '进行中', color: 'bg-amber-500/20 text-amber-500', icon: Clock },
+  pending: { label: '待处理', color: 'bg-blue-500/20 text-blue-500', icon: Clock },
+  cancelled: { label: '已取消', color: 'bg-gray-500/20 text-gray-500', icon: X },
+}
+
+type TabKey = 'all' | ListingStatus | 'review'
+const tabs: Array<{ key: TabKey; label: string }> = [
+  { key: 'all', label: '全部' },
+  { key: 'active', label: '进行中' },
+  { key: 'pending', label: '待成交' },
+  { key: 'completed', label: '已完成' },
+  { key: 'review', label: '待评价' },
+  { key: 'cancelled', label: '已取消' },
+]
 
 export function TradeHistoryPage() {
-  const [activeTab, setActiveTab] = useState<'all' | 'completed' | 'pending' | 'cancelled'>('all');
-  const [rating, setRating] = useState(0);
-  const [review, setReview] = useState('');
-  const [editingTrade, setEditingTrade] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<TabKey>('all')
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
 
-  const submitReviewMutation = useMutation({
-    mutationFn: () => {
-      setEditingTrade(null);
-      setRating(0);
-      setReview('');
-      return Promise.resolve({ success: true });
+  // 评价弹窗
+  const [reviewTarget, setReviewTarget] = useState<{
+    listingId: string; itemName: string; role: 'seller' | 'buyer'; counterpartName?: string
+  } | null>(null)
+  // 确认成交弹窗（卖家从响应者中选买家）
+  const [confirmTarget, setConfirmTarget] = useState<MyListing | null>(null)
+  const [selectedBuyer, setSelectedBuyer] = useState('')
+
+  const { data, isLoading, isError, error, refetch } = useQuery<MyListing[]>({
+    queryKey: ['myTradeListings'],
+    queryFn: async () => {
+      const res = await api.get('/trade/my-listings')
+      return res.data?.data ?? []
     },
+  })
+
+  const { data: pendingReviews, isLoading: pendingLoading, refetch: refetchPending } = useQuery<PendingReview[]>({
+    queryKey: ['pendingReviews'],
+    queryFn: async () => (await tradeService.getPendingReviews()).data ?? [],
+  })
+
+  const confirmMutation = useMutation({
+    mutationFn: ({ id, buyerId }: { id: string; buyerId: string }) =>
+      tradeService.confirmDeal(id, { buyerId }),
     onSuccess: () => {
-      toast.success('评价提交成功');
+      toast.success('已确认成交，双方现在可以互评')
+      queryClient.invalidateQueries({ queryKey: ['myTradeListings'] })
+      queryClient.invalidateQueries({ queryKey: ['pendingReviews'] })
+      queryClient.invalidateQueries({ queryKey: ['listings'] })
+      setConfirmTarget(null)
+      setSelectedBuyer('')
     },
-  });
+    onError: (err: any) => toast.error(err?.response?.data?.message || '确认成交失败'),
+  })
 
-  const mockTrades = [
-    {
-      id: 'TRADE001',
-      type: 'sell' as const,
-      item: '青眼白龙',
-      quantity: 1,
-      price: 2500,
-      status: 'completed' as const,
-      buyer: '玩家A',
-      date: '2026-04-27',
-      reviewed: false,
-    },
-    {
-      id: 'TRADE002',
-      type: 'buy' as const,
-      item: '黑魔术师',
-      quantity: 3,
-      price: 540,
-      status: 'completed' as const,
-      seller: '玩家B',
-      date: '2026-04-26',
-      reviewed: true,
-    },
-    {
-      id: 'TRADE003',
-      type: 'trade' as const,
-      item: '真红眼黑龙',
-      quantity: 1,
-      price: 0,
-      status: 'pending' as const,
-      partner: '玩家C',
-      date: '2026-04-28',
-      reviewed: false,
-    },
-    {
-      id: 'TRADE004',
-      type: 'sell' as const,
-      item: '补充包',
-      quantity: 10,
-      price: 300,
-      status: 'cancelled' as const,
-      buyer: '玩家D',
-      date: '2026-04-25',
-      reviewed: false,
-    },
-  ];
+  const listings = data ?? []
+  const filtered = activeTab === 'all'
+    ? listings
+    : activeTab === 'review'
+      ? []
+      : listings.filter(l => l.status === activeTab)
 
-  const filteredTrades = mockTrades.filter(trade => {
-    if (activeTab === 'all') return true;
-    return trade.status === activeTab;
-  });
-
-  const statusConfig: Record<string, { label: string; color: string; icon: typeof Check }> = {
-    completed: { label: '已完成', color: 'bg-green-500/20 text-green-500', icon: Check },
-    pending: { label: '进行中', color: 'bg-amber-500/20 text-amber-500', icon: Clock },
-    cancelled: { label: '已取消', color: 'bg-red-500/20 text-red-500', icon: X },
-  };
+  const isUserName = (u: InterestedUser | string | null | undefined): u is InterestedUser =>
+    !!u && typeof u === 'object' && 'username' in u
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold">交易历史</h1>
-        <p className="text-muted-foreground mt-1">查看和管理你的交易记录</p>
+        <h1 className="text-3xl font-bold tracking-tight">星网挂单</h1>
+        <p className="text-muted-foreground mt-1">查看你发布的交易挂单及状态</p>
       </div>
 
-      <div className="flex gap-2 border-b">
-        {(['all', 'completed', 'pending', 'cancelled'] as const).map((tab) => (
+      <div className="flex flex-wrap gap-2">
+        {tabs.map(tab => (
           <Button
-            key={tab}
-            variant={activeTab === tab ? 'default' : 'ghost'}
-            onClick={() => setActiveTab(tab)}
-            className="rounded-b-none capitalize"
+            key={tab.key}
+            variant={activeTab === tab.key ? 'default' : 'outline'}
+            onClick={() => setActiveTab(tab.key)}
           >
-            {tab === 'all' ? '全部' : tab === 'completed' ? '已完成' : tab === 'pending' ? '进行中' : '已取消'}
+            {tab.label}
             <Badge variant="secondary" className="ml-2">
-              {tab === 'all' ? mockTrades.length : mockTrades.filter(t => t.status === tab).length}
+              {tab.key === 'all' ? listings.length
+                : tab.key === 'review' ? (pendingReviews?.length ?? 0)
+                : listings.filter(l => l.status === tab.key).length}
             </Badge>
           </Button>
         ))}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {filteredTrades.map((trade) => {
-          const status = statusConfig[trade.status];
-          const StatusIcon = status.icon;
-          
-          return (
-            <Card key={trade.id} className="card-hover">
-              <CardHeader>
-                <div className="flex items-start justify-between">
-                  <div>
-                    <CardTitle className="text-lg">{trade.id}</CardTitle>
-                    <CardDescription>
-                      {trade.type === 'sell' ? '出售' : trade.type === 'buy' ? '求购' : '交换'} · {trade.item} x{trade.quantity}
-                    </CardDescription>
+      <AsyncState
+        loading={activeTab === 'review' ? pendingLoading : isLoading}
+        error={activeTab === 'review' ? undefined : (isError ? error : undefined)}
+        retry={() => activeTab === 'review' ? refetchPending() : refetch()}
+        empty={activeTab === 'review' ? (pendingReviews?.length ?? 0) === 0 : filtered.length === 0}
+        emptyLabel={activeTab === 'review' ? '暂无待评价的交易' : '暂无交易挂单'}
+      >
+        {activeTab === 'review' ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            {(pendingReviews ?? []).map(review => (
+              <Card key={review._id} className="card-hover">
+                <CardHeader>
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <CardTitle className="text-base">{review.orderNumber || review._id.slice(-8)}</CardTitle>
+                      <CardDescription>
+                        已成交 · 你是{review.role === 'seller' ? '卖家' : '买家'}，对方待你评价
+                      </CardDescription>
+                    </div>
+                    <Badge className="bg-amber-500/20 text-amber-500">
+                      <Star className="w-3 h-3 mr-1" />
+                      待评价
+                    </Badge>
                   </div>
-                  <Badge className={status.color}>
-                    <StatusIcon className="w-3 h-3 mr-1" />
-                    {status.label}
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <p className="font-medium truncate">{review.itemName}</p>
+                  <p className="text-xs text-muted-foreground">
+                    成交于 {new Date(review.completedAt).toLocaleString()}
+                  </p>
+                  <Button
+                    size="sm"
+                    className="w-full"
+                    onClick={() => setReviewTarget({
+                      listingId: review._id,
+                      itemName: review.itemName,
+                      role: review.role,
+                    })}
+                  >
+                    <Star className="w-4 h-4 mr-2" />
+                    去评价
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {filtered.map(listing => {
+            const status = statusConfig[listing.status] || statusConfig.active
+            const StatusIcon = status.icon
+
+            return (
+              <Card key={listing._id} className="card-hover">
+                <CardHeader>
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <CardTitle className="text-base">{listing.orderNumber || listing._id.slice(-8)}</CardTitle>
+                      <CardDescription>
+                        {listing.type === 'sell' ? '出售' : listing.type === 'buy' ? '求购' : '交换'}挂单
+                      </CardDescription>
+                    </div>
+                    <Badge className={status.color}>
+                      <StatusIcon className="w-3 h-3 mr-1" />
+                      {status.label}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="space-y-2">
+                    {listing.items?.map((item, idx) => {
+                      const detail = item.detail
+                      const name = item.itemName || detail?.itemName || '未命名卡牌'
+                      const rarity = detail?.gameType?.includes('shadowverse-evolve') && detail.originalRarity
+                        ? detail.originalRarity
+                        : (detail?.rarity ? (RARITY_LABELS[detail.rarity] || detail.rarity) : '')
+                      return (
+                        <div key={idx} className="flex items-center gap-3">
+                          <div className="h-14 w-10 shrink-0 overflow-hidden rounded border bg-muted/40">
+                            {detail?.images?.[0] ? (
+                              <ProxiedCardImage src={detail.images[0]} alt={name} wrapperClassName="h-full w-full" className="h-full w-full object-cover" />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center text-2xl opacity-20" role="img" aria-label="卡图占位">🎴</div>
+                            )}
+                          </div>
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="truncate font-medium" title={name}>{name}</span>
+                              {(item.quantity || 1) > 1 && <span className="text-xs text-muted-foreground">x{item.quantity}</span>}
+                            </div>
+                            {detail && (
+                              <div className="flex flex-wrap items-center gap-1">
+                                {rarity && <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{rarity}</Badge>}
+                                {detail.condition && <span className="text-[11px] text-muted-foreground">{CONDITION_LABELS[detail.condition] || detail.condition}</span>}
+                                {detail.itemNo && <span className="text-[11px] font-mono text-muted-foreground">{detail.itemNo}</span>}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <div className="flex items-center justify-between">
                     <p className="text-sm text-muted-foreground">
-                      {trade.type === 'sell' ? '买家' : trade.type === 'buy' ? '发布者' : '交易伙伴'}: {trade.buyer || trade.seller || trade.partner}
+                      发布时间：{new Date(listing.createdAt).toLocaleString()}
                     </p>
-                    <p className="text-sm text-muted-foreground mt-1">{trade.date}</p>
-                  </div>
-                  <div className="text-right">
                     <p className="text-xl font-bold text-primary">
-                      {trade.price > 0 ? formatCurrency(trade.price) : '交换'}
+                      {listing.price > 0 ? formatCurrency(listing.price) : '交换'}
                     </p>
                   </div>
-                </div>
-
-                {trade.status === 'completed' && !trade.reviewed && editingTrade === trade.id && (
-                  <div className="p-4 rounded-lg bg-muted/50 space-y-4">
-                    <h4 className="font-medium">评价交易</h4>
-                    <div className="flex items-center gap-2">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <button
-                          key={star}
-                          onClick={() => setRating(star)}
-                          className="focus:outline-none"
-                        >
-                          <Star
-                            className={`w-8 h-8 cursor-pointer transition-colors ${
-                              rating >= star ? 'text-yellow-500 fill-yellow-500' : 'text-gray-300'
-                            }`}
-                          />
-                        </button>
-                      ))}
-                    </div>
-                    <Input
-                      placeholder="写下你的评价..."
-                      value={review}
-                      onChange={(e) => setReview(e.target.value)}
-                    />
-                    <div className="flex gap-2">
+                  {/* 待成交：显示响应者，卖家可确认成交 */}
+                  {listing.status === 'pending' && (
+                    <div className="rounded-lg border bg-muted/30 p-3 space-y-2">
+                      <p className="text-xs text-muted-foreground">
+                        响应者：{(listing.interestedUsers || []).map(u => isUserName(u) ? u.username : '用户').join('、') || '暂无'}
+                      </p>
                       <Button
-                        variant="outline"
-                        onClick={() => setEditingTrade(null)}
+                        size="sm"
+                        className="w-full"
+                        disabled={!listing.interestedUsers?.length}
+                        onClick={() => {
+                          setConfirmTarget(listing)
+                          const first = listing.interestedUsers?.[0]
+                          setSelectedBuyer(first && isUserName(first) ? first._id : (typeof first === 'string' ? first : ''))
+                        }}
                       >
-                        取消
-                      </Button>
-                      <Button
-                        onClick={() => submitReviewMutation.mutate()}
-                        disabled={rating === 0}
-                      >
-                        <ThumbsUp className="w-4 h-4 mr-2" />
-                        提交评价
+                        <Check className="w-4 h-4 mr-2" />
+                        确认成交
                       </Button>
                     </div>
-                  </div>
-                )}
-
-                {trade.status === 'completed' && trade.reviewed && (
-                  <div className="p-3 rounded-lg bg-green-500/10">
-                    <div className="flex items-center gap-2">
-                      <Check className="w-4 h-4 text-green-500" />
-                      <span className="text-sm text-green-600">已评价</span>
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex gap-2 pt-2">
-                  {trade.status === 'completed' && !trade.reviewed && (
+                  )}
+                  <div className="flex gap-2 pt-2">
                     <Button
                       variant="outline"
                       size="sm"
                       className="flex-1"
-                      onClick={() => setEditingTrade(trade.id)}
+                      onClick={() => navigate('/messages')}
                     >
-                      <Star className="w-4 h-4 mr-2" />
-                      评价
+                      <MessageCircle className="w-4 h-4 mr-2" />
+                      消息
                     </Button>
-                  )}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                  >
-                    <MessageCircle className="w-4 h-4 mr-2" />
-                    联系对方
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                  >
-                    <ShoppingCart className="w-4 h-4 mr-2" />
-                    再次交易
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => navigate('/marketplace')}
+                    >
+                      <ShoppingCart className="w-4 h-4 mr-2" />
+                      去市场
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )
+          })}
+        </div>
+        )}
+      </AsyncState>
+
+      {/* 确认成交弹窗：卖家从响应者中选择买家 */}
+      <Dialog open={!!confirmTarget} onOpenChange={open => !open && setConfirmTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>确认成交</DialogTitle>
+            <DialogDescription>
+              「{confirmTarget?.items?.[0]?.itemName || '卡牌'}」· 请选择本次成交的买家
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            {(confirmTarget?.interestedUsers ?? []).map(u => {
+              const uid = isUserName(u) ? u._id : (typeof u === 'string' ? u : '')
+              const name = isUserName(u) ? u.username : '用户'
+              return (
+                <Button
+                  key={uid}
+                  variant={selectedBuyer === uid ? 'default' : 'outline'}
+                  className="w-full justify-start"
+                  onClick={() => setSelectedBuyer(uid)}
+                >
+                  {name}
+                </Button>
+              )
+            })}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmTarget(null)} disabled={confirmMutation.isPending}>
+              取消
+            </Button>
+            <Button
+              onClick={() => confirmTarget && confirmMutation.mutate({ id: confirmTarget._id, buyerId: selectedBuyer })}
+              disabled={!selectedBuyer || confirmMutation.isPending}
+            >
+              {confirmMutation.isPending ? '确认中…' : '确认成交'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {reviewTarget && (
+        <ReviewDialog
+          open={!!reviewTarget}
+          onOpenChange={open => !open && setReviewTarget(null)}
+          listingId={reviewTarget.listingId}
+          itemName={reviewTarget.itemName}
+          role={reviewTarget.role}
+          counterpartName={reviewTarget.counterpartName}
+        />
+      )}
     </div>
-  );
+  )
 }

@@ -2,9 +2,12 @@ const express = require('express');
 const { parsePagination } = require('../utils/pagination');
 const router = express.Router();
 const mongoose = require('mongoose');
-const { protect } = require('../middleware/auth');
+const { protect, authorize } = require('../middleware/auth');
 const TradeListing = require('../models/TradeListing');
+const Review = require('../models/Review');
 const TradeMessage = require('../models/TradeMessage');
+const chatService = require('../services/chatService');
+const { broadcastMessage } = require('../utils/eventBus');
 const User = require('../models/User');
 const UserInventory = require('../models/UserInventory');
 const InventoryItem = require('../models/Inventory');
@@ -33,6 +36,58 @@ function normalizeTradeItems(items, type) {
       condition: item?.condition || 'near_mint'
     };
   });
+}
+
+// 挂单列表展示所需的商品详情字段（图片 / 稀有度 / 游戏类型 / 编号 / 品相等）
+const LISTING_ITEM_DETAIL_FIELDS = 'itemName images rarity originalRarity gameType itemNo itemCode condition value description foil setName language';
+
+// 批量为挂单 items 附加商品详情快照，供订单页展示图片与相关信息。
+// 关键：item 字段仍保留为卡牌 ID，详情单独挂到 detail，避免影响编辑表单
+// 与库存占用/释放逻辑（那些逻辑依赖 item 为 ObjectId）。
+// 采用一次批量查询，避免逐条查库造成 N+1。
+async function attachItemDetails(listings) {
+  const list = Array.isArray(listings) ? listings : (listings ? [listings] : []);
+  if (list.length === 0) return listings;
+
+  const ids = new Set();
+  for (const listing of list) {
+    for (const item of listing.items || []) {
+      const ref = item?.item;
+      const id = ref && typeof ref === 'object' ? (ref._id || ref.id) : ref;
+      if (id && mongoose.Types.ObjectId.isValid(String(id))) ids.add(String(id));
+    }
+  }
+  if (ids.size === 0) return listings;
+
+  const docs = await InventoryItem.find({ _id: { $in: [...ids] } })
+    .select(LISTING_ITEM_DETAIL_FIELDS)
+    .lean();
+  const byId = new Map(docs.map(d => [String(d._id), d]));
+
+  for (const listing of list) {
+    for (const item of listing.items || []) {
+      const ref = item?.item;
+      const id = ref && typeof ref === 'object' ? (ref._id || ref.id) : ref;
+      const doc = id ? byId.get(String(id)) : null;
+      item.detail = doc ? {
+        _id: String(doc._id),
+        itemName: doc.itemName || '',
+        images: Array.isArray(doc.images) ? doc.images : [],
+        rarity: doc.rarity || '',
+        originalRarity: doc.originalRarity || '',
+        gameType: Array.isArray(doc.gameType) ? doc.gameType : [],
+        itemNo: doc.itemNo || '',
+        itemCode: doc.itemCode || '',
+        condition: doc.condition || 'near_mint',
+        value: doc.value || 0,
+        description: doc.description || '',
+        foil: !!doc.foil,
+        setName: doc.setName || '',
+        language: doc.language || '',
+      } : null;
+    }
+  }
+  return listings;
 }
 
 function normalizeRequestedItems(items) {
@@ -263,13 +318,17 @@ router.get('/listings', async (req, res) => {
       filter.type = req.query.type;
     }
 
-    // 查询并populate seller信息
+    // 查询并populate seller信息；lean 后便于附加商品详情快照
     const listings = await TradeListing.find(filter)
-      .populate('seller', 'username avatar')
+      .populate('seller', 'username avatar reputation')
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(limit);
-    
+      .limit(limit)
+      .lean();
+
+    // 为订单卡片附加商品图片与详情（不改变 item ID 字段）
+    await attachItemDetails(listings);
+
     const total = await TradeListing.countDocuments(filter);
 
     res.json({
@@ -292,11 +351,14 @@ router.get('/listings', async (req, res) => {
 router.get('/listings/:id', async (req, res) => {
   try {
     const listing = await TradeListing.findById(req.params.id)
-      .populate('seller', 'username avatar');
+      .populate('seller', 'username avatar reputation')
+      .lean();
 
     if (!listing) {
       return res.status(404).json({ message: '交易不存在' });
     }
+
+    await attachItemDetails(listing);
 
     res.json({
       success: true,
@@ -353,7 +415,12 @@ router.put('/listings/:id/cancel', protect, async (req, res) => {
 router.get('/my-listings', protect, async (req, res) => {
   try {
     const listings = await TradeListing.find({ seller: req.user._id })
-      .sort({ createdAt: -1 });
+      .populate('interestedUsers', 'username avatar')
+      .populate('buyer', 'username avatar')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    await attachItemDetails(listings);
 
     res.json({
       success: true,
@@ -411,10 +478,8 @@ router.get('/stats', async (req, res) => {
 // @access  Private
 router.get('/messages/unread-count', protect, async (req, res) => {
   try {
-    const unreadCount = await TradeMessage.countDocuments({
-      receiver: req.user._id,
-      isRead: false
-    });
+    const states = await require('../models/ConversationState').find({ user: req.user._id }).lean();
+    const unreadCount = states.reduce((sum, s) => sum + (s.unreadCount || 0), 0);
 
     res.json({
       success: true,
@@ -431,59 +496,42 @@ router.get('/messages/unread-count', protect, async (req, res) => {
 // @access  Private
 router.get('/messages/conversations', protect, async (req, res) => {
   try {
-    const messages = await TradeMessage.find({
-      $or: [
-        { sender: req.user._id },
-        { receiver: req.user._id }
-      ]
-    })
-      .populate('sender', 'username avatar')
-      .populate('receiver', 'username avatar')
-      .populate('listing')
-      .sort({ createdAt: -1 });
+    // 直接读会话表，不再把所有历史消息拉到内存分组（O(会话数) 而非 O(消息数)）
+    const convs = await chatService.getConversationsForUser(req.user._id, { type: 'private' });
+    const otherIds = convs.map(c =>
+      c.participants.find(p => p.user.toString() !== req.user._id.toString())?.user
+    ).filter(Boolean);
+    const others = await User.find({ _id: { $in: otherIds } }).select('username avatar');
+    const otherMap = new Map(others.map(u => [u._id.toString(), u]));
 
-    // 按参与者分组对话
-    const conversationsMap = new Map();
-
-    for (const msg of messages) {
-      const otherUserId = msg.sender._id.toString() === req.user._id.toString()
-        ? msg.receiver._id.toString()
-        : msg.sender._id.toString();
-
-      if (!conversationsMap.has(otherUserId)) {
-        const otherUser = msg.sender._id.toString() === req.user._id.toString()
-          ? msg.receiver
-          : msg.sender;
-
-        conversationsMap.set(otherUserId, {
-          _id: otherUserId,
-          participants: [
-            { _id: req.user._id, username: req.user.username, avatar: req.user.avatar },
-            { _id: otherUser._id, username: otherUser.username, avatar: otherUser.avatar }
-          ],
-          listingId: msg.listing?._id,
-          lastMessage: msg,
-          unreadCount: 0,
-          createdAt: msg.createdAt,
-          updatedAt: msg.createdAt
-        });
-      }
-
-      const conv = conversationsMap.get(otherUserId);
-      
-      // 更新最后消息
-      if (new Date(msg.createdAt) > new Date(conv.updatedAt)) {
-        conv.lastMessage = msg;
-        conv.updatedAt = msg.createdAt;
-      }
-
-      // 统计未读消息
-      if (msg.receiver._id.toString() === req.user._id.toString() && !msg.isRead) {
-        conv.unreadCount++;
-      }
-    }
-
-    const conversations = Array.from(conversationsMap.values());
+    const conversations = convs.map(c => {
+      const otherId = c.participants.find(p => p.user.toString() !== req.user._id.toString())?.user;
+      const other = otherMap.get(otherId?.toString());
+      const lastMsg = c.lastMessage
+        ? {
+            _id: c._id,
+            sender: c.lastMessage.sender,
+            receiver: otherId,
+            content: c.lastMessage.content,
+            isRead: (c.lastMessage.seq || 0) <= (c.lastReadSeq || 0),
+            createdAt: c.lastMessage.createdAt
+          }
+        : null;
+      return {
+        // 前端把「会话 ID」当对方用户 ID 用，这里保持 _id = 对方 ID
+        _id: otherId,
+        conversationId: c._id,
+        participants: [
+          { _id: req.user._id, username: req.user.username, avatar: req.user.avatar },
+          { _id: otherId, username: other?.username || '未知用户', avatar: other?.avatar || '' }
+        ],
+        listingId: c.listing || null,
+        lastMessage: lastMsg,
+        unreadCount: c.unreadCount,
+        createdAt: c.createdAt,
+        updatedAt: c.updatedAt
+      };
+    });
 
     res.json({
       success: true,
@@ -501,31 +549,38 @@ router.get('/messages/conversations', protect, async (req, res) => {
 // @access  Private
 router.get('/messages/conversation/:userId', protect, async (req, res) => {
   try {
-    const messages = await TradeMessage.find({
-      $or: [
-        { sender: req.user._id, receiver: req.params.userId },
-        { sender: req.params.userId, receiver: req.user._id }
-      ]
-    })
-      .populate('sender', 'username avatar')
-      .populate('receiver', 'username avatar')
-      .populate('listing')
-      .sort({ createdAt: 1 });
+    const conv = await chatService.findPrivateByOther(req.user._id, req.params.userId);
+    if (!conv) {
+      return res.json({ success: true, count: 0, data: [] });
+    }
+    const { beforeSeq, limit } = req.query;
+    const docs = await chatService.getMessages(conv._id, { beforeSeq, limit: limit || 50 });
+    await chatService.markRead(conv._id, req.user._id);
 
-    // 标记未读消息为已读
-    await TradeMessage.updateMany(
-      {
-        sender: req.params.userId,
-        receiver: req.user._id,
-        isRead: false
-      },
-      { isRead: true }
-    );
+    const senderIds = [...new Set(docs.map(m => m.sender.toString()))];
+    const senders = await User.find({ _id: { $in: senderIds } }).select('username avatar');
+    const senderMap = new Map(senders.map(u => [u._id.toString(), u]));
+    const messages = docs.map(m => {
+      const s = senderMap.get(m.sender.toString()) || {};
+      return {
+        _id: m._id, seq: m.seq,
+        sender: { _id: m.sender, username: s.username || '未知用户', avatar: s.avatar || '' },
+        receiver: { _id: req.params.userId },
+        listing: conv.listing,
+        content: m.content,
+        isRead: true,
+        createdAt: m.createdAt
+      };
+    });
 
     res.json({
       success: true,
       count: messages.length,
-      data: messages
+      data: messages,
+      pagination: {
+        hasMore: messages.length === Math.min(Number(limit) || 50, 100),
+        nextBeforeSeq: messages.length ? messages[0].seq : null
+      }
     });
   } catch (error) {
     console.error('获取对话消息错误:', error);
@@ -539,23 +594,28 @@ router.get('/messages/conversation/:userId', protect, async (req, res) => {
 router.post('/messages', protect, async (req, res) => {
   try {
     const { receiverId, listingId, content } = req.body;
-
-    const message = new TradeMessage({
-      listing: listingId,
-      sender: req.user._id,
-      receiver: receiverId,
-      content
+    if (!receiverId || !content) {
+      return res.status(400).json({ message: '接收者和消息内容不能为空' });
+    }
+    const conv = await chatService.getOrCreatePrivate(req.user._id, receiverId, listingId);
+    const { message, seq, recipients } = await chatService.sendMessage(conv._id, req.user._id, String(content).trim().slice(0, 1000));
+    broadcastMessage(conv._id, {
+      seq, sender: req.user._id.toString(), recipients, resource: 'privateMessage'
     });
 
-    await message.save();
     await message.populate('sender', 'username avatar');
-    await message.populate('receiver', 'username avatar');
-    await message.populate('listing');
-
     res.status(201).json({
       success: true,
       message: '消息发送成功',
-      data: message
+      data: {
+        _id: message._id, seq,
+        sender: message.sender,
+        receiver: { _id: receiverId },
+        listing: listingId || null,
+        content: message.content,
+        isRead: false,
+        createdAt: message.createdAt
+      }
     });
   } catch (error) {
     console.error('发送消息错误:', error);
@@ -568,14 +628,8 @@ router.post('/messages', protect, async (req, res) => {
 // @access  Private
 router.put('/messages/read/:userId', protect, async (req, res) => {
   try {
-    await TradeMessage.updateMany(
-      {
-        sender: req.params.userId,
-        receiver: req.user._id,
-        isRead: false
-      },
-      { isRead: true }
-    );
+    const conv = await chatService.findPrivateByOther(req.user._id, req.params.userId);
+    if (conv) await chatService.markRead(conv._id, req.user._id);
 
     res.json({
       success: true,
@@ -669,6 +723,14 @@ router.post('/listings/:id/respond', protect, async (req, res) => {
     }
     if (listing.status !== 'active') return res.status(400).json({ message: '挂单已结束' });
 
+    // 记录响应者（去重），供卖家确认成交时选择；当前实现先响应者即唯一响应者
+    const alreadyInterested = (listing.interestedUsers || []).some(
+      id => id.toString() === req.user._id.toString()
+    );
+    if (!alreadyInterested) {
+      listing.interestedUsers = listing.interestedUsers || [];
+      listing.interestedUsers.push(req.user._id);
+    }
     listing.status = 'pending';
     await listing.save();
 
@@ -683,6 +745,236 @@ router.post('/listings/:id/respond', protect, async (req, res) => {
     res.json({ success: true, message: '已向卖家发送交易意向', data: listing });
   } catch (error) {
     console.error('响应挂单错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// ==================== 信誉评价系统 ====================
+// 平台不碰钱货，只记录成交事实与双方互评，形成信用账本。
+
+// 重算用户信誉分（写评价 / 隐藏差评后调用）。采用重算而非增量，逻辑简单不会漂移。
+async function recalcReputation(userId) {
+  if (!userId) return;
+  const reviews = await Review.find({ to: userId, hidden: false }).select('rating');
+  const count = reviews.length;
+  const sum = reviews.reduce((s, r) => s + (r.rating || 0), 0);
+  const positive = reviews.filter(r => r.rating >= 4).length;
+  const dealCount = await TradeListing.countDocuments({
+    $or: [{ seller: userId }, { buyer: userId }],
+    status: 'completed'
+  });
+  await User.findByIdAndUpdate(userId, {
+    'reputation.average': count ? Math.round(sum / count * 10) / 10 : 0,
+    'reputation.count': count,
+    'reputation.positiveRate': count ? Math.round(positive / count * 100) : 0,
+    'reputation.dealCount': dealCount
+  });
+}
+
+// @route   POST /api/trade/listings/:id/confirm-deal
+// @desc    确认成交：卖家指定买家 或 买家自认领，写入 buyer 并标记 completed，解锁互评
+// @access  Private
+router.post('/listings/:id/confirm-deal', protect, async (req, res) => {
+  try {
+    const listing = await TradeListing.findById(req.params.id);
+    if (!listing) return res.status(404).json({ message: '挂单不存在' });
+    if (listing.status !== 'pending') {
+      return res.status(400).json({ message: '该挂单未处于待成交状态（需先有人响应）' });
+    }
+
+    const uid = req.user._id.toString();
+    const sellerId = listing.seller.toString();
+    const isSeller = sellerId === uid;
+    const { buyerId, asBuyer } = req.body;
+
+    let buyerObjectId = null;
+    if (isSeller) {
+      // 卖家指定买家：必须传 buyerId，且不能是自己
+      if (!buyerId || !mongoose.Types.ObjectId.isValid(buyerId)) {
+        return res.status(400).json({ message: '请指定成交买家（buyerId）' });
+      }
+      if (buyerId === sellerId) {
+        return res.status(400).json({ message: '不能与自己成交' });
+      }
+      // 买家必须是对该挂单表达过意向的响应者
+      const isRespondent = (listing.interestedUsers || []).some(
+        id => id.toString() === buyerId
+      );
+      if (!isRespondent) {
+        return res.status(400).json({ message: '该用户未响应此挂单，不能指定为买家' });
+      }
+      buyerObjectId = new mongoose.Types.ObjectId(buyerId);
+    } else {
+      // 买家自认领：若已有别的买家被指定，拒绝
+      if (asBuyer !== true) {
+        return res.status(400).json({ message: '非卖家需以 asBuyer=true 认领成交' });
+      }
+      if (listing.buyer && listing.buyer.toString() !== uid) {
+        return res.status(400).json({ message: '卖家已指定其他买家' });
+      }
+      const isRespondent = (listing.interestedUsers || []).some(
+        id => id.toString() === uid
+      );
+      if (!isRespondent) {
+        return res.status(400).json({ message: '你未响应此挂单，无法认领成交' });
+      }
+      buyerObjectId = req.user._id;
+    }
+
+    listing.buyer = buyerObjectId;
+    listing.confirmedBy = req.user._id;
+    listing.status = 'completed';
+    listing.completedAt = new Date();
+    await listing.save();
+
+    // 通知双方进入评价期
+    const itemName = listing.items?.[0]?.itemName || '卡牌';
+    const notify = (recipient, title, content) => Notification.create({
+      recipient, type: 'trade', title, content, data: { listingId: listing._id }
+    }).catch(e => console.error('成交通知失败:', e.message));
+    await notify(listing.seller, '交易已完成，可为对方评价', `「${itemName}」已确认成交，请在交易记录中为对方评价。`);
+    if (buyerObjectId.toString() !== sellerId) {
+      await notify(buyerObjectId, '交易已完成，可为对方评价', `「${itemName}」已确认成交，请在交易记录中为对方评价。`);
+    }
+
+    res.json({ success: true, message: '已确认成交，双方现在可以互评', data: listing });
+  } catch (error) {
+    console.error('确认成交错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   POST /api/trade/listings/:id/reviews
+// @desc    对已完成的交易互评，每方限一次
+// @access  Private
+router.post('/listings/:id/reviews', protect, async (req, res) => {
+  try {
+    const { rating, aspects, comment } = req.body;
+    if (!rating || rating < 1 || rating > 5) {
+      return res.status(400).json({ message: '评分必须为 1-5 的整数' });
+    }
+    const listing = await TradeListing.findById(req.params.id);
+    if (!listing) return res.status(404).json({ message: '挂单不存在' });
+    if (listing.status !== 'completed') {
+      return res.status(400).json({ message: '仅已完成的交易可以评价' });
+    }
+
+    const uid = req.user._id.toString();
+    const sellerId = listing.seller.toString();
+    const buyerId = listing.buyer ? listing.buyer.toString() : null;
+    const isSeller = sellerId === uid;
+    const isBuyer = buyerId === uid;
+    if (!isSeller && !isBuyer) {
+      return res.status(403).json({ message: '只有交易双方可以评价' });
+    }
+
+    const existed = await Review.findOne({ listing: listing._id, from: req.user._id });
+    if (existed) return res.status(400).json({ message: '你已评价过这笔交易' });
+
+    const role = isBuyer ? 'buyer_to_seller' : 'seller_to_buyer';
+    const to = isBuyer ? listing.seller : listing.buyer;
+    if (!to) return res.status(400).json({ message: '交易对象不存在，无法评价' });
+
+    await Review.create({
+      listing: listing._id,
+      from: req.user._id,
+      to,
+      role,
+      rating,
+      aspects: aspects || {},
+      comment: String(comment || '').slice(0, 500)
+    });
+
+    await recalcReputation(to);
+
+    // 通知被评价者
+    await Notification.create({
+      recipient: to,
+      type: 'trade_review_received',
+      title: '你收到了一条交易评价',
+      content: `${req.user.username} 对你评价了 ${rating} 星。`,
+      data: { listingId: listing._id }
+    }).catch(e => console.error('评价通知失败:', e.message));
+
+    res.json({ success: true, message: '评价成功' });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(400).json({ message: '你已评价过这笔交易' });
+    }
+    console.error('提交评价错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   GET /api/trade/reviews/me/pending
+// @desc    我待评价的成交列表（completed 且我未评价）
+// @access  Private
+router.get('/reviews/me/pending', protect, async (req, res) => {
+  try {
+    const uid = req.user._id;
+    // 我参与且已完成的交易
+    const deals = await TradeListing.find({
+      $or: [{ seller: uid }, { buyer: uid }],
+      status: 'completed'
+    }).sort({ completedAt: -1 }).lean();
+    // 我已评价过的 listing id
+    const reviewed = await Review.find({ from: uid }).select('listing').lean();
+    const reviewedIds = new Set(reviewed.map(r => r.listing.toString()));
+    const pending = deals
+      .filter(d => !reviewedIds.has(d._id.toString()))
+      .map(d => ({
+        _id: d._id,
+        orderNumber: d.orderNumber,
+        itemName: d.items?.[0]?.itemName || '卡牌',
+        role: d.seller.toString() === uid.toString() ? 'seller' : 'buyer',
+        counterpartId: d.seller.toString() === uid.toString() ? d.buyer : d.seller,
+        completedAt: d.completedAt
+      }));
+    res.json({ success: true, count: pending.length, data: pending });
+  } catch (error) {
+    console.error('查询待评列表错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   GET /api/trade/reviews/user/:userId
+// @desc    某用户收到的公开评价列表（隐藏的不返回）
+// @access  Private
+router.get('/reviews/user/:userId', protect, async (req, res) => {
+  try {
+    const { page, limit, skip } = parsePagination(req.query);
+    const filter = { to: req.params.userId, hidden: false };
+    const [reviews, total] = await Promise.all([
+      Review.find(filter)
+        .populate('from', 'username avatar')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Review.countDocuments(filter)
+    ]);
+    res.json({ success: true, total, page, limit, data: reviews });
+  } catch (error) {
+    console.error('查询评价列表错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   PUT /api/trade/admin/reviews/:id/hide
+// @desc    管理员隐藏/恢复评价（留痕，不物理删除）
+// @access  Private (admin/superadmin)
+router.put('/admin/reviews/:id/hide', protect, authorize('admin', 'superadmin'), async (req, res) => {
+  try {
+    const { hidden, reason } = req.body;
+    const review = await Review.findById(req.params.id);
+    if (!review) return res.status(404).json({ message: '评价不存在' });
+    review.hidden = hidden === true;
+    review.hiddenReason = hidden === true ? String(reason || '').slice(0, 200) : '';
+    await review.save();
+    await recalcReputation(review.to);
+    res.json({ success: true, message: review.hidden ? '评价已隐藏' : '评价已恢复', data: review });
+  } catch (error) {
+    console.error('隐藏评价错误:', error);
     res.status(500).json({ message: '服务器错误' });
   }
 });
@@ -702,18 +994,22 @@ router.post('/messages/conversations', protect, async (req, res) => {
     const other = await User.findById(otherId).select('username avatar');
     if (!other) return res.status(404).json({ message: '用户不存在' });
 
+    // 确保私聊会话实体存在（消息走新模型）
+    const conv = await chatService.getOrCreatePrivate(req.user._id, otherId, listingId);
+
     res.json({
       success: true,
       data: {
         _id: other._id,
+        conversationId: conv._id,
         participants: [
           { _id: req.user._id, username: req.user.username, avatar: req.user.avatar },
           { _id: other._id, username: other.username, avatar: other.avatar }
         ],
         listingId: listingId || null,
         unreadCount: 0,
-        createdAt: new Date(),
-        updatedAt: new Date()
+        createdAt: conv.createdAt,
+        updatedAt: conv.updatedAt
       }
     });
   } catch (error) {
@@ -731,19 +1027,27 @@ router.post('/messages/conversation/:userId', protect, async (req, res) => {
     if (!content || !String(content).trim()) {
       return res.status(400).json({ message: '消息内容不能为空' });
     }
-    const receiver = await User.findById(req.params.userId).select('_id');
+    const receiver = await User.findById(req.params.userId).select('_id username avatar');
     if (!receiver) return res.status(404).json({ message: '接收者不存在' });
 
-    const message = new TradeMessage({
-      listing: req.body.listingId || null,
-      sender: req.user._id,
-      receiver: receiver._id,
-      content: String(content).trim().slice(0, 1000)
+    const conv = await chatService.getOrCreatePrivate(req.user._id, receiver._id, req.body.listingId);
+    const { message, seq, recipients } = await chatService.sendMessage(conv._id, req.user._id, String(content).trim().slice(0, 1000));
+    broadcastMessage(conv._id, {
+      seq, sender: req.user._id.toString(), recipients, resource: 'privateMessage'
     });
-    await message.save();
-    await message.populate('sender', 'username avatar');
-    await message.populate('receiver', 'username avatar');
-    res.status(201).json({ success: true, message: '消息发送成功', data: message });
+
+    res.status(201).json({
+      success: true, message: '消息发送成功',
+      data: {
+        _id: message._id, seq,
+        sender: { _id: req.user._id, username: req.user.username, avatar: req.user.avatar },
+        receiver: { _id: receiver._id, username: receiver.username, avatar: receiver.avatar },
+        listing: req.body.listingId || null,
+        content: message.content,
+        isRead: false,
+        createdAt: message.createdAt
+      }
+    });
   } catch (error) {
     console.error('发送会话消息错误:', error);
     res.status(500).json({ message: '服务器错误' });
@@ -755,10 +1059,8 @@ router.post('/messages/conversation/:userId', protect, async (req, res) => {
 // @access  Private
 router.put('/messages/conversations/:userId/read', protect, async (req, res) => {
   try {
-    await TradeMessage.updateMany(
-      { sender: req.params.userId, receiver: req.user._id, isRead: false },
-      { isRead: true }
-    );
+    const conv = await chatService.findPrivateByOther(req.user._id, req.params.userId);
+    if (conv) await chatService.markRead(conv._id, req.user._id);
     res.json({ success: true, message: '已标记为已读' });
   } catch (error) {
     console.error('标记已读错误:', error);
@@ -771,7 +1073,7 @@ router.put('/messages/conversations/:userId/read', protect, async (req, res) => 
 // @access  Private
 router.put('/messages/read-all', protect, async (req, res) => {
   try {
-    await TradeMessage.updateMany({ receiver: req.user._id, isRead: false }, { isRead: true });
+    await chatService.markAllRead(req.user._id);
     res.json({ success: true, message: '全部消息已标记为已读' });
   } catch (error) {
     console.error('标记全部已读错误:', error);

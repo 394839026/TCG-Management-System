@@ -8,9 +8,53 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge'
 import { tradeService, TradeListing } from '@/services/api'
 import { inventoryService, InventoryItem } from '@/services/inventory'
+import { ProxiedCardImage } from '@/components/ProxiedCardImage'
 import { toast } from 'sonner'
 import { CardNameAutocomplete } from '@/components/common/CardNameAutocomplete'
 import { Plus, Minus, X, Package, Clock, FileText, Search } from 'lucide-react'
+
+interface TradeItemDetail {
+  itemName?: string
+  images?: string[]
+  rarity?: string
+  originalRarity?: string
+  gameType?: string | string[]
+  itemNo?: string
+  condition?: string
+  value?: number
+}
+
+const RARITY_LABELS: Record<string, string> = {
+  N: '普通', N_FOIL: '普通（闪）', U: '不凡', U_FOIL: '不凡（闪）',
+  R: '稀有', E: '史诗', AA: '异画', AA_SIGN: '异画（签字）', AA_ULTIMATE: '异画（终极）',
+  common: '普通', uncommon: '不凡', rare: '稀有', super_rare: '超级稀有',
+  ultra_rare: '超稀有', secret_rare: '秘稀有',
+}
+const CONDITION_LABELS: Record<string, string> = {
+  mint: '全新', near_mint: '近全新', excellent: '极佳', good: '良好', fair: '一般', poor: '较差',
+}
+const GAME_LABELS: Record<string, string> = {
+  rune: '符文战场', digimon: '数码宝贝', pokemon: '宝可梦', 'shadowverse-evolve': '影之诗',
+}
+
+function getRarityLabel(detail: TradeItemDetail): string {
+  const games = Array.isArray(detail.gameType) ? detail.gameType : (detail.gameType ? [detail.gameType] : [])
+  if (games.includes('shadowverse-evolve') && detail.originalRarity) return detail.originalRarity
+  return (detail.rarity && RARITY_LABELS[detail.rarity]) || detail.rarity || ''
+}
+
+function detailFromInventory(item: InventoryItem): TradeItemDetail {
+  return {
+    itemName: item.itemName || item.name,
+    images: item.images,
+    rarity: item.rarity,
+    originalRarity: item.originalRarity,
+    gameType: item.gameType,
+    itemNo: (item as any).itemNo,
+    condition: item.condition,
+    value: item.value,
+  }
+}
 
 interface TradeFormDialogProps {
   open: boolean
@@ -23,6 +67,7 @@ interface TradeItem {
   itemName: string
   quantity: number
   value: number
+  detail?: TradeItemDetail
 }
 
 export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialogProps) {
@@ -75,16 +120,28 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
   useEffect(() => {
     if (!open) return
     if (listing) {
-      const items: TradeItem[] = listing.items?.map((i: any) => {
+      const items: TradeItem[] = (listing.items || []).map((i: any) => {
         const rawId = i.item && typeof i.item === 'object' ? (i.item._id || i.item.id) : i.item
         const itemId = typeof rawId === 'string' ? rawId : ''
+        // 详情来源优先级：后端附加的 detail > 内嵌 item 对象 > 库存中按 ID 匹配
+        const inlineDetail = i.detail && typeof i.detail === 'object' ? i.detail : null
+        const embedded = i.item && typeof i.item === 'object' ? i.item : null
+        const matched = inventoryItems.find(inv => (inv._id?.toString() || String(inv.id)) === itemId)
+        const detail: TradeItemDetail | undefined = inlineDetail
+          ? inlineDetail
+          : embedded
+            ? detailFromInventory(embedded as unknown as InventoryItem)
+            : matched
+              ? detailFromInventory(matched)
+              : undefined
         return {
           itemId,
-          itemName: i.itemName || (itemId ? `卡牌 #${itemId.slice(0, 8)}` : '未命名物品'),
+          itemName: i.itemName || detail?.itemName || (itemId ? `卡牌 #${itemId.slice(0, 8)}` : '未命名物品'),
           quantity: i.quantity || 1,
-          value: 0,
+          value: matched?.value || detail?.value || 0,
+          detail,
         }
-      }) || []
+      })
       const requestedItems: TradeItem[] = listing.requestedItems?.map((i: any) => ({
         itemId: '',
         itemName: i.itemName || '未指定物品',
@@ -239,6 +296,7 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
           itemName: newItem.itemName || newItem.name || '未命名物品',
           quantity: 1,
           value: newItem.value,
+          detail: detailFromInventory(newItem),
         },
       ],
     })
@@ -310,6 +368,7 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
       itemName: inventoryItem.itemName || inventoryItem.name || '未命名物品',
       quantity: 1,
       value: inventoryItem.value,
+      detail: detailFromInventory(inventoryItem),
     }
     setFormData({ ...formData, items: newItems })
   }
@@ -456,56 +515,77 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
                       />
                     </div>
                   </div>
-                  {formData.items.map((item, index) => (
-                    <div key={index} className="flex items-center gap-2 p-3 border rounded-lg">
-                      <div className="flex-1">
-                        <Select
-                          value={item.itemId}
-                          onValueChange={(value) => selectFromInventory(index, value)}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder="选择物品" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {filteredInventoryItems.map(inv => (
-                              <SelectItem key={inv._id || inv.id} value={inv._id?.toString() || inv.id.toString()}>
-                                {inv.itemName || inv.name} (¥{inv.userValue ?? inv.value}) - 可用 x{inv.userQuantity || 0}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="flex items-center gap-1">
+                  {formData.items.map((item, index) => {
+                    const detail = item.detail
+                    const games = detail ? (Array.isArray(detail.gameType) ? detail.gameType : (detail.gameType ? [detail.gameType] : [])) : []
+                    return (
+                    <div key={index} className="p-3 border rounded-lg space-y-2">
+                      <div className="flex items-center gap-2">
+                        <div className="h-14 w-10 shrink-0 overflow-hidden rounded border bg-muted/40">
+                          {detail?.images?.[0] ? (
+                            <ProxiedCardImage src={detail.images[0]} alt={item.itemName} wrapperClassName="h-full w-full" className="h-full w-full object-cover" />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center text-2xl opacity-20" role="img" aria-label="卡图占位">🎴</div>
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <Select
+                            value={item.itemId}
+                            onValueChange={(value) => selectFromInventory(index, value)}
+                          >
+                            <SelectTrigger>
+                              <SelectValue placeholder="选择物品" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {filteredInventoryItems.map(inv => (
+                                <SelectItem key={inv._id || inv.id} value={inv._id?.toString() || inv.id.toString()}>
+                                  {inv.itemName || inv.name} (¥{inv.userValue ?? inv.value}) - 可用 x{inv.userQuantity || 0}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => updateItemQuantity(index, -1)}
+                          >
+                            <Minus className="w-3 h-3" />
+                          </Button>
+                          <span className="w-8 text-center font-medium">{item.quantity}</span>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => updateItemQuantity(index, 1)}
+                          >
+                            <Plus className="w-3 h-3" />
+                          </Button>
+                        </div>
+                        <Badge variant="secondary">¥{(item.value * item.quantity).toFixed(2)}</Badge>
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon"
-                          onClick={() => updateItemQuantity(index, -1)}
+                          onClick={() => removeItem(index)}
+                          className="text-red-500 hover:text-red-600"
                         >
-                          <Minus className="w-3 h-3" />
-                        </Button>
-                        <span className="w-8 text-center font-medium">{item.quantity}</span>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => updateItemQuantity(index, 1)}
-                        >
-                          <Plus className="w-3 h-3" />
+                          <X className="w-4 h-4" />
                         </Button>
                       </div>
-                      <Badge variant="secondary">¥{(item.value * item.quantity).toFixed(2)}</Badge>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => removeItem(index)}
-                        className="text-red-500 hover:text-red-600"
-                      >
-                        <X className="w-4 h-4" />
-                      </Button>
+                      {detail && (
+                        <div className="flex flex-wrap items-center gap-1 pl-12">
+                          {getRarityLabel(detail) && <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{getRarityLabel(detail)}</Badge>}
+                          {games[0] && <Badge variant="outline" className="text-[10px] px-1.5 py-0">{GAME_LABELS[games[0]] || games[0]}</Badge>}
+                          {detail.condition && <span className="text-[11px] text-muted-foreground">{CONDITION_LABELS[detail.condition] || detail.condition}</span>}
+                          {detail.itemNo && <span className="text-[11px] font-mono text-muted-foreground">{detail.itemNo}</span>}
+                        </div>
+                      )}
                     </div>
-                  ))}
+                    )
+                  })}
                   {totalValue > 0 && (
                     <div className="text-right text-sm font-medium">
                       物品总值: ¥{totalValue.toFixed(2)}

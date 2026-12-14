@@ -585,9 +585,7 @@ export const shopService = {
   },
 
   addToInventory: async (shopId: string, inventoryItemId: string, quantity?: number) => {
-    console.log('=== 前端调用 addToInventory:', { shopId, inventoryItemId, quantity });
     const response = await apiClient.post(`/shops/${shopId}/inventory`, { inventoryItemId, quantity });
-    console.log('API 响应:', response);
     return response.data;
   },
 
@@ -797,16 +795,78 @@ export const deckService = {
 export interface TradeListing {
   _id: string
   orderNumber: string
-  seller: string | { _id: string; username: string; avatar?: string }
+  seller: string | { _id: string; username: string; avatar?: string; reputation?: Reputation }
   type: 'sell' | 'buy' | 'trade'
-  items: Array<{ item?: string; itemName?: string; quantity: number }>
+  items: Array<{
+    item?: string
+    itemName?: string
+    quantity: number
+    condition?: string
+    /** 后端附加的商品详情快照（图片/稀有度/游戏类型等），用于订单卡片展示 */
+    detail?: {
+      _id?: string
+      itemName?: string
+      images?: string[]
+      rarity?: string
+      originalRarity?: string
+      gameType?: string[]
+      itemNo?: string
+      itemCode?: string
+      condition?: string
+      value?: number
+      description?: string
+      foil?: boolean
+      setName?: string
+      language?: string
+    } | null
+  }>
   requestedItems?: Array<{ itemName: string; quantity: number }>
   price: number
-  status: 'active' | 'completed' | 'cancelled'
+  status: 'active' | 'pending' | 'completed' | 'cancelled'
+  buyer?: string | null
+  confirmedBy?: string | null
+  completedAt?: string | null
   views: number
   interestedUsers: string[]
   expiresAt?: string
   createdAt: string
+}
+
+/** 用户交易信誉（信用账本） */
+export interface Reputation {
+  average: number
+  count: number
+  dealCount: number
+  positiveRate: number
+}
+
+/** 交易评价 */
+export interface Review {
+  _id: string
+  listing: string
+  from: { _id: string; username: string; avatar?: string } | string
+  to: string
+  role: 'buyer_to_seller' | 'seller_to_buyer'
+  rating: number
+  aspects?: {
+    descriptionMatch?: number | null
+    shippingSpeed?: number | null
+    communication?: number | null
+    paymentPromptness?: number | null
+  }
+  comment: string
+  hidden: boolean
+  createdAt: string
+}
+
+/** 待评价的成交 */
+export interface PendingReview {
+  _id: string
+  orderNumber: string
+  itemName: string
+  role: 'seller' | 'buyer'
+  counterpartId: string
+  completedAt: string
 }
 
 export const tradeService = {
@@ -862,6 +922,31 @@ export const tradeService = {
     })
     return response.data as { success: boolean; data: { usage: Record<string, number>; totalUsed: number } }
   },
+
+  // ===== 信誉评价系统 =====
+  confirmDeal: async (id: string, data: { buyerId?: string; asBuyer?: boolean }) => {
+    const response = await apiClient.post(`/trade/listings/${id}/confirm-deal`, data)
+    return response.data
+  },
+
+  submitReview: async (id: string, data: {
+    rating: number
+    aspects?: Record<string, number>
+    comment?: string
+  }) => {
+    const response = await apiClient.post(`/trade/listings/${id}/reviews`, data)
+    return response.data
+  },
+
+  getPendingReviews: async () => {
+    const response = await apiClient.get('/trade/reviews/me/pending')
+    return response.data as { success: boolean; count: number; data: PendingReview[] }
+  },
+
+  getUserReviews: async (userId: string, params?: { page?: number; limit?: number }) => {
+    const response = await apiClient.get(`/trade/reviews/user/${userId}`, { params })
+    return response.data as { success: boolean; total: number; data: Review[] }
+  },
 }
 
 export interface TradeMessage {
@@ -875,6 +960,7 @@ export interface TradeMessage {
 
 export interface Conversation {
   _id: string
+  conversationId?: string
   participants: Array<{ _id: string; username: string; avatar?: string }>
   listingId?: string
   lastMessage?: TradeMessage
@@ -1334,9 +1420,11 @@ export interface GroupLevelConfig {
 
 export interface GroupMessage {
   _id: string
+  seq?: number
   sender: { _id: string; username: string; avatar?: string }
   content: string
   readBy: string[]
+  type?: 'text' | 'image' | 'system'
   createdAt: string
 }
 

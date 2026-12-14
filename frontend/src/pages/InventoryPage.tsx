@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from 'react'
-import { proxiedImageUrl } from '@/lib/image'
+import { ProxiedCardImage } from '@/components/ProxiedCardImage'
+import { AsyncState, PaginationInfo } from '@/components/common/AsyncState'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -8,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
-import { Search, Grid3X3, List, Edit, SlidersHorizontal, Eye, EyeOff, Trash2, AlertTriangle } from 'lucide-react'
+import { Search, Grid3X3, List, Edit, SlidersHorizontal, Eye, EyeOff, Trash2, AlertTriangle, Store } from 'lucide-react'
 import { inventoryService, InventoryItem } from '@/services/inventory'
 import { deckService, tradeService } from '@/services/api'
 import { formatCurrency } from '@/lib/utils'
@@ -17,6 +18,7 @@ import { toast } from 'sonner'
 import { InventoryFilterDialog } from '@/components/inventory/InventoryFilterDialog'
 import { UserInventoryEditDialog } from '@/components/inventory/UserInventoryEditDialog'
 import { InventoryViewRequestDialog } from '@/components/inventory/InventoryViewRequestDialog'
+import { QuickListDialog } from '@/components/inventory/QuickListDialog'
 import { hasMightToken, isRiftbound, renderCardDescription } from '@/components/inventory/CardDescription'
 
 interface FilterState {
@@ -143,9 +145,12 @@ export function InventoryPage() {
   const [sortBy, setSortBy] = useState<'userQuantity' | 'userValue' | 'runeCardInfo.cardNumber' | 'createdAt'>('createdAt')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
+  const [quickListItem, setQuickListItem] = useState<InventoryItem | null>(null)
+  const [quickListOpen, setQuickListOpen] = useState(false)
   const queryClient = useQueryClient()
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [pendingUpdates, setPendingUpdates] = useState<Record<string, number>>({})
+  const [pendingItemIds, setPendingItemIds] = useState<Set<string>>(new Set())
   const [detailItem, setDetailItem] = useState<InventoryItem | null>(null)
 
   // Debounced search
@@ -212,7 +217,7 @@ export function InventoryPage() {
   ], [debouncedSearch, page, selectedGame, filters, showZeroQuantity, sortBy, sortOrder])
 
   // Fetch inventory items with pagination and filters
-  const { data: inventoryData, isLoading } = useQuery({
+  const { data: inventoryData, isLoading, isError, error, refetch } = useQuery({
     queryKey,
     queryFn: () => inventoryService.getAll({ 
       search: debouncedSearch,
@@ -265,7 +270,7 @@ export function InventoryPage() {
       setClearConfirmOpen(false)
     },
     onError: (error) => {
-      const message = (error as any)?.response?.data?.message || '清空失败'
+      const message = (error as any)?.response?.data?.message || '清空失败，请重试'
       toast.error(message)
     },
   })
@@ -290,14 +295,23 @@ export function InventoryPage() {
       })
       return { previousData }
     },
+    onSuccess: () => {
+      // 相同 id 的 toast 会替换上一条，避免连续加减数量时刷屏
+      toast.success('数量已更新', { id: 'inventory-quantity' })
+    },
     onError: (error: any, _variables, context) => {
       if (context?.previousData) {
         queryClient.setQueryData(queryKey, context.previousData)
       }
-      const message = error?.response?.data?.message || '更新失败'
-      toast.error(message)
+      const message = error?.response?.data?.message || '更新失败，请重试'
+      toast.error(message, { id: 'inventory-quantity' })
     },
     onSettled: (_data, _error, variables) => {
+      setPendingItemIds(prev => {
+        const next = new Set(prev)
+        next.delete(variables.itemId)
+        return next
+      })
       // 清除乐观值，让后续读取回落到后端 refetch 的最新数量，避免陈旧快照永久遮蔽
       setPendingUpdates(prev => {
         const next = { ...prev }
@@ -313,10 +327,16 @@ export function InventoryPage() {
     },
   })
 
+  const isQuantityPending = (item: InventoryItem) =>
+    pendingItemIds.has(item._id?.toString() || String(item.id))
+
   const handleQuantityChange = (item: InventoryItem, delta: number) => {
     const itemId = item._id?.toString() || String(item.id)
+    // 同一物品更新中时忽略后续点击，避免重复提交
+    if (pendingItemIds.has(itemId)) return
     const currentQuantity = (pendingUpdates[itemId] ?? item.userQuantity ?? item.quantity ?? 0)
     const newQuantity = Math.max(0, currentQuantity + delta)
+    setPendingItemIds(prev => new Set(prev).add(itemId))
     setPendingUpdates(prev => ({ ...prev, [itemId]: newQuantity }))
     updateQuantityMutation.mutate({ itemId, quantity: newQuantity })
   }
@@ -336,6 +356,12 @@ export function InventoryPage() {
   const getUsedQuantity = (item: InventoryItem) => (deckUsage[getItemId(item)] || 0) + (tradeUsage[getItemId(item)] || 0)
   const getDisplayQuantity = (item: InventoryItem) => getRemainingQuantity(item) + getUsedQuantity(item)
   const getAvailableQuantity = (item: InventoryItem) => Math.max(0, getRemainingQuantity(item))
+
+  // 打开快速上架弹窗
+  const openQuickList = (item: InventoryItem) => {
+    setQuickListItem(item)
+    setQuickListOpen(true)
+  }
 
   // 防御性过滤暂时隐藏的游戏 IP（后端列表接口已默认过滤）
   const items: InventoryItem[] = (inventoryData?.data || []).filter((item: InventoryItem) =>
@@ -476,7 +502,8 @@ export function InventoryPage() {
             <div className="relative flex-1 min-w-[200px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input 
-                placeholder="搜索物品..." 
+                placeholder="搜索名称 / 编号 / 描述..." 
+                title="支持描述关键词，例如：描述:疾驰、费用>=3"
                 className="pl-10" 
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -573,17 +600,16 @@ export function InventoryPage() {
       </Card>
 
       {/* Items grid/list */}
-      {isLoading ? (
-        <div className="flex justify-center py-12">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-        </div>
-      ) : filteredItems.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <p className="text-muted-foreground">暂无物品，点击"添加卡牌"开始</p>
-          </CardContent>
-        </Card>
-      ) : viewMode === 'grid' ? (
+      <AsyncState
+        loading={isLoading}
+        error={isError ? error : undefined}
+        retry={() => refetch()}
+        empty={filteredItems.length === 0}
+        emptyLabel='暂无物品，点击"添加卡牌"开始'
+        loadingLabel="正在加载卡册..."
+        skeletonRows={6}
+      >
+        {viewMode === 'grid' ? (
         <div
           className="grid gap-4"
           style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}
@@ -602,16 +628,10 @@ export function InventoryPage() {
                     className="block w-full h-full cursor-pointer"
                     title="查看卡牌详情"
                   >
-                    <img
-                      src={proxiedImageUrl(item.images[0])}
+                    <ProxiedCardImage
+                      src={item.images[0]}
                       alt={item.itemName}
-                      loading="lazy"
-                      decoding="async"
-                      onError={(e) => {
-                        const img = e.currentTarget
-                        if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg'
-                      }}
-                      className="w-full h-full object-contain"
+                      className="object-contain"
                     />
                   </button>
                 ) : (
@@ -669,17 +689,21 @@ export function InventoryPage() {
                       size="icon"
                       className="w-6 h-6 -ml-2"
                       onClick={() => handleQuantityChange(item, -1)}
-                      title="减少数量"
+                      disabled={isQuantityPending(item)}
+                      title={isQuantityPending(item) ? '处理中…' : '减少数量'}
                     >
                       <span className="text-lg leading-none">-</span>
                     </Button>
-                    <span className="w-8 text-center">x{getDisplayQuantity(item)}</span>
+                    <span className="min-w-16 text-center text-xs">
+                      {isQuantityPending(item) ? '处理中…' : `x${getDisplayQuantity(item)}`}
+                    </span>
                     <Button
                       variant="ghost"
                       size="icon"
                       className="w-6 h-6 -mr-2"
                       onClick={() => handleQuantityChange(item, 1)}
-                      title="增加数量"
+                      disabled={isQuantityPending(item)}
+                      title={isQuantityPending(item) ? '处理中…' : '增加数量'}
                     >
                       <span className="text-lg leading-none">+</span>
                     </Button>
@@ -692,6 +716,17 @@ export function InventoryPage() {
                   <span className="font-bold text-primary">{formatCurrency(item.userValue ?? item.value)}</span>
                 </div>
                 <div className="flex gap-2 mt-3">
+                  <Button
+                    variant="default"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => openQuickList(item)}
+                    disabled={getAvailableQuantity(item) < 1}
+                    title={getAvailableQuantity(item) < 1 ? '无可用数量' : '快速上架到星网交易市场'}
+                  >
+                    <Store className="w-3 h-3 mr-1" />
+                    上架
+                  </Button>
                   <Button variant="outline" size="sm" className="flex-1" onClick={() => { setEditingItem(item); setUserEditOpen(true) }}>
                     <Edit className="w-3 h-3 mr-1" />
                     编辑
@@ -761,17 +796,21 @@ export function InventoryPage() {
                           size="icon"
                           className="w-6 h-6"
                           onClick={() => handleQuantityChange(item, -1)}
-                          title="减少数量"
+                          disabled={isQuantityPending(item)}
+                          title={isQuantityPending(item) ? '处理中…' : '减少数量'}
                         >
                           <span className="text-sm leading-none">-</span>
                         </Button>
-                        <span className="w-8 text-center">{getDisplayQuantity(item)}</span>
+                        <span className="min-w-16 text-center text-xs">
+                          {isQuantityPending(item) ? '处理中…' : getDisplayQuantity(item)}
+                        </span>
                         <Button
                           variant="ghost"
                           size="icon"
                           className="w-6 h-6"
                           onClick={() => handleQuantityChange(item, 1)}
-                          title="增加数量"
+                          disabled={isQuantityPending(item)}
+                          title={isQuantityPending(item) ? '处理中…' : '增加数量'}
                         >
                           <span className="text-sm leading-none">+</span>
                         </Button>
@@ -782,9 +821,20 @@ export function InventoryPage() {
                     </td>
                     <td className="p-4 text-center font-medium">{formatCurrency(item.userValue ?? item.value)}</td>
                     <td className="p-4 text-right">
-                      <Button variant="ghost" size="sm" onClick={() => { setEditingItem(item); setUserEditOpen(true) }}>
-                        <Edit className="w-4 h-4" />
-                      </Button>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openQuickList(item)}
+                          disabled={getAvailableQuantity(item) < 1}
+                          title={getAvailableQuantity(item) < 1 ? '无可用数量' : '快速上架到星网交易市场'}
+                        >
+                          <Store className="w-4 h-4" />
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => { setEditingItem(item); setUserEditOpen(true) }}>
+                          <Edit className="w-4 h-4" />
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                   )
@@ -793,10 +843,11 @@ export function InventoryPage() {
             </table>
           </CardContent>
         </Card>
-      )}
+        )}
+      </AsyncState>
 
       {/* Pagination */}
-      {inventoryData?.pages > 1 && (
+      {inventoryData && (
         <div className="flex items-center justify-center gap-2 mt-6">
           <Button
             variant="outline"
@@ -806,13 +857,16 @@ export function InventoryPage() {
           >
             上一页
           </Button>
-          <span className="text-sm text-muted-foreground">
-            第 {page} / {inventoryData.pages} 页，共 {inventoryData.total} 条
-          </span>
+          <PaginationInfo
+            page={page}
+            pages={inventoryData.pages}
+            total={inventoryData.total}
+            unit="条"
+          />
           <Button
             variant="outline"
             size="sm"
-            disabled={page >= inventoryData.pages}
+            disabled={page >= (inventoryData.pages || 1)}
             onClick={() => setPage(p => p + 1)}
           >
             下一页
@@ -837,15 +891,13 @@ export function InventoryPage() {
             <div className="grid gap-6 md:grid-cols-[260px_1fr]">
               <div className="flex items-start justify-center rounded-lg bg-muted/40 p-3">
                 {detailItem.images?.[0] ? (
-                  <img
-                    src={proxiedImageUrl(detailItem.images[0])}
-                    alt={detailItem.itemName}
-                    className="max-h-[60vh] w-full rounded-lg object-contain"
-                    onError={(e) => {
-                      const img = e.currentTarget
-                      if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg'
-                    }}
-                  />
+                  <div className="max-h-[60vh] w-full">
+                    <ProxiedCardImage
+                      src={detailItem.images[0]}
+                      alt={detailItem.itemName}
+                      className="object-contain"
+                    />
+                  </div>
                 ) : (
                   <div className="flex h-80 w-full items-center justify-center text-6xl opacity-20">🎴</div>
                 )}
@@ -906,6 +958,17 @@ export function InventoryPage() {
                     <p className="mt-2 text-xs text-muted-foreground">图标 ⚔ 表示战力（Might）</p>
                   )}
                 </div>
+
+                <div className="flex justify-end pt-2">
+                  <Button
+                    variant="default"
+                    onClick={() => openQuickList(detailItem)}
+                    disabled={getAvailableQuantity(detailItem) < 1}
+                  >
+                    <Store className="w-4 h-4 mr-2" />
+                    快速上架到星网
+                  </Button>
+                </div>
               </div>
             </div>
           </DialogContent>
@@ -916,6 +979,13 @@ export function InventoryPage() {
         open={userEditOpen && editingItem !== null}
         onClose={() => setUserEditOpen(false)}
         item={editingItem || ({ itemName: '', quantity: 0, value: 0 } as InventoryItem)}
+      />
+
+      <QuickListDialog
+        open={quickListOpen}
+        onOpenChange={setQuickListOpen}
+        item={quickListItem}
+        available={quickListItem ? getAvailableQuantity(quickListItem) : 0}
       />
 
       <InventoryViewRequestDialog
@@ -953,7 +1023,7 @@ export function InventoryPage() {
               onClick={() => clearUserInventoryMutation.mutate()}
               disabled={clearUserInventoryMutation.isPending}
             >
-              {clearUserInventoryMutation.isPending ? '清空中...' : '确认清空'}
+              {clearUserInventoryMutation.isPending ? '处理中…' : '确认清空'}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -4,13 +4,104 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
-import { Search, ShoppingCart, X, Trash2, Grid3X3, List, Send, Heart, TrendingUp, TrendingDown, ArrowRightLeft, Package } from 'lucide-react'
-import { tradeService, messageService, favoriteService, TradeListing } from '@/services/api'
+import { Search, ShoppingCart, X, Trash2, Grid3X3, List, Send, Heart, TrendingUp, TrendingDown, ArrowRightLeft, Package, Star } from 'lucide-react'
+import { tradeService, messageService, favoriteService, TradeListing, Reputation } from '@/services/api'
 import { formatCurrency } from '@/lib/utils'
+import { ProxiedCardImage } from '@/components/ProxiedCardImage'
 import { TradeFormDialog } from '@/components/marketplace/TradeFormDialog'
 import { MarketplaceFilterDialog } from '@/components/marketplace/MarketplaceFilterDialog'
 import { useAuth } from '@/contexts/AuthContext'
 import { toast } from 'sonner'
+import { AsyncState, PaginationInfo } from '@/components/common/AsyncState'
+
+type ItemDetail = NonNullable<TradeListing['items'][number]['detail']>
+
+const RARITY_LABELS: Record<string, string> = {
+  N: '普通', N_FOIL: '普通（闪）', U: '不凡', U_FOIL: '不凡（闪）',
+  R: '稀有', E: '史诗', AA: '异画', AA_SIGN: '异画（签字）', AA_ULTIMATE: '异画（终极）',
+  common: '普通', uncommon: '不凡', rare: '稀有', super_rare: '超级稀有',
+  ultra_rare: '超稀有', secret_rare: '秘稀有',
+}
+const CONDITION_LABELS: Record<string, string> = {
+  mint: '全新', near_mint: '近全新', excellent: '极佳', good: '良好', fair: '一般', poor: '较差',
+}
+const GAME_LABELS: Record<string, string> = {
+  rune: '符文战场', digimon: '数码宝贝', pokemon: '宝可梦', 'shadowverse-evolve': '影之诗',
+}
+
+function getRarityLabel(detail?: ItemDetail | null): string {
+  if (!detail) return ''
+  // 影之诗保留原始稀有度代号
+  if (detail.gameType?.includes('shadowverse-evolve') && detail.originalRarity) return detail.originalRarity
+  return (detail.rarity && RARITY_LABELS[detail.rarity]) || detail.rarity || ''
+}
+
+function getConditionLabel(condition?: string): string {
+  return (condition && CONDITION_LABELS[condition]) || condition || ''
+}
+
+/** 卖家信誉：星级 + 好评率 + 成交数。无记录时显示"新卖家"。seller 为 populate 后的对象 */
+function SellerReputation({ reputation }: { reputation?: Reputation | null }) {
+  if (!reputation || !reputation.count) {
+    return <span className="text-[11px] text-muted-foreground">新卖家 · 暂无信誉记录</span>
+  }
+  const avg = Math.round(reputation.average * 10) / 10
+  return (
+    <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground" title={`平均 ${avg} 星 · ${reputation.count} 条评价 · ${reputation.dealCount} 笔成交`}>
+      <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+      <span className="font-medium text-foreground">{avg.toFixed(1)}</span>
+      <span>· {reputation.positiveRate}% 好评</span>
+      <span>· {reputation.dealCount} 笔</span>
+    </span>
+  )
+}
+
+/** 单件商品：缩略图 + 名称 + 详情标签，网格与列表视图共用 */
+function ItemThumb({ detail, name, quantity }: { detail?: ItemDetail | null; name: string; quantity?: number }) {
+  const image = detail?.images?.[0]
+  return (
+    <div className="flex items-center gap-3 min-w-0">
+      <div className="h-14 w-10 shrink-0 overflow-hidden rounded border bg-muted/40">
+        {image ? (
+          <ProxiedCardImage
+            src={image}
+            alt={name}
+            wrapperClassName="h-full w-full"
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center text-2xl opacity-20" role="img" aria-label="卡图占位">🎴</div>
+        )}
+      </div>
+      <div className="min-w-0 space-y-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="truncate font-medium" title={name}>{name}</span>
+          {quantity && quantity > 1 && (
+            <span className="text-xs text-muted-foreground">x{quantity}</span>
+          )}
+        </div>
+        {detail && (
+          <div className="flex flex-wrap items-center gap-1">
+            {getRarityLabel(detail) && <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{getRarityLabel(detail)}</Badge>}
+            {detail.gameType?.[0] && <Badge variant="outline" className="text-[10px] px-1.5 py-0">{GAME_LABELS[detail.gameType[0]] || detail.gameType[0]}</Badge>}
+            {detail.condition && <span className="text-[11px] text-muted-foreground">{getConditionLabel(detail.condition)}</span>}
+            {detail.itemNo && <span className="text-[11px] font-mono text-muted-foreground">{detail.itemNo}</span>}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** 从挂单项中取出展示用名称与详情，兼容旧数据（无 detail） */
+function getItemView(item: any): { name: string; detail: ItemDetail | null; quantity: number } {
+  const detail = (item?.detail && typeof item.detail === 'object') ? item.detail as ItemDetail : null
+  const ref = item?.item
+  const embedded = ref && typeof ref === 'object' ? ref : null
+  const name = item?.itemName || detail?.itemName || embedded?.itemName || embedded?.name || '未指定物品'
+  const quantity = item?.quantity || 1
+  return { name, detail: detail || (embedded ? { ...embedded } as ItemDetail : null), quantity }
+}
 
 export function MarketplacePage() {
   const [formOpen, setFormOpen] = useState(false)
@@ -19,6 +110,7 @@ export function MarketplacePage() {
   const [sentInterests, setSentInterests] = useState<Set<string>>(new Set())
   const [favorites, setFavorites] = useState<Set<string>>(new Set())
   const [searchTerm, setSearchTerm] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [filterType, setFilterType] = useState<'all' | 'sell' | 'buy' | 'trade'>('all')
   const [advancedFilters, setAdvancedFilters] = useState({
     types: [] as ('sell' | 'buy' | 'trade')[],
@@ -28,9 +120,15 @@ export function MarketplacePage() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
 
-  const { data: listingsData, isLoading } = useQuery({
-    queryKey: ['tradeListings', { search: searchTerm }],
-    queryFn: () => tradeService.getListings({ search: searchTerm }),
+  // 输入停止 300ms 后再请求，避免每敲一个字都触发搜索
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchTerm), 300)
+    return () => clearTimeout(timer)
+  }, [searchTerm])
+
+  const { data: listingsData, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['tradeListings', { search: debouncedSearch }],
+    queryFn: () => tradeService.getListings({ search: debouncedSearch }),
   })
 
   const { data: statsData } = useQuery({
@@ -66,7 +164,7 @@ export function MarketplacePage() {
       toast.success('交易已取消')
     },
     onError: () => {
-      toast.error('取消失败')
+      toast.error('取消失败，请重试')
     },
   })
 
@@ -79,7 +177,7 @@ export function MarketplacePage() {
       toast.success('交易已删除')
     },
     onError: () => {
-      toast.error('删除失败')
+      toast.error('删除失败，请重试')
     },
   })
 
@@ -100,7 +198,7 @@ export function MarketplacePage() {
         next.delete(variables.listing._id)
         return next
       })
-      toast.error('发送意向失败')
+      toast.error('发送意向失败，请重试')
     },
   })
 
@@ -159,6 +257,16 @@ export function MarketplacePage() {
   }, [listings, filterType, advancedFilters, user])
 
   const isAdmin = user?.role === 'admin' || user?.role === 'superadmin'
+
+  // 按订单粒度判断 pending，避免一个订单的操作禁用整页按钮
+  const isInterestPending = (id: string) =>
+    sendInterestMutation.isPending && sendInterestMutation.variables?.listing._id === id
+  const isFavoritePending = (id: string) =>
+    toggleFavoriteMutation.isPending && toggleFavoriteMutation.variables === id
+  const isCancelPending = (id: string) =>
+    cancelMutation.isPending && cancelMutation.variables === id
+  const isDeletePending = (id: string) =>
+    deleteMutation.isPending && deleteMutation.variables === id
 
   const handleSendInterest = (listing: TradeListing) => {
     const sellerId = typeof listing.seller === 'object' ? listing.seller._id : listing.seller
@@ -364,26 +472,19 @@ export function MarketplacePage() {
       </Card>
 
       {/* Listings */}
-      {isLoading ? (
-        <div className="flex justify-center py-12">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-        </div>
-      ) : filteredListings.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            {filterType !== 'all' ? (
-              <>
-                <p className="text-muted-foreground">您暂无此类订单</p>
-                <Button variant="outline" className="mt-4" onClick={() => setFilterType('all')}>
-                  查看全部
-                </Button>
-              </>
-            ) : (
-              <p className="text-muted-foreground">暂无订单信息，点击"发布订单"开始</p>
-            )}
-          </CardContent>
-        </Card>
-      ) : viewMode === 'grid' ? (
+      <AsyncState
+        loading={isLoading}
+        error={isError ? error : undefined}
+        retry={() => refetch()}
+        empty={filteredListings.length === 0}
+        emptyLabel={filterType !== 'all' ? '您暂无此类订单' : '暂无订单信息，点击"发布订单"开始'}
+        emptyAction={filterType !== 'all' ? (
+          <Button variant="outline" onClick={() => setFilterType('all')}>查看全部</Button>
+        ) : undefined}
+        loadingLabel="正在加载订单..."
+        skeletonRows={4}
+      >
+        {viewMode === 'grid' ? (
         <div className="grid gap-4 md:grid-cols-2">
           {filteredListings.map((listing: TradeListing) => (
             <Card key={listing._id} className="card-hover">
@@ -401,10 +502,19 @@ export function MarketplacePage() {
                         <Badge variant="outline" className="text-red-500">已取消</Badge>
                       )}
                     </div>
-                    <CardTitle className="text-lg">
-                      {listing.items?.map((i: any) => i.itemName || (i.item && typeof i.item === 'object' ? (i.item.itemName || i.item.name) : (typeof i.item === 'string' ? `物品 #${i.item.slice(0, 8)}` : '未知'))).join(', ') || '未指定物品'}
+                    <CardTitle className="text-base">
+                      {listing.type === 'sell' ? '出售' : listing.type === 'buy' ? '求购' : '交换'}物品
                     </CardTitle>
-                    <CardDescription>发布者: {typeof listing.seller === 'object' ? listing.seller.username : `用户 #${typeof listing.seller === 'string' ? listing.seller.slice(0, 8) : '未知'}`}</CardDescription>
+                    <div className="mt-2 space-y-2">
+                      {listing.items?.map((i: any, idx: number) => {
+                        const view = getItemView(i)
+                        return <ItemThumb key={idx} detail={view.detail} name={view.name} quantity={view.quantity} />
+                      })}
+                    </div>
+                    <CardDescription className="mt-2">
+                      发布者: {typeof listing.seller === 'object' ? listing.seller.username : `用户 #${typeof listing.seller === 'string' ? listing.seller.slice(0, 8) : '未知'}`}
+                      {typeof listing.seller === 'object' && <span className="ml-2"><SellerReputation reputation={listing.seller.reputation} /></span>}
+                    </CardDescription>
                     <CardDescription className="text-xs font-mono text-muted-foreground mt-1">
                       {listing.orderNumber}
                     </CardDescription>
@@ -420,7 +530,12 @@ export function MarketplacePage() {
                 <div className="flex gap-2">
                   {listing.status !== 'cancelled' && !isOwnListing(listing) && (
                     <>
-                      {sentInterests.has(listing._id) || sendInterestMutation.isPending ? (
+                      {isInterestPending(listing._id) ? (
+                        <Button className="flex-1" disabled>
+                          <Send className="w-4 h-4 mr-2" />
+                          处理中…
+                        </Button>
+                      ) : sentInterests.has(listing._id) ? (
                         <Button className="flex-1" disabled>
                           <Send className="w-4 h-4 mr-2" />
                           已发送意向
@@ -435,8 +550,14 @@ export function MarketplacePage() {
                         variant="outline"
                         size="sm"
                         onClick={() => toggleFavoriteMutation.mutate(listing._id)}
+                        disabled={isFavoritePending(listing._id)}
+                        title={isFavoritePending(listing._id) ? '处理中…' : favorites.has(listing._id) ? '取消收藏' : '收藏'}
                       >
-                        <Heart className={`w-4 h-4 ${favorites.has(listing._id) ? 'fill-current text-red-500' : ''}`} />
+                        {isFavoritePending(listing._id) ? (
+                          <span className="text-xs">处理中…</span>
+                        ) : (
+                          <Heart className={`w-4 h-4 ${favorites.has(listing._id) ? 'fill-current text-red-500' : ''}`} />
+                        )}
                       </Button>
                     </>
                   )}
@@ -459,10 +580,10 @@ export function MarketplacePage() {
                         size="sm" 
                         className="text-yellow-600 hover:text-yellow-700"
                         onClick={() => cancelMutation.mutate(listing._id)}
-                        disabled={cancelMutation.isPending}
+                        disabled={isCancelPending(listing._id)}
                       >
                         <X className="w-4 h-4 mr-1" />
-                        取消
+                        {isCancelPending(listing._id) ? '处理中…' : '取消'}
                       </Button>
                       {isAdmin && (
                         <Button 
@@ -474,9 +595,14 @@ export function MarketplacePage() {
                               deleteMutation.mutate(listing._id)
                             }
                           }}
-                          disabled={deleteMutation.isPending}
+                          disabled={isDeletePending(listing._id)}
+                          title={isDeletePending(listing._id) ? '处理中…' : '删除'}
                         >
-                          <Trash2 className="w-4 h-4" />
+                          {isDeletePending(listing._id) ? (
+                            <span className="text-xs">处理中…</span>
+                          ) : (
+                            <Trash2 className="w-4 h-4" />
+                          )}
                         </Button>
                       )}
                     </>
@@ -491,10 +617,10 @@ export function MarketplacePage() {
                           deleteMutation.mutate(listing._id)
                         }
                       }}
-                      disabled={deleteMutation.isPending}
+                      disabled={isDeletePending(listing._id)}
                     >
                       <Trash2 className="w-4 h-4" />
-                      删除
+                      {isDeletePending(listing._id) ? '处理中…' : '删除'}
                     </Button>
                   )}
                 </div>
@@ -537,18 +663,22 @@ export function MarketplacePage() {
                         {listing.type === 'sell' ? '出售' : listing.type === 'buy' ? '求购' : '交换'}
                       </Badge>
                     </td>
-                    <td className="p-4 text-center">
-                      <div className="font-medium">
-                        {listing.items?.map((i: any) => i.itemName || (i.item && typeof i.item === 'object' ? (i.item.itemName || i.item.name) : (typeof i.item === 'string' ? `物品 #${i.item.slice(0, 8)}` : '未知'))).join(', ') || '未指定物品'}
+                    <td className="p-4">
+                      <div className="space-y-2 min-w-[200px]">
+                        {listing.items?.map((i: any, idx: number) => {
+                          const view = getItemView(i)
+                          return <ItemThumb key={idx} detail={view.detail} name={view.name} quantity={view.quantity} />
+                        })}
                       </div>
                       {listing.type === 'trade' && listing.requestedItems && listing.requestedItems.length > 0 && (
-                        <div className="text-sm text-muted-foreground mt-1">
+                        <div className="text-sm text-muted-foreground mt-2">
                           期望: {listing.requestedItems!.map((i: any) => `${i.itemName} x${i.quantity}`).join(', ')}
                         </div>
                       )}
                     </td>
                     <td className="p-4 text-muted-foreground text-center">
-                      {typeof listing.seller === 'object' ? listing.seller.username : `用户 #${typeof listing.seller === 'string' ? listing.seller.slice(0, 8) : '未知'}`}
+                      <div>{typeof listing.seller === 'object' ? listing.seller.username : `用户 #${typeof listing.seller === 'string' ? listing.seller.slice(0, 8) : '未知'}`}</div>
+                      {typeof listing.seller === 'object' && <div className="mt-0.5"><SellerReputation reputation={listing.seller.reputation} /></div>}
                     </td>
                     <td className="p-4 font-medium text-center">
                       {listing.price > 0 ? formatCurrency(listing.price) : '-'}
@@ -567,14 +697,19 @@ export function MarketplacePage() {
                       <div className="flex items-center justify-center gap-2">
                         {listing.status !== 'cancelled' && !isOwnListing(listing) && (
                           <>
-                            {sentInterests.has(listing._id) || sendInterestMutation.isPending ? (
+                            {isInterestPending(listing._id) ? (
+                              <Button variant="ghost" size="sm" disabled>
+                                <Send className="w-4 h-4 mr-1" />
+                                处理中…
+                              </Button>
+                            ) : sentInterests.has(listing._id) ? (
                               <Button variant="ghost" size="sm" disabled>
                                 <Send className="w-4 h-4 mr-1" />
                                 已发送意向
                               </Button>
                             ) : (
-                              <Button 
-                                variant="ghost" 
+                              <Button
+                                variant="ghost"
                                 size="sm"
                                 onClick={() => handleSendInterest(listing)}
                               >
@@ -586,8 +721,14 @@ export function MarketplacePage() {
                               variant="outline"
                               size="sm"
                               onClick={() => toggleFavoriteMutation.mutate(listing._id)}
+                              disabled={isFavoritePending(listing._id)}
+                              title={isFavoritePending(listing._id) ? '处理中…' : favorites.has(listing._id) ? '取消收藏' : '收藏'}
                             >
-                              <Heart className={`w-4 h-4 ${favorites.has(listing._id) ? 'fill-current text-red-500' : ''}`} />
+                              {isFavoritePending(listing._id) ? (
+                                <span className="text-xs">处理中…</span>
+                              ) : (
+                                <Heart className={`w-4 h-4 ${favorites.has(listing._id) ? 'fill-current text-red-500' : ''}`} />
+                              )}
                             </Button>
                           </>
                         )}
@@ -604,9 +745,14 @@ export function MarketplacePage() {
                               size="sm" 
                               className="text-yellow-600"
                               onClick={() => cancelMutation.mutate(listing._id)}
-                              disabled={cancelMutation.isPending}
+                              disabled={isCancelPending(listing._id)}
+                              title={isCancelPending(listing._id) ? '处理中…' : '取消'}
                             >
-                              <X className="w-4 h-4" />
+                              {isCancelPending(listing._id) ? (
+                                <span className="text-xs">处理中…</span>
+                              ) : (
+                                <X className="w-4 h-4" />
+                              )}
                             </Button>
                             {isAdmin && (
                               <Button 
@@ -618,9 +764,14 @@ export function MarketplacePage() {
                                     deleteMutation.mutate(listing._id)
                                   }
                                 }}
-                                disabled={deleteMutation.isPending}
+                                disabled={isDeletePending(listing._id)}
+                                title={isDeletePending(listing._id) ? '处理中…' : '删除'}
                               >
-                                <Trash2 className="w-4 h-4" />
+                                {isDeletePending(listing._id) ? (
+                                  <span className="text-xs">处理中…</span>
+                                ) : (
+                                  <Trash2 className="w-4 h-4" />
+                                )}
                               </Button>
                             )}
                           </>
@@ -635,9 +786,14 @@ export function MarketplacePage() {
                                 deleteMutation.mutate(listing._id)
                               }
                             }}
-                            disabled={deleteMutation.isPending}
+                            disabled={isDeletePending(listing._id)}
+                            title={isDeletePending(listing._id) ? '处理中…' : '删除'}
                           >
-                            <Trash2 className="w-4 h-4" />
+                            {isDeletePending(listing._id) ? (
+                              <span className="text-xs">处理中…</span>
+                            ) : (
+                              <Trash2 className="w-4 h-4" />
+                            )}
                           </Button>
                         )}
                       </div>
@@ -648,7 +804,17 @@ export function MarketplacePage() {
             </table>
           </CardContent>
         </Card>
-      )}
+        )}
+      </AsyncState>
+
+      <div className="flex justify-center mt-6">
+        <PaginationInfo
+          page={1}
+          pages={1}
+          total={listingsData?.count ?? filteredListings.length}
+          unit="条订单"
+        />
+      </div>
 
       <TradeFormDialog 
         open={formOpen} 

@@ -66,6 +66,22 @@ const tradeListingSchema = new mongoose.Schema({
     enum: ['active', 'pending', 'completed', 'cancelled'], 
     default: 'active'
   },
+  // 成交买家：respond 阶段不锁定，confirm-deal 时由卖家指定或买家自认领
+  buyer: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null
+  },
+  // 谁确认的成交（seller 或 buyer）
+  confirmedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null
+  },
+  completedAt: {
+    type: Date,
+    default: null
+  },
   views: { 
     type: Number, 
     default: 0,
@@ -92,6 +108,10 @@ const tradeListingSchema = new mongoose.Schema({
 tradeListingSchema.index({ seller: 1, status: 1 });
 tradeListingSchema.index({ type: 1, status: 1 });
 tradeListingSchema.index({ createdAt: -1 });
+// GET /api/trade/listings：status + 可选 type 过滤后按 createdAt 倒序
+tradeListingSchema.index({ status: 1, createdAt: -1 });
+// 我的挂单按卖家+类型+状态筛选
+tradeListingSchema.index({ seller: 1, type: 1, status: 1 });
 
 // 生成订单号函数 - 改进版本
 function generateOrderNumber() {
