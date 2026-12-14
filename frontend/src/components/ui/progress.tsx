@@ -11,17 +11,13 @@ const Progress = React.forwardRef<HTMLDivElement, ProgressProps>(
     return (
       <div
         ref={ref}
-        className={`relative w-full overflow-hidden rounded-full ${className}`}
-        style={{ height: '12px', backgroundColor: '#d1d5db' }}
+        className={`tcg-progress relative w-full overflow-hidden rounded-full ${className}`}
+        style={{ height: '12px' }}
         {...props}
       >
         <div
-          className="h-full transition-all"
-          style={{ 
-            width: `${safeValue}%`,
-            backgroundColor: '#10b981',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.1)'
-          }}
+          className="tcg-progress-fill h-full transition-all"
+          style={{ width: `${safeValue}%` }}
         />
       </div>
     )

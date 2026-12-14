@@ -14,6 +14,7 @@ import {
 import { toast } from 'sonner'
 import { inventoryService, type SveLeader } from '@/services/inventory'
 import { proxiedImageUrl } from '@/lib/image'
+import { ProxiedCardImage } from '@/components/ProxiedCardImage'
 import { prepareLeaderFeatures, recognizeLeader, type RecognitionResult } from '@/lib/sveLeaderRecognition'
 import { recognizeByOcr } from '@/lib/sveLeaderOcr'
 
@@ -127,7 +128,6 @@ function LeaderIdentifyDialog({ open, onOpenChange, onPick }: {
   const fileRef = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState<string>('')
   const [candidates, setCandidates] = useState<RecognitionResult[]>([])
-  const [ocrText, setOcrText] = useState('')
   const [preparing, setPreparing] = useState(false)
   const [progress, setProgress] = useState(0)
   const [stage, setStage] = useState('')
@@ -140,7 +140,7 @@ function LeaderIdentifyDialog({ open, onOpenChange, onPick }: {
   })
   const leaders = leadersData?.success ? leadersData.data : []
 
-  const reset = () => { setPreview(''); setCandidates([]); setOcrText(''); setPreparing(false); setProgress(0); setStage(''); setError('') }
+  const reset = () => { setPreview(''); setCandidates([]); setPreparing(false); setProgress(0); setStage(''); setError('') }
   const handleClose = (v: boolean) => { if (!v) reset(); onOpenChange(v) }
 
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -157,22 +157,20 @@ function LeaderIdentifyDialog({ open, onOpenChange, onPick }: {
     const file = fileRef.current?.files?.[0]
     if (!file) { setError('请先上传主战者卡图或截图'); return }
     if (!leaders.length) { setError('主战者库尚未加载完成'); return }
-    setPreparing(true); setProgress(0); setError(''); setCandidates([]); setOcrText('')
+    setPreparing(true); setProgress(0); setError(''); setCandidates([])
     try {
-      // 第一步：OCR 识别卡名（准确率高，对截图/翻拍/裁剪鲁棒）
-      setStage('正在 OCR 识别卡名…')
+      // 第一步：OCR 识别卡名，作为图像比对的补充（识别文字不展示）
+      setStage('正在识别主战者…')
       let ocrResults: RecognitionResult[] = []
       try {
         const ocr = await recognizeByOcr(file, leaders, 6, (p, status) => {
-          setStage(`正在 OCR 识别卡名… ${Math.round(p * 100)}%`)
+          setStage(`正在识别主战者… ${Math.round(p * 100)}%`)
           if (status === 'recognizing text') setProgress(Math.round(p * 100))
         })
-        setOcrText(ocr.rawText.replace(/\s+/g, ' ').trim().slice(0, 120))
         ocrResults = ocr.matches.map(m => ({ leader: m.leader, score: m.score }))
       } catch (ocrErr) {
         // OCR 失败（如语言包加载失败）时降级到纯图像比对
         console.warn('OCR 识别失败，降级到图像比对:', ocrErr)
-        setOcrText('（OCR 不可用，已切换为图像比对）')
       }
 
       // 第二步：图像比对作为兜底/补充（pHash + 多窗口）
@@ -205,7 +203,7 @@ function LeaderIdentifyDialog({ open, onOpenChange, onPick }: {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><ScanLine className="h-5 w-5 text-emerald-500" />识别主战者</DialogTitle>
           <DialogDescription>
-            上传主战者卡图或游戏截图，先 OCR 识别卡名、再图像比对兜底，与库中 {leaders.length || 129} 张官方主战者卡匹配并自动带出职业。识别后请点击候选确认。
+            上传主战者卡图或游戏截图，与库中 {leaders.length || 129} 张官方主战者卡匹配并自动带出职业。识别后请点击候选确认。
           </DialogDescription>
         </DialogHeader>
 
@@ -226,7 +224,7 @@ function LeaderIdentifyDialog({ open, onOpenChange, onPick }: {
 
           {preview && (
             <div className="rounded-lg border bg-muted/30 p-2 flex justify-center">
-              <img src={preview} alt="待识别图片" className="max-h-48 max-w-full object-contain rounded" />
+              <img src={preview} alt="待识别图片" loading="eager" decoding="async" className="max-h-48 max-w-full object-contain rounded" />
             </div>
           )}
           {preparing && (
@@ -236,9 +234,6 @@ function LeaderIdentifyDialog({ open, onOpenChange, onPick }: {
           )}
           {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
           {isLoading && <p className="text-xs text-muted-foreground">正在加载主战者库…</p>}
-          {ocrText && !preparing && (
-            <p className="text-[11px] text-muted-foreground">OCR 识别文字：{ocrText}</p>
-          )}
 
           {candidates.length > 0 && (
             <div className="space-y-2">
@@ -251,12 +246,7 @@ function LeaderIdentifyDialog({ open, onOpenChange, onPick }: {
                     className="rounded-lg border p-1.5 text-left hover:border-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 transition-colors"
                   >
                     <div className="aspect-[3/4] w-full overflow-hidden rounded bg-muted">
-                      <img
-                        src={proxiedImageUrl(c.leader.images?.[0])}
-                        alt={c.leader.itemName}
-                        className="w-full h-full object-contain"
-                        onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }}
-                      />
+                      <ProxiedCardImage src={c.leader.images?.[0]} alt={c.leader.itemName} className="w-full h-full" />
                     </div>
                     <div className="mt-1 text-xs font-medium truncate">{c.leader.itemName}</div>
                     <div className="flex items-center justify-between gap-1 mt-0.5">
@@ -839,8 +829,7 @@ export function ShadowverseBattlePage() {
                 {identifiedLeader ? (
                   <div className="flex items-center gap-1.5 min-w-0">
                     {proxiedImageUrl(identifiedLeader.images?.[0]) && (
-                      <img src={proxiedImageUrl(identifiedLeader.images?.[0])} alt="" className="h-9 w-7 object-contain rounded shrink-0"
-                        onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }} />
+                      <ProxiedCardImage src={identifiedLeader.images?.[0]} alt="" wrapperClassName="h-9 w-7 shrink-0" className="h-9 w-7 rounded" />
                     )}
                     <div className="min-w-0">
                       <div className="text-xs font-medium truncate">{identifiedLeader.itemName}</div>
@@ -980,12 +969,7 @@ export function ShadowverseBattlePage() {
         {battle.solo && identifiedLeader && (
           <div className="flex flex-col items-center gap-1 py-1">
             {proxiedImageUrl(identifiedLeader.images?.[0]) && (
-              <img
-                src={proxiedImageUrl(identifiedLeader.images?.[0])}
-                alt={identifiedLeader.itemName}
-                className="h-40 w-auto max-w-full object-contain rounded-lg drop-shadow-md"
-                onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }}
-              />
+              <ProxiedCardImage src={identifiedLeader.images?.[0]} alt={identifiedLeader.itemName} wrapperClassName="h-40 w-auto max-w-full" className="h-40 w-auto max-w-full rounded-lg drop-shadow-md" />
             )}
             <div className="text-[11px] font-medium text-muted-foreground">
               {identifiedLeader.itemName} · {battle.professions[1]}{identifiedLeader.isLinkage ? ` · 联动(${identifiedLeader.linkageIp || identifiedLeader.setName})` : ''}

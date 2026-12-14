@@ -52,6 +52,10 @@
     --shadow-glow: 0 0 60px hsl(265 85% 70% / 0.3);
     --shadow-card: 0 4px 20px hsl(260 30% 15% / 0.08);
 
+    /* 进度条 */
+    --progress-track: 216 12% 84%;
+    --progress-fill: 160 84% 39%;
+
     /* Transitions */
     --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
@@ -123,6 +127,72 @@
     --shadow-glow: 0 0 60px hsl(265 85% 75% / 0.25);
     --shadow-card: 0 4px 20px hsl(0 0% 0% / 0.3);
   }
+
+  /* ===== 全站主题：游戏公告板（Q版糖果软糖风） =====
+     与 :root / .dark 同级，只覆盖语义变量；所有使用 Tailwind 语义类的组件自动换肤。
+     悬赏令页自身的 .guild-board/.guild-scroll 为局部布局装饰，与本主题互不冲突。 */
+  .guild-theme {
+    --background: 310 55% 97%;
+    --foreground: 265 35% 26%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 265 35% 26%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 265 35% 26%;
+
+    --primary: 330 78% 63%;
+    --primary-foreground: 0 0% 100%;
+    --primary-glow: 335 90% 76%;
+
+    --secondary: 280 60% 94%;
+    --secondary-foreground: 265 35% 30%;
+
+    --muted: 285 45% 95%;
+    --muted-foreground: 268 20% 46%;
+
+    --accent: 190 75% 62%;
+    --accent-foreground: 265 35% 26%;
+
+    --destructive: 350 78% 60%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 320 35% 86%;
+    --input: 320 28% 89%;
+    --ring: 330 78% 63%;
+
+    --radius: 1.25rem;
+
+    --sidebar-background: 270 40% 95%;
+    --sidebar-foreground: 265 35% 30%;
+    --sidebar-border: 285 35% 84%;
+
+    --gradient-primary: linear-gradient(135deg, hsl(330 88% 68%), hsl(270 70% 68%), hsl(190 80% 62%));
+    --gradient-hero: linear-gradient(135deg, hsl(320 70% 94%) 0%, hsl(275 65% 92%) 52%, hsl(195 70% 92%) 100%);
+    --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(310 40% 98%) 100%);
+
+    --shadow-elegant: 0 12px 34px -12px hsl(325 60% 72% / 0.42), 0 4px 14px hsl(270 60% 72% / 0.18);
+    --shadow-glow: 0 0 54px hsl(335 90% 76% / 0.38);
+    --shadow-card: 0 3px 0 hsl(320 55% 90%), 0 12px 26px -12px hsl(280 50% 70% / 0.30), 0 20px 40px -20px hsl(195 65% 65% / 0.24);
+
+    /* 进度条：粉紫糖果渐变填充 */
+    --progress-track: 320 40% 92%;
+    --progress-fill: 330 78% 66%;
+
+    --team-primary: 330 78% 63%;
+    --team-secondary: 270 70% 66%;
+    --team-accent: 190 80% 58%;
+    --team-bg: 285 50% 96%;
+    --team-card: 0 0% 100%;
+    --team-glow: 335 90% 76%;
+
+    --shop-primary: 32 90% 60%;
+    --shop-secondary: 350 78% 63%;
+    --shop-accent: 45 95% 68%;
+    --shop-bg: 35 45% 97%;
+    --shop-card: 0 0% 100%;
+    --shop-gold: 45 95% 62%;
+  }
 }
 
 @layer base {
@@ -167,4 +237,603 @@
   background: hsl(var(--card) / 0.8);
   backdrop-filter: blur(12px);
   border: 1px solid hsl(var(--border) / 0.5);
+}
+
+/* ===== 悬赏令 · 游戏公告板（Q版糖果软糖风） ===== */
+/* 糖果软垫：粉→紫→蓝柔和彩虹渐变 + 超大圆角 + 奶油白厚描边 + 泡泡/云朵/糖豆点缀（全部位于卡片下层） */
+.guild-board {
+  position: relative;
+  isolation: isolate;
+  padding: 34px 26px 44px;
+  border: 4px solid rgba(255, 255, 255, .96) !important;
+  border-radius: 38px !important;
+  color: #4a3a63;
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', system-ui, -apple-system, sans-serif;
+  font-weight: 500;
+  /* 新增：贴纸缩放变量（小屏自动缩小），原有糖果渐变与泡泡层全部保留 */
+  --sticker-scale: 1;
+  background-color: #fdeaf6;
+  background-image:
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><g fill='%23ffd86e'><path d='M12 2l2.4 7.6L22 12l-7.6 2.3L12 22l-2.4-7.7L2 12l7.6-2.4z'/><path d='M36 20l1.7 5.3L43 27l-5.3 1.7L36 34l-1.7-5.3L29 27l5.3-1.7z'/></g><circle cx='35' cy='8' r='2.4' fill='%23ffffff'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 22'><path d='M4 14q14-13 28 0t28 0t28 0t28 0t28 0t28 0t28 0' fill='none' stroke='%23b9e4ff' stroke-width='5' stroke-linecap='round'/><path d='M4 14q14-13 28 0t28 0t28 0t28 0t28 0t28 0t28 0' fill='none' stroke='%23ffffff' stroke-width='1.6' stroke-linecap='round' opacity='.75'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 88 50'><path d='M6 42a38 38 0 0 1 76 0' fill='none' stroke='%23ff9ec4' stroke-width='8' stroke-linecap='round'/><path d='M15 42a29 29 0 0 1 58 0' fill='none' stroke='%23ffd86e' stroke-width='8' stroke-linecap='round'/><path d='M24 42a20 20 0 0 1 40 0' fill='none' stroke='%238fe3c4' stroke-width='8' stroke-linecap='round'/><path d='M33 42a11 11 0 0 1 22 0' fill='none' stroke='%238ec8ff' stroke-width='8' stroke-linecap='round'/><ellipse cx='4' cy='43' rx='9' ry='5.5' fill='%23ffffff'/><ellipse cx='84' cy='43' rx='9' ry='5.5' fill='%23ffffff'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 48'><path d='M34 8v24a8 8 0 1 1-5-7.4V15L14 20v19a8 8 0 1 1-5-7.4V16z' fill='%23a99bf5' stroke='%23ffffff' stroke-width='2.2' stroke-linejoin='round'/><circle cx='9' cy='38' r='2' fill='%23ffffff'/><circle cx='29' cy='32' r='2' fill='%23ffffff'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 44'><path d='M24 39C6 27 3 20 3 14c0-6 4.5-10 10.5-10 4 0 7.5 2 10.5 6 3-4 6.5-6 10.5-6C40.5 4 45 8 45 14c0 6-3 13-21 25z' fill='%23ff96bd' stroke='%23ffffff' stroke-width='2.6' stroke-linejoin='round'/><ellipse cx='16' cy='16' rx='3' ry='2' fill='%23ffffff' opacity='.85'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 68 28'><g stroke='%23ffffff' stroke-width='2'><ellipse cx='13' cy='14' rx='10' ry='6.5' transform='rotate(-20 13 14)' fill='%23ffb3d4'/><ellipse cx='34' cy='14' rx='10' ry='6.5' fill='%238fe6c8'/><ellipse cx='55' cy='14' rx='10' ry='6.5' transform='rotate(20 55 14)' fill='%238fcaff'/></g><circle cx='10' cy='12' r='1.6' fill='%23ffffff'/><circle cx='31' cy='12' r='1.6' fill='%23ffffff'/><circle cx='52' cy='12' r='1.6' fill='%23ffffff'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 34'><path d='M18 17q10 9 20 0t20 0t20 0t20 0t20 0' fill='none' stroke='%23ffc3e0' stroke-width='2' stroke-dasharray='3 4' stroke-linecap='round'/><g fill='%23ffd66e'><path d='M12 4l2.3 6.7L21 13l-6.7 2.3L12 22l-2.3-6.7L3 13l6.7-2.3z'/><path d='M60 12l1.8 5.2L67 19l-5.2 1.8L60 26l-1.8-5.2L53 19l5.2-1.8z'/><path d='M108 4l2.3 6.7L117 13l-6.7 2.3L108 22l-2.3-6.7L99 13l6.7-2.3z'/></g></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><g fill='%23ffc2dd' stroke='%23ffffff' stroke-width='2'><ellipse cx='24' cy='11' rx='6.5' ry='10'/><ellipse cx='24' cy='37' rx='6.5' ry='10'/><ellipse cx='11' cy='24' rx='10' ry='6.5'/><ellipse cx='37' cy='24' rx='10' ry='6.5'/></g><circle cx='24' cy='24' r='6.5' fill='%23ffe07a'/><circle cx='22' cy='22' r='1.6' fill='%23ffffff'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 46'><path d='M16 40C7 40 4 30 12 26 9 16 22 10 29 17 35 8 50 12 50 21 60 21 62 40 50 40Z' fill='%23ffffff' stroke='%23ff9ec9' stroke-width='2.6' stroke-linejoin='round'/><circle cx='27' cy='27' r='2.4' fill='%23ff8fbb'/><circle cx='41' cy='27' r='2.4' fill='%23ff8fbb'/><path d='M32 32q3 3 6 0' fill='none' stroke='%23ff8fbb' stroke-width='2' stroke-linecap='round'/></svg>"),
+    radial-gradient(circle at 18% 8%, rgba(255,255,255,.72), transparent 46%),
+    linear-gradient(135deg, #ffe4f0 0%, #f8e3ff 26%, #e9e5ff 52%, #dff2ff 76%, #dcfaf1 100%);
+  background-size:
+    calc(48px * var(--sticker-scale)) calc(48px * var(--sticker-scale)),
+    calc(220px * var(--sticker-scale)) calc(22px * var(--sticker-scale)),
+    calc(88px * var(--sticker-scale)) calc(50px * var(--sticker-scale)),
+    calc(34px * var(--sticker-scale)) calc(38px * var(--sticker-scale)),
+    calc(36px * var(--sticker-scale)) calc(33px * var(--sticker-scale)),
+    calc(68px * var(--sticker-scale)) calc(28px * var(--sticker-scale)),
+    calc(120px * var(--sticker-scale)) calc(34px * var(--sticker-scale)),
+    calc(42px * var(--sticker-scale)) calc(42px * var(--sticker-scale)),
+    calc(64px * var(--sticker-scale)) calc(42px * var(--sticker-scale)),
+    auto, auto;
+  background-position:
+    96% 22%, 16% 96%, 82% 92%, 3% 40%, 96% 52%,
+    24% 3%, 44% 3%, 92% 8%, 72% 2%, center, center;
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  box-shadow:
+    inset 0 4px 0 rgba(255,255,255,.9),
+    inset 0 -8px 20px rgba(178, 128, 214, .10),
+    0 0 0 6px rgba(236, 176, 220, .55),
+    0 20px 46px -18px rgba(146, 92, 188, .32),
+    0 6px 14px rgba(146, 92, 188, .10) !important;
+}
+
+.guild-board::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    radial-gradient(circle 15px at 7% 16%, rgba(255,255,255,.92) 66%, rgba(255,255,255,0) 69%),
+    radial-gradient(circle 9px at 14% 28%, rgba(255,255,255,.85) 62%, rgba(255,255,255,0) 65%),
+    radial-gradient(circle 12px at 91% 20%, rgba(255,255,255,.9) 65%, rgba(255,255,255,0) 68%),
+    radial-gradient(circle 7px at 83% 9%, rgba(255,255,255,.8) 60%, rgba(255,255,255,0) 63%),
+    radial-gradient(circle 10px at 95% 66%, rgba(255,255,255,.8) 62%, rgba(255,255,255,0) 65%),
+    radial-gradient(circle 17px at 78% 84%, rgba(255,255,255,.62) 60%, rgba(255,255,255,0) 63%),
+    radial-gradient(circle 13px at 72% 88%, rgba(255,255,255,.62) 60%, rgba(255,255,255,0) 63%),
+    radial-gradient(circle 15px at 85% 88%, rgba(255,255,255,.62) 60%, rgba(255,255,255,0) 63%),
+    radial-gradient(circle, rgba(255,255,255,.72) 2.4px, transparent 3px);
+  background-size: auto, auto, auto, auto, auto, auto, auto, auto, 34px 34px;
+}
+
+/* 内缘奶油白虚线，像软糖垫的贴纸压边 */
+.guild-board::after {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border: 2px dashed rgba(255,255,255,.9);
+  border-radius: 28px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Q弹软糖卡片：超大圆角 + 4px 奶油白厚描边 + 彩色果冻底影 + 顶部高光 + 内发光 */
+.guild-scroll {
+  position: relative;
+  z-index: 1;
+  overflow: visible;
+  margin-top: 22px;
+  color: #4a3a63;
+  font-family: inherit;
+  border: 4px solid rgba(255, 255, 255, .97) !important;
+  border-radius: 34px !important;
+  /* 新增：卡片角落淡雅小贴纸水印（半透明、位于文字与按钮下层） */
+  --card-sticker-scale: 1;
+  background-color: rgba(255, 255, 255, .92) !important;
+  background-image:
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 72'><g fill='%23ffb9da' opacity='.16'><ellipse cx='36' cy='18' rx='9' ry='15'/><ellipse cx='36' cy='54' rx='9' ry='15'/><ellipse cx='18' cy='36' rx='15' ry='9'/><ellipse cx='54' cy='36' rx='15' ry='9'/></g><circle cx='36' cy='36' r='9' fill='%23ffd86e' opacity='.15'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 72'><g fill='%23b9a4ee' opacity='.14'><circle cx='12' cy='12' r='3'/><circle cx='30' cy='12' r='2'/><circle cx='12' cy='30' r='2'/><circle cx='48' cy='18' r='2.5'/><circle cx='34' cy='34' r='1.8'/></g><path d='M70 26c-7-5-10-8-10-12a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 4-3 7-10 12z' fill='%23ffb0d4' opacity='.16'/></svg>"),
+    linear-gradient(180deg, rgba(255,255,255,.98) 0%, rgba(255,248,252,.95) 52%, rgba(242,248,255,.95) 100%);
+  background-size:
+    calc(72px * var(--card-sticker-scale)) calc(72px * var(--card-sticker-scale)),
+    calc(96px * var(--card-sticker-scale)) calc(72px * var(--card-sticker-scale)),
+    auto;
+  background-position: calc(100% - 18px) 18px, 16px calc(100% - 18px), center;
+  background-repeat: no-repeat, no-repeat, no-repeat;
+  box-shadow:
+    inset 0 5px 0 rgba(255,255,255,.95),
+    inset 0 -10px 18px rgba(178, 128, 214, .08),
+    0 4px 0 rgba(255,255,255,.75),
+    0 11px 0 -3px rgba(236, 168, 208, .38),
+    0 18px 30px -12px rgba(146, 92, 188, .26),
+    0 28px 48px -20px rgba(96, 138, 204, .24) !important;
+  transform: rotate(-.7deg);
+  transition:
+    transform .4s cubic-bezier(.34, 1.56, .64, 1),
+    box-shadow .4s ease,
+    border-color .4s ease;
+}
+
+/* 交错轻微旋转 + 四色糖果底影 */
+.guild-scroll:nth-child(2n) {
+  transform: rotate(.8deg);
+  box-shadow:
+    inset 0 5px 0 rgba(255,255,255,.95),
+    inset 0 -10px 18px rgba(96, 178, 158, .10),
+    0 4px 0 rgba(255,255,255,.75),
+    0 11px 0 -3px rgba(140, 224, 200, .45),
+    0 18px 30px -12px rgba(56, 158, 134, .26),
+    0 28px 48px -20px rgba(96, 138, 204, .20) !important;
+}
+.guild-scroll:nth-child(3n) {
+  transform: rotate(-1deg);
+  box-shadow:
+    inset 0 5px 0 rgba(255,255,255,.95),
+    inset 0 -10px 18px rgba(150, 110, 214, .10),
+    0 4px 0 rgba(255,255,255,.75),
+    0 11px 0 -3px rgba(198, 172, 248, .45),
+    0 18px 30px -12px rgba(126, 82, 188, .28),
+    0 28px 48px -20px rgba(214, 118, 170, .22) !important;
+}
+.guild-scroll:nth-child(4n) {
+  transform: rotate(.5deg);
+  box-shadow:
+    inset 0 5px 0 rgba(255,255,255,.95),
+    inset 0 -10px 18px rgba(214, 156, 80, .10),
+    0 4px 0 rgba(255,255,255,.75),
+    0 11px 0 -3px rgba(255, 214, 130, .48),
+    0 18px 30px -12px rgba(186, 124, 62, .24),
+    0 28px 48px -20px rgba(214, 118, 170, .20) !important;
+}
+
+/* Q弹 hover：放大 + 抬起 + 弹性回弹 */
+.guild-scroll:hover {
+  transform: rotate(0deg) translateY(-9px) scale(1.02);
+  z-index: 3;
+  border-color: rgba(255,255,255,1) !important;
+  box-shadow:
+    inset 0 6px 0 rgba(255,255,255,1),
+    inset 0 -12px 22px rgba(178, 128, 214, .10),
+    0 8px 0 rgba(255,255,255,.85),
+    0 16px 0 -3px rgba(236, 168, 208, .5),
+    0 24px 40px -14px rgba(146, 92, 188, .32),
+    0 40px 64px -22px rgba(96, 138, 204, .28) !important;
+}
+
+/* 顶部彩色糖果圆角标签：带高光点，2~4 色交替，完全位于卡片上沿外侧 */
+.guild-scroll::before {
+  content: '';
+  position: absolute;
+  top: -24px;
+  left: 34px;
+  width: 96px;
+  height: 24px;
+  border: 3px solid #fff;
+  border-radius: 999px;
+  background-image:
+    radial-gradient(circle 3px at 76% 32%, rgba(255,255,255,.95) 55%, transparent 58%),
+    linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,0) 58%),
+    linear-gradient(90deg, #ff85b4, #ffb3d4);
+  box-shadow: 0 4px 10px rgba(214, 92, 152, .28);
+  transform: rotate(-3deg);
+  pointer-events: none;
+  z-index: 2;
+}
+.guild-scroll:nth-child(2n)::before {
+  background-image:
+    radial-gradient(circle 3px at 76% 32%, rgba(255,255,255,.95) 55%, transparent 58%),
+    linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,0) 58%),
+    linear-gradient(90deg, #4fd1ac, #a7ecd8);
+  box-shadow: 0 4px 10px rgba(52, 168, 138, .28);
+}
+.guild-scroll:nth-child(3n)::before {
+  background-image:
+    radial-gradient(circle 3px at 76% 32%, rgba(255,255,255,.95) 55%, transparent 58%),
+    linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,0) 58%),
+    linear-gradient(90deg, #6aa9f5, #bcd8ff);
+  box-shadow: 0 4px 10px rgba(72, 132, 210, .28);
+}
+.guild-scroll:nth-child(4n)::before {
+  background-image:
+    radial-gradient(circle 3px at 76% 32%, rgba(255,255,255,.95) 55%, transparent 58%),
+    linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,0) 58%),
+    linear-gradient(90deg, #ffc857, #ffe6a3);
+  box-shadow: 0 4px 10px rgba(206, 148, 48, .28);
+}
+
+/* 角落带闪光星星贴纸：挂在右下角外侧，不遮挡正文与按钮 */
+.guild-scroll::after {
+  content: '';
+  position: absolute;
+  right: -14px;
+  bottom: -16px;
+  width: 42px;
+  height: 42px;
+  background-image:
+    radial-gradient(circle 3.5px at 71% 25%, rgba(255,255,255,.98) 58%, transparent 60%),
+    radial-gradient(circle 2px at 30% 70%, rgba(255,255,255,.9) 55%, transparent 58%),
+    linear-gradient(140deg, #ffe07a, #ff9ec4);
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  transform: rotate(14deg);
+  pointer-events: none;
+  z-index: 2;
+}
+.guild-scroll:nth-child(2n)::after {
+  background-image:
+    radial-gradient(circle 3.5px at 71% 25%, rgba(255,255,255,.98) 58%, transparent 60%),
+    radial-gradient(circle 2px at 30% 70%, rgba(255,255,255,.9) 55%, transparent 58%),
+    linear-gradient(140deg, #a6f0d8, #7cd8f5);
+}
+.guild-scroll:nth-child(3n)::after {
+  background-image:
+    radial-gradient(circle 3.5px at 71% 25%, rgba(255,255,255,.98) 58%, transparent 60%),
+    radial-gradient(circle 2px at 30% 70%, rgba(255,255,255,.9) 55%, transparent 58%),
+    linear-gradient(140deg, #d3c0ff, #ffa8cf);
+}
+.guild-scroll:nth-child(4n)::after {
+  background-image:
+    radial-gradient(circle 3.5px at 71% 25%, rgba(255,255,255,.98) 58%, transparent 60%),
+    radial-gradient(circle 2px at 30% 70%, rgba(255,255,255,.9) 55%, transparent 58%),
+    linear-gradient(140deg, #ffe6a0, #ffb08a);
+}
+
+/* 圆润加粗无衬线标题，更 Q 更醒目 */
+.guild-scroll .text-3xl,
+.guild-scroll [class*='text-lg'],
+.guild-scroll .text-xl {
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', system-ui, -apple-system, sans-serif !important;
+  font-weight: 700 !important;
+  letter-spacing: .01em;
+}
+
+/* 糖果白底上的深色正文，保证对比度 */
+.guild-scroll .text-gray-500,
+.guild-scroll .text-gray-600,
+.guild-scroll .text-muted-foreground {
+  color: #5a4f70 !important;
+}
+.guild-scroll .text-gray-400 { color: #7a708c !important; }
+.guild-scroll .text-indigo-800,
+.guild-scroll .text-purple-800 { color: #4b2f9e !important; }
+.guild-scroll .text-blue-600 { color: #235fc0 !important; }
+.guild-scroll .text-green-600 { color: #1c8558 !important; }
+
+/* 浅色信息区块：淡糖果底 + 柔和描边 + 内高光，文字依旧清晰 */
+.guild-scroll .bg-indigo-50\/60,
+.guild-scroll .bg-purple-50\/60,
+.guild-scroll .bg-muted\/50 {
+  background-color: rgba(238, 232, 255, .92) !important;
+  border-color: rgba(188, 166, 230, .6) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9);
+}
+
+/* 小屏适配：缩小留白与装饰，避免拥挤 */
+@media (max-width: 640px) {
+  .guild-board {
+    padding: 24px 16px 34px;
+    border-radius: 30px !important;
+    --sticker-scale: .72; /* 新增贴纸小屏等比缩小，留白不变 */
+  }
+  .guild-board::after { inset: 8px; border-radius: 22px; }
+  .guild-scroll {
+    margin-top: 20px;
+    border-radius: 28px !important;
+    --card-sticker-scale: .7; /* 水印同步缩小，避免拥挤 */
+  }
+  .guild-scroll::before {
+    top: -20px;
+    left: 20px;
+    width: 74px;
+    height: 20px;
+  }
+  .guild-scroll::after {
+    right: -10px;
+    bottom: -12px;
+    width: 32px;
+    height: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guild-scroll,
+  .guild-scroll:nth-child(2n),
+  .guild-scroll:nth-child(3n),
+  .guild-scroll:nth-child(4n),
+  .guild-scroll:hover {
+    transform: none;
+    transition: none;
+  }
+}
+
+/* ===== 公告板主题 · 硬编码颜色兜底 =====
+   各页面散落着大量 text-gray-* / bg-gray-* / text-blue-* 等 Tailwind 字面色，
+   它们不走 CSS 变量，这里统一把中性灰与冷色调到糖果紫蓝体系，保证整体协调且不牺牲可读性。
+   强饱和按钮底色（bg-blue-500 / bg-purple-600 等）保持不变，避免白字失去对比度。 */
+
+/* 中性灰文字 → 糖果紫灰（在白/浅粉底上保持清晰） */
+.guild-theme .text-gray-900,
+.guild-theme .text-gray-800 { color: hsl(265 40% 24%) !important; }
+.guild-theme .text-gray-700 { color: hsl(266 30% 34%) !important; }
+.guild-theme .text-gray-600 { color: hsl(268 22% 42%) !important; }
+.guild-theme .text-gray-500 { color: hsl(270 20% 50%) !important; }
+.guild-theme .text-gray-400 { color: hsl(272 18% 58%) !important; }
+.guild-theme .text-gray-300 { color: hsl(275 16% 66%) !important; }
+
+/* 冷色文字 → 糖果蓝 / 糖果紫（稍加深保证可读） */
+.guild-theme .text-blue-800,
+.guild-theme .text-blue-700 { color: hsl(205 75% 40%) !important; }
+.guild-theme .text-blue-600 { color: hsl(202 80% 45%) !important; }
+.guild-theme .text-blue-500 { color: hsl(200 85% 48%) !important; }
+.guild-theme .text-purple-800,
+.guild-theme .text-purple-700 { color: hsl(270 65% 42%) !important; }
+.guild-theme .text-purple-600 { color: hsl(275 72% 52%) !important; }
+.guild-theme .text-purple-500 { color: hsl(280 70% 58%) !important; }
+
+/* 浅色块 → 淡粉紫 / 淡糖蓝 */
+.guild-theme .bg-gray-50  { background-color: hsl(310 50% 97%) !important; }
+.guild-theme .bg-gray-100 { background-color: hsl(285 45% 95%) !important; }
+.guild-theme .bg-gray-200 { background-color: hsl(283 35% 90%) !important; }
+.guild-theme .bg-blue-50  { background-color: hsl(195 70% 95%) !important; }
+.guild-theme .bg-blue-100 { background-color: hsl(195 65% 91%) !important; }
+.guild-theme .bg-purple-100 { background-color: hsl(280 60% 94%) !important; }
+
+/* 卡片：奶油白描边，呼应公告板软糖卡片 */
+.guild-theme .card-hover {
+  border-color: rgba(255, 255, 255, .96);
+}
+
+/* 页面底色加一层极淡糖果光晕，不影响内容可读性 */
+.guild-theme body {
+  background-image:
+    radial-gradient(circle at 12% 0%, rgba(255, 190, 224, .28), transparent 42%),
+    radial-gradient(circle at 88% 4%, rgba(160, 210, 255, .28), transparent 40%);
+  background-attachment: fixed;
+}
+
+/* ===== 公告板主题 · 通用 UI 组件软糖化 =====
+   在主题作用域内用组件自有类名精准注入质感，不改动组件源码；
+   悬赏令 .guild-scroll 已自带完整软糖样式，用 :not() 排除避免重复叠加。 */
+
+/* 圆润 Q 版字体，全站统一 */
+.guild-theme {
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', system-ui, -apple-system, sans-serif;
+}
+
+/* --- 卡片：奶油厚描边 + 彩色果冻底影 + 角落淡贴纸水印 --- */
+.guild-theme .card-hover:not(.guild-scroll) {
+  border: 3px solid rgba(255, 255, 255, .96) !important;
+  border-radius: 26px !important;
+  background-image:
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 72'><g fill='%23ffb9da' opacity='.14'><ellipse cx='36' cy='18' rx='9' ry='15'/><ellipse cx='36' cy='54' rx='9' ry='15'/><ellipse cx='18' cy='36' rx='15' ry='9'/><ellipse cx='54' cy='36' rx='15' ry='9'/></g><circle cx='36' cy='36' r='9' fill='%23ffd86e' opacity='.13'/></svg>"),
+    linear-gradient(180deg, rgba(255,255,255,.96) 0%, rgba(255,248,252,.9) 100%);
+  background-position: calc(100% - 10px) 10px, center;
+  background-repeat: no-repeat, no-repeat;
+  background-size: 54px 54px, auto;
+  box-shadow:
+    0 3px 0 rgba(255,255,255,.9),
+    0 9px 0 -3px rgba(236, 168, 208, .42),
+    0 16px 30px -14px rgba(146, 92, 188, .26),
+    0 24px 40px -20px rgba(96, 138, 204, .2) !important;
+  transition: transform .35s cubic-bezier(.34, 1.56, .64, 1), box-shadow .35s ease;
+}
+.guild-theme .card-hover:not(.guild-scroll):hover {
+  transform: translateY(-5px);
+  box-shadow:
+    0 6px 0 rgba(255,255,255,.95),
+    0 14px 0 -3px rgba(236, 168, 208, .55),
+    0 24px 44px -16px rgba(146, 92, 188, .34),
+    0 36px 60px -24px rgba(96, 138, 204, .28) !important;
+}
+
+/* --- 徽章：糖果胶囊 + 高光 + 柔和描边 --- */
+.guild-theme [class*="rounded-full"][class*="border"] {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 2px 6px rgba(146, 92, 188, .18);
+}
+
+/* --- 按钮：Q弹圆润 + 按下回弹 --- */
+.guild-theme button {
+  border-radius: 12px;
+  transition: transform .18s cubic-bezier(.34, 1.56, .64, 1), box-shadow .25s ease, background-color .25s ease;
+}
+.guild-theme button:active:not(:disabled) {
+  transform: scale(.96);
+}
+.guild-theme button.bg-primary,
+.guild-theme button[class*="from-primary"] {
+  border: 2px solid rgba(255,255,255,.8);
+  box-shadow: 0 3px 0 rgba(214, 92, 152, .35), 0 8px 18px -6px rgba(214, 92, 152, .4);
+}
+.guild-theme button.bg-primary:hover {
+  box-shadow: 0 5px 0 rgba(214, 92, 152, .4), 0 12px 24px -6px rgba(214, 92, 152, .5);
+}
+
+/* --- 输入框 / 文本域 / 下拉：奶油软垫 --- */
+.guild-theme input[class*="rounded-md"],
+.guild-theme textarea[class*="rounded-md"],
+.guild-theme [role="combobox"][class*="rounded-md"] {
+  border-radius: 14px;
+  border: 2px solid hsl(320 35% 88%);
+  background-color: rgba(255, 255, 255, .95);
+  box-shadow: inset 0 2px 4px rgba(178, 128, 214, .08), 0 2px 0 rgba(255,255,255,.9);
+}
+.guild-theme input[class*="rounded-md"]:focus,
+.guild-theme textarea[class*="rounded-md"]:focus,
+.guild-theme [role="combobox"][class*="rounded-md"]:focus {
+  border-color: hsl(330 78% 70%);
+  box-shadow: 0 0 0 3px rgba(255, 143, 190, .2), inset 0 2px 4px rgba(178, 128, 214, .08);
+}
+
+/* --- 标签页：糖果托盘 + 果冻激活态 --- */
+.guild-theme [role="tablist"] {
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(255,228,240,.9), rgba(233,229,255,.9));
+  border: 2px solid rgba(255,255,255,.9);
+  box-shadow: inset 0 2px 6px rgba(178,128,214,.12);
+}
+.guild-theme [role="tab"][data-state="active"] {
+  border-radius: 14px;
+  background: linear-gradient(135deg, hsl(330 88% 72%), hsl(275 70% 72%));
+  color: #fff;
+  box-shadow: 0 3px 0 rgba(214,92,152,.4), 0 6px 14px -4px rgba(214,92,152,.45);
+}
+
+/* --- 弹窗：软糖面板 --- */
+.guild-theme [role="dialog"] {
+  border: 4px solid rgba(255,255,255,.97);
+  border-radius: 28px;
+  box-shadow:
+    inset 0 4px 0 rgba(255,255,255,.9),
+    0 0 0 6px rgba(236,176,220,.5),
+    0 24px 60px -20px rgba(146,92,188,.4) !important;
+}
+.guild-theme [role="dialog"] [class*="text-lg"] {
+  font-weight: 700;
+}
+
+/* --- 表格：柔和糖果分隔线 --- */
+.guild-theme table thead {
+  background: linear-gradient(135deg, rgba(255,228,240,.7), rgba(233,229,255,.7));
+}
+.guild-theme table tbody tr {
+  border-color: hsl(320 35% 90%);
+}
+.guild-theme table tbody tr:hover {
+  background: rgba(255, 240, 248, .7);
+}
+
+/* --- 进度条：糖果填充（颜色改由 CSS 变量驱动，见 progress.tsx） --- */
+.tcg-progress { background-color: hsl(var(--progress-track)); }
+.tcg-progress-fill { background-color: hsl(var(--progress-fill)); }
+.guild-theme .tcg-progress {
+  background-color: hsl(var(--progress-track)) !important;
+  box-shadow: inset 0 1px 3px rgba(178,128,214,.18);
+}
+.guild-theme .tcg-progress-fill {
+  background-color: hsl(var(--progress-fill)) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 1px 3px rgba(214,92,152,.4);
+}
+
+/* ===== 公告板主题 · 页面级贴纸层（复用悬赏令 guild-board 的满版贴纸） =====
+   贴纸铺在主内容区背景层（在卡片下层），不拦截点击、不遮挡正文；
+   卡片有白底奶油描边会自然盖住贴纸，贴纸主要在留白与缝隙处显现。 */
+.guild-theme main {
+  position: relative;
+  isolation: isolate;
+  --sticker-scale: 1;
+  background-image:
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><g fill='%23ffd86e'><path d='M12 2l2.4 7.6L22 12l-7.6 2.3L12 22l-2.4-7.7L2 12l7.6-2.4z'/><path d='M36 20l1.7 5.3L43 27l-5.3 1.7L36 34l-1.7-5.3L29 27l5.3-1.7z'/></g><circle cx='35' cy='8' r='2.4' fill='%23ffffff'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 22'><path d='M4 14q14-13 28 0t28 0t28 0t28 0t28 0t28 0t28 0' fill='none' stroke='%23b9e4ff' stroke-width='5' stroke-linecap='round'/><path d='M4 14q14-13 28 0t28 0t28 0t28 0t28 0t28 0t28 0' fill='none' stroke='%23ffffff' stroke-width='1.6' stroke-linecap='round' opacity='.75'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 88 50'><path d='M6 42a38 38 0 0 1 76 0' fill='none' stroke='%23ff9ec4' stroke-width='8' stroke-linecap='round'/><path d='M15 42a29 29 0 0 1 58 0' fill='none' stroke='%23ffd86e' stroke-width='8' stroke-linecap='round'/><path d='M24 42a20 20 0 0 1 40 0' fill='none' stroke='%238fe3c4' stroke-width='8' stroke-linecap='round'/><path d='M33 42a11 11 0 0 1 22 0' fill='none' stroke='%238ec8ff' stroke-width='8' stroke-linecap='round'/><ellipse cx='4' cy='43' rx='9' ry='5.5' fill='%23ffffff'/><ellipse cx='84' cy='43' rx='9' ry='5.5' fill='%23ffffff'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 48'><path d='M34 8v24a8 8 0 1 1-5-7.4V15L14 20v19a8 8 0 1 1-5-7.4V16z' fill='%23a99bf5' stroke='%23ffffff' stroke-width='2.2' stroke-linejoin='round'/><circle cx='9' cy='38' r='2' fill='%23ffffff'/><circle cx='29' cy='32' r='2' fill='%23ffffff'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 44'><path d='M24 39C6 27 3 20 3 14c0-6 4.5-10 10.5-10 4 0 7.5 2 10.5 6 3-4 6.5-6 10.5-6C40.5 4 45 8 45 14c0 6-3 13-21 25z' fill='%23ff96bd' stroke='%23ffffff' stroke-width='2.6' stroke-linejoin='round'/><ellipse cx='16' cy='16' rx='3' ry='2' fill='%23ffffff' opacity='.85'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 68 28'><g stroke='%23ffffff' stroke-width='2'><ellipse cx='13' cy='14' rx='10' ry='6.5' transform='rotate(-20 13 14)' fill='%23ffb3d4'/><ellipse cx='34' cy='14' rx='10' ry='6.5' fill='%238fe6c8'/><ellipse cx='55' cy='14' rx='10' ry='6.5' transform='rotate(20 55 14)' fill='%238fcaff'/></g><circle cx='10' cy='12' r='1.6' fill='%23ffffff'/><circle cx='31' cy='12' r='1.6' fill='%23ffffff'/><circle cx='52' cy='12' r='1.6' fill='%23ffffff'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 34'><path d='M18 17q10 9 20 0t20 0t20 0t20 0t20 0' fill='none' stroke='%23ffc3e0' stroke-width='2' stroke-dasharray='3 4' stroke-linecap='round'/><g fill='%23ffd66e'><path d='M12 4l2.3 6.7L21 13l-6.7 2.3L12 22l-2.3-6.7L3 13l6.7-2.3z'/><path d='M60 12l1.8 5.2L67 19l-5.2 1.8L60 26l-1.8-5.2L53 19l5.2-1.8z'/><path d='M108 4l2.3 6.7L117 13l-6.7 2.3L108 22l-2.3-6.7L99 13l6.7-2.3z'/></g></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><g fill='%23ffc2dd' stroke='%23ffffff' stroke-width='2'><ellipse cx='24' cy='11' rx='6.5' ry='10'/><ellipse cx='24' cy='37' rx='6.5' ry='10'/><ellipse cx='11' cy='24' rx='10' ry='6.5'/><ellipse cx='37' cy='24' rx='10' ry='6.5'/></g><circle cx='24' cy='24' r='6.5' fill='%23ffe07a'/><circle cx='22' cy='22' r='1.6' fill='%23ffffff'/></svg>");
+  background-size:
+    calc(44px * var(--sticker-scale)) calc(44px * var(--sticker-scale)),
+    calc(180px * var(--sticker-scale)) calc(18px * var(--sticker-scale)),
+    calc(76px * var(--sticker-scale)) calc(44px * var(--sticker-scale)),
+    calc(34px * var(--sticker-scale)) calc(38px * var(--sticker-scale)),
+    calc(36px * var(--sticker-scale)) calc(33px * var(--sticker-scale)),
+    calc(58px * var(--sticker-scale)) calc(24px * var(--sticker-scale)),
+    calc(104px * var(--sticker-scale)) calc(30px * var(--sticker-scale)),
+    calc(38px * var(--sticker-scale)) calc(38px * var(--sticker-scale));
+  background-position:
+    96% 6%, 10% 94%, 84% 90%, 3% 32%, 97% 46%,
+    22% 4%, 46% 3%, 90% 12%;
+  background-repeat: no-repeat;
+}
+
+/* --- 卡片小装饰：顶部糖果胶囊标签 + 右下角闪光星星（复用悬赏令 guild-scroll） --- */
+.guild-theme .card-hover:not(.guild-scroll) {
+  position: relative;
+}
+.guild-theme .card-hover:not(.guild-scroll)::before {
+  content: '';
+  position: absolute;
+  top: -12px;
+  left: 26px;
+  width: 84px;
+  height: 20px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background-image:
+    radial-gradient(circle 3px at 76% 32%, rgba(255,255,255,.95) 55%, transparent 58%),
+    linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,0) 58%),
+    linear-gradient(90deg, #ff85b4, #ffb3d4);
+  box-shadow: 0 4px 10px rgba(214, 92, 152, .28);
+  transform: rotate(-3deg);
+  pointer-events: none;
+  z-index: 2;
+}
+.guild-theme .card-hover:not(.guild-scroll):nth-child(2n)::before {
+  background-image:
+    radial-gradient(circle 3px at 76% 32%, rgba(255,255,255,.95) 55%, transparent 58%),
+    linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,0) 58%),
+    linear-gradient(90deg, #4fd1ac, #a7ecd8);
+  box-shadow: 0 4px 10px rgba(52, 168, 138, .28);
+}
+.guild-theme .card-hover:not(.guild-scroll):nth-child(3n)::before {
+  background-image:
+    radial-gradient(circle 3px at 76% 32%, rgba(255,255,255,.95) 55%, transparent 58%),
+    linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,0) 58%),
+    linear-gradient(90deg, #6aa9f5, #bcd8ff);
+  box-shadow: 0 4px 10px rgba(72, 132, 210, .28);
+}
+.guild-theme .card-hover:not(.guild-scroll)::after {
+  content: '';
+  position: absolute;
+  right: -12px;
+  bottom: -14px;
+  width: 38px;
+  height: 38px;
+  background-image:
+    radial-gradient(circle 3.5px at 71% 25%, rgba(255,255,255,.98) 58%, transparent 60%),
+    radial-gradient(circle 2px at 30% 70%, rgba(255,255,255,.9) 55%, transparent 58%),
+    linear-gradient(140deg, #ffe07a, #ff9ec4);
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  transform: rotate(14deg);
+  pointer-events: none;
+  z-index: 2;
+}
+.guild-theme .card-hover:not(.guild-scroll):nth-child(2n)::after {
+  background-image:
+    radial-gradient(circle 3.5px at 71% 25%, rgba(255,255,255,.98) 58%, transparent 60%),
+    radial-gradient(circle 2px at 30% 70%, rgba(255,255,255,.9) 55%, transparent 58%),
+    linear-gradient(140deg, #a6f0d8, #7cd8f5);
+}
+
+/* 小屏缩小装饰 */
+@media (max-width: 640px) {
+  .guild-theme main { --sticker-scale: .65; }
+  .guild-theme .card-hover:not(.guild-scroll)::before { width: 64px; height: 16px; left: 18px; top: -10px; }
+  .guild-theme .card-hover:not(.guild-scroll)::after { width: 28px; height: 28px; right: -8px; bottom: -10px; }
+}
+
+/* 卡图加载骨架：冷图回源期间呼吸，主题感知（标准/Q版糖果均适用） */
+.card-image-skeleton {
+  background: linear-gradient(
+    100deg,
+    hsl(var(--muted) / 0.25) 20%,
+    hsl(var(--muted-foreground) / 0.10) 45%,
+    hsl(var(--muted) / 0.25) 70%
+  );
+  background-size: 200% 100%;
+  animation: card-image-shimmer 1.5s ease-in-out infinite;
+  border-radius: inherit;
+}
+@keyframes card-image-shimmer {
+  0% { background-position: 180% 0; }
+  100% { background-position: -20% 0; }
+}
+.guild-theme .card-image-skeleton {
+  background: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0.55) 20%,
+    rgba(255, 182, 216, 0.28) 45%,
+    rgba(255, 255, 255, 0.55) 70%
+  );
+  background-size: 200% 100%;
 }

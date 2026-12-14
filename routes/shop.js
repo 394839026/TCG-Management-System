@@ -10,6 +10,8 @@ const ShopInventoryItem = require('../models/ShopInventoryItem');
 const { body, validationResult } = require('express-validator');
 const path = require('path');
 const fs = require('fs');
+const { escapeRegex } = require('../utils/regex');
+const { parsePagination } = require('../utils/pagination');
 
 // @route   POST /api/shops
 // @desc    创建店铺
@@ -83,14 +85,13 @@ router.post('/', protect, [
 // @access  Public
 router.get('/', async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePagination(req.query, 20);
 
+    const safeSearch = escapeRegex(req.query.search);
     const searchQuery = req.query.search ? {
       $or: [
-        { name: { $regex: req.query.search, $options: 'i' } },
-        { description: { $regex: req.query.search, $options: 'i' } }
+        { name: { $regex: safeSearch, $options: 'i' } },
+        { description: { $regex: safeSearch, $options: 'i' } }
       ]
     } : {};
 
@@ -128,7 +129,7 @@ router.get('/', async (req, res) => {
 router.get('/:id', protect, async (req, res) => {
   try {
     const shop = await Shop.findById(req.params.id)
-      .populate('owner', 'username avatar email')
+      .populate('owner', 'username avatar')
       .populate('employees.user', 'username avatar');
 
     if (!shop) {
@@ -136,18 +137,19 @@ router.get('/:id', protect, async (req, res) => {
     }
 
     // 检查访问权限
-    if (!shop.settings.isPublic) {
-      const isEmployee = shop.employees.some(e => e.user._id.toString() === req.user._id.toString());
-      const isOwner = shop.owner._id.toString() === req.user._id.toString();
-      
-      if (!isEmployee && !isOwner && req.user.role !== 'superadmin') {
-        return res.status(403).json({ message: '您不是该店铺员工' });
-      }
+    const isEmployee = shop.employees.some(e => e.user && e.user._id.toString() === req.user._id.toString());
+    const isOwner = shop.owner && shop.owner._id.toString() === req.user._id.toString();
+    const isInsider = isEmployee || isOwner || req.user.role === 'superadmin';
+    if (!shop.settings.isPublic && !isInsider) {
+      return res.status(403).json({ message: '您不是该店铺员工' });
     }
 
-    // 如果不显示销售记录,则移除
-    if (!shop.settings.showSalesRecords) {
+    // 公开店铺不暴露销售记录与财务统计；内部成员也仅在设置允许时看到销售记录
+    if (!isInsider || !shop.settings.showSalesRecords) {
       shop.salesRecords = undefined;
+    }
+    if (!isInsider) {
+      shop.financialStats = undefined;
     }
 
     res.json({
@@ -230,7 +232,7 @@ router.delete('/:id', protect, abac({ resource: 'shop', actions: ['delete'] }), 
 // @route   GET /api/shops/:id/employees
 // @desc    获取店铺员工列表
 // @access  Private (owner/manager)
-router.get('/:id/employees', protect, abac({ resource: 'shop', actions: ['read'] }), async (req, res) => {
+router.get('/:id/employees', protect, abac({ resource: 'shop', actions: ['readReports'] }), async (req, res) => {
   try {
     const shop = await Shop.findById(req.params.id).populate('employees.user', 'username email');
     
@@ -254,6 +256,10 @@ router.get('/:id/employees', protect, abac({ resource: 'shop', actions: ['read']
 router.post('/:id/employees', protect, abac({ resource: 'shop', actions: ['manage'] }), async (req, res) => {
   try {
     const { email, role } = req.body;
+    // 邮箱必须是字符串且格式合法，避免对象型输入进入 MongoDB 查询
+    if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ message: '邮箱格式不正确' });
+    }
     const shop = await Shop.findById(req.params.id);
     
     if (!shop) {
@@ -455,7 +461,7 @@ router.post('/:id/sales', protect, abac({ resource: 'shop', actions: ['write'] }
 // @route   GET /api/shops/:id/sales
 // @desc    获取销售记录
 // @access  Private (员工with permission)
-router.get('/:id/sales', protect, abac({ resource: 'shop', actions: ['read'] }), async (req, res) => {
+router.get('/:id/sales', protect, abac({ resource: 'shop', actions: ['readReports'] }), async (req, res) => {
   try {
     const shop = await Shop.findById(req.params.id);
     if (!shop) {
@@ -493,7 +499,7 @@ router.get('/:id/sales', protect, abac({ resource: 'shop', actions: ['read'] }),
 // @route   GET /api/shops/:id/dashboard
 // @desc    获取经营看板数据
 // @access  Private (owner/manager)
-router.get('/:id/dashboard', protect, abac({ resource: 'shop', actions: ['read'] }), async (req, res) => {
+router.get('/:id/dashboard', protect, abac({ resource: 'shop', actions: ['readReports'] }), async (req, res) => {
   try {
     const shop = await Shop.findById(req.params.id);
     if (!shop) {
@@ -1674,8 +1680,8 @@ router.post('/:id/signing/teams/:teamId/contract', protect, abac({ resource: 'sh
       return res.status(400).json({ message: '请上传合约文件' });
     }
 
-    // 更新合约文档路径
-    signedTeam.contractDocument = `/uploads/${req.file.filename}`;
+    // 私钥合约文件存于 public 之外，数据库只保留标记，下载需走鉴权接口
+    signedTeam.contractDocument = `private:${req.file.filename}`;
     await shop.save();
 
     res.json({
@@ -1717,9 +1723,12 @@ router.delete('/:id/signing/teams/:teamId/contract', protect, abac({ resource: '
       return res.status(404).json({ message: '签约战队不存在' });
     }
 
-    // 删除文件
+    // 删除文件（兼容私有格式与旧公开路径）
     if (signedTeam.contractDocument) {
-      const filePath = path.join(__dirname, '../public', signedTeam.contractDocument);
+      const doc = signedTeam.contractDocument;
+      const filePath = doc.startsWith('private:')
+        ? path.join(__dirname, '../private-uploads/contracts', path.basename(doc.slice(8)))
+        : path.join(__dirname, '../public', path.basename(doc));
       if (fs.existsSync(filePath)) {
         fs.unlinkSync(filePath);
       }

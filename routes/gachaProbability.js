@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { protect, authorize } = require('../middleware/auth');
 const GachaProbability = require('../models/GachaProbability');
+const { broadcast } = require('../utils/eventBus');
+const { parsePagination } = require('../utils/pagination');
 
 // 默认的稀有度配置
 const DEFAULT_RARITIES = [
@@ -55,9 +57,17 @@ router.get('/', async (req, res) => {
 // 获取所有概率配置列表（管理员）
 router.get('/admin/all', protect, authorize('admin', 'superadmin'), async (req, res) => {
   try {
-    const configs = await GachaProbability.find().sort({ createdAt: -1 }).populate('createdBy', 'username');
+    const { page, limit, skip } = parsePagination(req.query, 200, 200);
+    const [configs, total] = await Promise.all([
+      GachaProbability.find().sort({ createdAt: -1 }).populate('createdBy', 'username').skip(skip).limit(limit).lean(),
+      GachaProbability.countDocuments()
+    ]);
     res.json({
       success: true,
+      total,
+      currentPage: page,
+      limit,
+      pages: Math.ceil(total / limit),
       data: configs,
     });
   } catch (error) {
@@ -180,7 +190,8 @@ router.delete('/:id', protect, authorize('admin', 'superadmin'), async (req, res
     }
     
     await config.deleteOne();
-    
+
+    broadcast({ type: 'delete', resource: 'gachaProbability', id: req.params.id });
     res.json({
       success: true,
       message: '概率配置删除成功'

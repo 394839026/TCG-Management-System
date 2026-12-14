@@ -14,6 +14,16 @@ const Deck = require('../models/Deck');
 
 const { getPeriodStart, getPeriodEnd, updateTaskProgress } = require('../utils/taskProgress');
 const { SVE_LINKAGE_IP_SETS } = require('../utils/constants');
+const { parsePagination } = require('../utils/pagination');
+const { applyCardSearch } = require('../utils/cardSearch');
+
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function toPlainObject(doc) {
+  return doc && typeof doc.toObject === 'function' ? doc.toObject() : doc;
+}
 
 // 影之诗职业筛选项：普通职业 + 联动 IP 名（按对应卡盒聚合）
 const SVE_PROFESSIONS = ['龙族', '皇家', '妖精', '巫师', '梦魇', '主教', '中立'];
@@ -38,26 +48,8 @@ router.get('/', protect, async (req, res) => {
       }
     }
 
-    if (search) {
-      const searchRegex = { $regex: search, $options: 'i' };
-      const searchConditions = [
-        { itemName: searchRegex },
-        { itemCode: searchRegex },
-        { 'runeCardInfo.cardNumber': searchRegex }
-      ];
-      
-      if (query.$or) {
-        // 如果已经有 $or（来自 gameType），需要合并条件
-        const gameTypeConditions = query.$or;
-        delete query.$or;
-        query.$and = [
-          { $or: searchConditions },
-          { $or: gameTypeConditions }
-        ];
-      } else {
-        query.$or = searchConditions;
-      }
-    }
+    // 搜索覆盖卡名/编号/描述/关键词；已有过滤条件会安全合并到 $and
+    applyCardSearch(query, search);
 
     if (rarity && rarity !== 'all') {
       if (rarity.includes(',')) {
@@ -165,10 +157,11 @@ router.get('/', protect, async (req, res) => {
 
     // 只展示已拥有卡牌时，先用用户库存记录缩小范围，避免把整张卡表读进内存
     const onlyOwned = showZeroQuantity === 'false';
+    const { page: safePage, limit: safeLimit, skip } = parsePagination(req.query, 100, 500);
     const userInventory = await UserInventory.find({
       userId: req.user._id,
       ...(onlyOwned ? { quantity: { $gt: 0 } } : {}),
-    });
+    }).lean();
 
     const userInventoryMap = new Map();
     userInventory.forEach(ui => {
@@ -178,27 +171,32 @@ router.get('/', protect, async (req, res) => {
     let items;
     let total;
 
+    const needsMemorySort = sort === 'userQuantity' || sort === 'userValue';
     if (onlyOwned) {
-      // 个人资产通常很小，全部取出后在内存排序即可
+      // 个人资产通常较小；仅内存排序时取可见窗口，其余分页下沉到数据库
       query._id = { $in: userInventory.map(ui => ui.inventoryItemId) };
-      items = await InventoryItem.find(query).sort(sortOptions);
-      total = items.length;
+      [items, total] = await Promise.all([
+        InventoryItem.find(query).sort(sortOptions)
+          .skip(needsMemorySort ? 0 : skip)
+          .limit(needsMemorySort ? Math.min(500, skip + safeLimit) : safeLimit)
+          .lean(),
+        InventoryItem.countDocuments(query)
+      ]);
     } else {
       // 浏览全部卡牌时分页下沉到数据库，避免读取 8000+ 文档后再切片
-      total = await InventoryItem.countDocuments(query);
-      let itemsQuery = InventoryItem.find(query).sort(sortOptions);
-      if (limit) {
-        const pageSize = parseInt(limit, 10);
-        const skip = (parseInt(page, 10) - 1) * pageSize;
-        itemsQuery = itemsQuery.skip(skip).limit(pageSize);
-      }
-      items = await itemsQuery;
+      [items, total] = await Promise.all([
+        InventoryItem.find(query).sort(sortOptions)
+          .skip(needsMemorySort ? 0 : skip)
+          .limit(needsMemorySort ? Math.min(500, skip + safeLimit) : safeLimit)
+          .lean(),
+        InventoryItem.countDocuments(query)
+      ]);
     }
 
     let itemsWithUserInfo = items.map(item => {
       const userItem = userInventoryMap.get(item._id.toString());
       return {
-        ...item.toObject(),
+        ...toPlainObject(item),
         userQuantity: userItem?.quantity || 0,
         userValue: userItem?.value || 0,
         userIsFavorite: userItem?.isFavorite || false,
@@ -217,20 +215,18 @@ router.get('/', protect, async (req, res) => {
       });
     }
 
-    // 数据库层已完成分页；已拥有分支数据量小，这里仍需切片
+    // 数据库层已完成分页；内存排序的字段需按可见窗口切片
     let paginatedItems = itemsWithUserInfo;
-    if (onlyOwned && limit) {
-      const startIndex = (parseInt(page, 10) - 1) * parseInt(limit, 10);
-      const endIndex = startIndex + parseInt(limit, 10);
-      paginatedItems = itemsWithUserInfo.slice(startIndex, endIndex);
+    if (needsMemorySort) {
+      paginatedItems = itemsWithUserInfo.slice(skip, skip + safeLimit);
     }
 
     res.json({
       success: true,
       count: paginatedItems.length,
       total,
-      page: parseInt(page),
-      pages: limit ? Math.ceil(total / parseInt(limit)) : 1,
+      page: safePage,
+      pages: Math.ceil(total / safeLimit),
       data: paginatedItems
     });
   } catch (error) {
@@ -266,7 +262,7 @@ router.delete('/clear-all', protect, async (req, res) => {
 
 router.get('/stats', protect, async (req, res) => {
   try {
-    const userInventory = await UserInventory.find({ userId: req.user._id }).populate('inventoryItemId');
+    const userInventory = await UserInventory.find({ userId: req.user._id }).populate('inventoryItemId').lean();
     
     const totalQuantity = userInventory.reduce((sum, ui) => sum + ui.quantity, 0);
     const totalValue = userInventory.reduce((sum, ui) => sum + (ui.quantity * (ui.inventoryItemId?.value || ui.value || 0)), 0);
@@ -478,25 +474,7 @@ router.get('/user/:userId', protect, async (req, res) => {
       }
     }
 
-    if (search) {
-      const searchRegex = { $regex: search, $options: 'i' };
-      const searchConditions = [
-        { itemName: searchRegex },
-        { itemCode: searchRegex },
-        { 'runeCardInfo.cardNumber': searchRegex }
-      ];
-      
-      if (query.$or) {
-        const gameTypeConditions = query.$or;
-        delete query.$or;
-        query.$and = [
-          { $or: searchConditions },
-          { $or: gameTypeConditions }
-        ];
-      } else {
-        query.$or = searchConditions;
-      }
-    }
+    applyCardSearch(query, search);
 
     if (rarity && rarity !== 'all') {
       if (rarity.includes(',')) {
@@ -551,11 +529,22 @@ router.get('/user/:userId', protect, async (req, res) => {
       sortOptions = {};
     }
 
-    const items = await InventoryItem.find(query).sort(sortOptions);
-    console.log('数据库物品总数:', items.length);
-
-    const userInventory = await UserInventory.find({ userId: userId });
+    const { page: safePage, limit: safeLimit, skip } = parsePagination(req.query, 100, 500);
+    const userInventory = await UserInventory.find({ userId: userId }).lean();
     console.log('用户拥有的库存记录数:', userInventory.length);
+
+    const onlyOwned = showZeroQuantity === 'false';
+    const needsMemorySort = sort === 'userQuantity' || sort === 'userValue';
+    const ownedIds = userInventory.map(ui => ui.inventoryItemId);
+    const itemQuery = onlyOwned ? { ...query, _id: { $in: ownedIds } } : query;
+    const [items, total] = await Promise.all([
+      InventoryItem.find(itemQuery).sort(sortOptions)
+        .limit(needsMemorySort ? Math.min(500, skip + safeLimit) : safeLimit)
+        .skip(needsMemorySort ? 0 : skip)
+        .lean(),
+      InventoryItem.countDocuments(itemQuery)
+    ]);
+    console.log('数据库物品总数:', total);
     
     const userInventoryMap = new Map();
     userInventory.forEach(ui => {
@@ -565,7 +554,7 @@ router.get('/user/:userId', protect, async (req, res) => {
     let itemsWithUserInfo = items.map(item => {
       const userItem = userInventoryMap.get(item._id.toString());
       return {
-        ...item.toObject(),
+        ...toPlainObject(item),
         userQuantity: userItem?.quantity || 0,
         userValue: userItem?.value || 0,
         // 不返回收藏、笔记等私人信息
@@ -586,15 +575,10 @@ router.get('/user/:userId', protect, async (req, res) => {
       });
     }
 
-    // 计算总数
-    const total = itemsWithUserInfo.length;
-    
-    // 分页
+    // 分页：DB 已分页；仅在按用户持有量/价值排序时于内存切片
     let paginatedItems = itemsWithUserInfo;
-    if (limit) {
-      const startIndex = (parseInt(page) - 1) * parseInt(limit);
-      const endIndex = startIndex + parseInt(limit);
-      paginatedItems = itemsWithUserInfo.slice(startIndex, endIndex);
+    if (needsMemorySort) {
+      paginatedItems = itemsWithUserInfo.slice(skip, skip + safeLimit);
     }
 
     // 计算简单统计信息
@@ -608,8 +592,8 @@ router.get('/user/:userId', protect, async (req, res) => {
       success: true,
       count: paginatedItems.length,
       total,
-      page: parseInt(page),
-      pages: limit ? Math.ceil(total / parseInt(limit)) : 1,
+      page: safePage,
+      pages: Math.ceil(total / safeLimit),
       data: paginatedItems,
       owner: ownerUser,
       stats: {

@@ -4,9 +4,14 @@ const Task = require('../models/Task');
 const UserTask = require('../models/UserTask');
 const User = require('../models/User');
 const { protect, authorize } = require('../middleware/auth');
+const { broadcast } = require('../utils/eventBus');
 
 // 统一任务进度工具（周期计算、进度更新与完成通知）
 const { getPeriodStart, getPeriodEnd, findUserTask, updateTaskProgress } = require('../utils/taskProgress');
+
+function toPlainObject(doc) {
+  return doc && typeof doc.toObject === 'function' ? doc.toObject() : doc;
+}
 
 // @route   GET /api/tasks
 // @desc    获取所有可用任务
@@ -22,14 +27,14 @@ router.get('/', protect, async (req, res) => {
         { validUntil: { $exists: false } },
         { validUntil: { $gte: now } }
       ]
-    }).sort({ sortOrder: 1, createdAt: -1 });
+    }).sort({ sortOrder: 1, createdAt: -1 }).limit(200).lean();
     
     // 获取用户在当前周期的任务进度
     const userTaskPromises = tasks.map(async (task) => {
       let userTask = await findUserTask(req.user._id, task);
       
       return {
-        ...task.toObject(),
+        ...toPlainObject(task),
         userProgress: userTask || null
       };
     });
@@ -60,7 +65,7 @@ router.get('/my', protect, async (req, res) => {
         { validUntil: { $exists: false } },
         { validUntil: { $gte: now } }
       ]
-    }).sort({ sortOrder: 1, createdAt: -1 });
+    }).sort({ sortOrder: 1, createdAt: -1 }).limit(200).lean();
     
     // 获取用户在当前周期的所有任务进度
     const dailyPeriodStart = getPeriodStart('daily');
@@ -76,7 +81,7 @@ router.get('/my', protect, async (req, res) => {
         { periodStart: weeklyPeriodStart },
         { taskId: { $in: noPeriodTaskIds } }
       ]
-    }).sort({ createdAt: -1 });
+    }).sort({ createdAt: -1 }).limit(500).lean();
     
     // 合并任务和进度
     const result = tasks.map(task => {
@@ -88,7 +93,7 @@ router.get('/my', protect, async (req, res) => {
       );
       
       return {
-        ...task.toObject(),
+        ...toPlainObject(task),
         userProgress: userTask || null
       };
     });
@@ -305,7 +310,7 @@ router.post('/progress/:action', protect, authorize('admin', 'superadmin'), asyn
 // @access  Private, Admin/SuperAdmin
 router.get('/admin/all', protect, authorize('admin', 'superadmin'), async (req, res) => {
   try {
-    const tasks = await Task.find().sort({ sortOrder: 1, createdAt: -1 });
+    const tasks = await Task.find().sort({ sortOrder: 1, createdAt: -1 }).limit(500).lean();
     res.json({
       success: true,
       data: tasks
@@ -414,6 +419,7 @@ router.delete('/admin/:id', protect, authorize('admin', 'superadmin'), async (re
     if (!task) {
       return res.status(404).json({ success: false, message: '任务不存在' });
     }
+    broadcast({ type: 'delete', resource: 'task', id: req.params.id });
     res.json({
       success: true,
       message: '任务删除成功'

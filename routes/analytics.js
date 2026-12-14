@@ -4,99 +4,109 @@ const { protect, authorize } = require('../middleware/auth');
 const InventoryItem = require('../models/Inventory');
 const TradeListing = require('../models/TradeListing');
 const User = require('../models/User');
-const { GroupChat } = require('../models/GroupChat');
+const { Conversation: GroupChat } = require('../models/Conversation');
 const Order = require('../models/Order');
 const Deck = require('../models/Deck');
 const Bounty = require('../models/Bounty');
 const Team = require('../models/Team');
 const Shop = require('../models/Shop');
+const { escapeCsvCell } = require('../utils/csv');
 const UserInventory = require('../models/UserInventory');
 const TradeMessage = require('../models/TradeMessage');
 const Friendship = require('../models/Friendship');
 const FavoriteListing = require('../models/FavoriteListing');
 const PlatformStoreRedemption = require('../models/PlatformStoreRedemption');
+const queryCache = require('../services/queryCache');
 
 // @route   GET /api/analytics/platform-overview
 // @desc    平台全业务数据总览（群聊/订单/交易/悬赏/战队/店铺等）
 // @access  Private (admin/superadmin)
 router.get('/platform-overview', protect, authorize('admin', 'superadmin'), async (req, res) => {
   try {
-    const now = new Date();
-    const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const cacheKey = `analytics:platform-overview:${req.user.role || 'unknown'}`;
+    const payload = await queryCache.getOrSet(cacheKey, 45000, async () => {
+      const now = new Date();
+      const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
-    // 群聊统计：总数、按等级分布、近30天新建
-    const [chatOverall] = await GroupChat.aggregate([
-      { $group: { _id: null, total: { $sum: 1 }, totalMembers: { $sum: { $size: '$members' } }, totalMessages: { $sum: { $size: '$messages' } } } }
-    ]);
-    const chatByLevel = await GroupChat.aggregate([
-      { $group: { _id: '$level', count: { $sum: 1 } } }, { $sort: { _id: 1 } }
-    ]);
-    const chatRecent = await GroupChat.countDocuments({ createdAt: { $gte: monthAgo } });
+      // 各集合互不依赖，并发执行聚合/计数
+      const [
+        [chatOverall], chatByLevel, chatRecent,
+        [orderOverall], orderByStatus, orderRecent,
+        [tradeOverall], tradeByType, tradeByStatus,
+        [bountyOverall], bountyByType,
+        [teamOverall], [shopOverall],
+        [deckOverall], [inventoryOverall],
+        tradeMessages, friendships, favorites, [redemptionOverall]
+      ] = await Promise.all([
+        // 新范式：群聊仅统计 type:'group'；成员数取 participants，消息数取冗余 lastSeq
+        GroupChat.aggregate([
+          { $match: { type: 'group' } },
+          { $group: { _id: null, total: { $sum: 1 }, totalMembers: { $sum: { $size: '$participants' } }, totalMessages: { $sum: { $ifNull: ['$lastSeq', 0] } } } }
+        ]),
+        GroupChat.aggregate([
+          { $match: { type: 'group' } },
+          { $group: { _id: '$level', count: { $sum: 1 } } }, { $sort: { _id: 1 } }
+        ]),
+        GroupChat.countDocuments({ type: 'group', createdAt: { $gte: monthAgo } }),
+        Order.aggregate([
+          { $group: { _id: null, total: { $sum: 1 }, totalAmount: { $sum: '$totalAmount' } } }
+        ]),
+        Order.aggregate([
+          { $group: { _id: '$status', count: { $sum: 1 } } }, { $sort: { count: -1 } }
+        ]),
+        Order.countDocuments({ createdAt: { $gte: monthAgo } }),
+        TradeListing.aggregate([
+          { $group: { _id: null, total: { $sum: 1 }, totalViews: { $sum: '$views' } } }
+        ]),
+        TradeListing.aggregate([
+          { $group: { _id: '$type', count: { $sum: 1 } } }, { $sort: { count: -1 } }
+        ]),
+        TradeListing.aggregate([
+          { $group: { _id: '$status', count: { $sum: 1 } } }
+        ]),
+        Bounty.aggregate([
+          { $group: { _id: null, total: { $sum: 1 }, totalEscrow: { $sum: '$escrow.amount' } } }
+        ]),
+        Bounty.aggregate([
+          { $group: { _id: '$type', count: { $sum: 1 } } }
+        ]),
+        Team.aggregate([
+          { $group: { _id: null, total: { $sum: 1 }, totalMembers: { $sum: { $size: '$members' } }, totalPoints: { $sum: '$currentPoints' } } }
+        ]),
+        Shop.aggregate([
+          { $group: { _id: null, total: { $sum: 1 }, totalEmployees: { $sum: { $size: '$employees' } } } }
+        ]),
+        Deck.aggregate([
+          { $group: { _id: null, total: { $sum: 1 }, public: { $sum: { $cond: ['$isPublic', 1, 0] } } } }
+        ]),
+        UserInventory.aggregate([
+          { $group: { _id: null, total: { $sum: 1 }, totalQuantity: { $sum: '$quantity' }, totalValue: { $sum: { $multiply: ['$quantity', '$value'] } } } }
+        ]),
+        TradeMessage.countDocuments({}),
+        Friendship.countDocuments({}),
+        FavoriteListing.countDocuments({}),
+        PlatformStoreRedemption.aggregate([
+          { $group: { _id: null, total: { $sum: 1 } } }
+        ])
+      ]);
 
-    // 店铺订单：总数、状态分布、总收入、近30天订单
-    const [orderOverall] = await Order.aggregate([
-      { $group: { _id: null, total: { $sum: 1 }, totalAmount: { $sum: '$totalAmount' } } }
-    ]);
-    const orderByStatus = await Order.aggregate([
-      { $group: { _id: '$status', count: { $sum: 1 } } }, { $sort: { count: -1 } }
-    ]);
-    const orderRecent = await Order.countDocuments({ createdAt: { $gte: monthAgo } });
-
-    // 星网挂单：总数、类型分布、状态分布、总浏览量
-    const [tradeOverall] = await TradeListing.aggregate([
-      { $group: { _id: null, total: { $sum: 1 }, totalViews: { $sum: '$views' } } }
-    ]);
-    const tradeByType = await TradeListing.aggregate([
-      { $group: { _id: '$type', count: { $sum: 1 } } }, { $sort: { count: -1 } }
-    ]);
-    const tradeByStatus = await TradeListing.aggregate([
-      { $group: { _id: '$status', count: { $sum: 1 } } }
-    ]);
-
-    // 悬赏：总数、按类型分布
-    const [bountyOverall] = await Bounty.aggregate([
-      { $group: { _id: null, total: { $sum: 1 }, totalEscrow: { $sum: '$escrow.amount' } } }
-    ]);
-    const bountyByType = await Bounty.aggregate([
-      { $group: { _id: '$type', count: { $sum: 1 } } }
-    ]);
-
-    // 战队与店铺
-    const [teamOverall] = await Team.aggregate([
-      { $group: { _id: null, total: { $sum: 1 }, totalMembers: { $sum: { $size: '$members' } }, totalPoints: { $sum: '$currentPoints' } } }
-    ]);
-    const [shopOverall] = await Shop.aggregate([
-      { $group: { _id: null, total: { $sum: 1 }, totalEmployees: { $sum: { $size: '$employees' } } } }
-    ]);
-
-    // 卡组、库存、消息、好友、收藏、兑换
-    const [deckOverall] = await Deck.aggregate([
-      { $group: { _id: null, total: { $sum: 1 }, public: { $sum: { $cond: ['$isPublic', 1, 0] } } } }
-    ]);
-    const [inventoryOverall] = await UserInventory.aggregate([
-      { $group: { _id: null, total: { $sum: 1 }, totalQuantity: { $sum: '$quantity' }, totalValue: { $sum: { $multiply: ['$quantity', '$value'] } } } }
-    ]);
-    const tradeMessages = await TradeMessage.countDocuments({});
-    const friendships = await Friendship.countDocuments({});
-    const favorites = await FavoriteListing.countDocuments({});
-    const [redemptionOverall] = await PlatformStoreRedemption.aggregate([
-      { $group: { _id: null, total: { $sum: 1 } } }
-    ]);
-
-    res.json({
-      success: true,
-      data: {
-        chats: { overall: chatOverall || { total: 0, totalMembers: 0, totalMessages: 0 }, byLevel: chatByLevel, recent: chatRecent },
-        orders: { overall: orderOverall || { total: 0, totalAmount: 0 }, byStatus: orderByStatus, recent: orderRecent },
-        trades: { overall: tradeOverall || { total: 0, totalViews: 0 }, byType: tradeByType, byStatus: tradeByStatus },
-        bounties: { overall: bountyOverall || { total: 0, totalEscrow: 0 }, byType: bountyByType },
-        teams: teamOverall || { total: 0, totalMembers: 0, totalPoints: 0 },
-        shops: shopOverall || { total: 0, totalEmployees: 0 },
-        decks: deckOverall || { total: 0, public: 0 },
-        inventory: inventoryOverall || { total: 0, totalQuantity: 0, totalValue: 0 },
-        misc: { tradeMessages, friendships, favorites, redemptions: redemptionOverall?.total || 0 }
-      }
+      return {
+        success: true,
+        data: {
+          chats: { overall: chatOverall || { total: 0, totalMembers: 0, totalMessages: 0 }, byLevel: chatByLevel, recent: chatRecent },
+          orders: { overall: orderOverall || { total: 0, totalAmount: 0 }, byStatus: orderByStatus, recent: orderRecent },
+          trades: { overall: tradeOverall || { total: 0, totalViews: 0 }, byType: tradeByType, byStatus: tradeByStatus },
+          bounties: { overall: bountyOverall || { total: 0, totalEscrow: 0 }, byType: bountyByType },
+          teams: teamOverall || { total: 0, totalMembers: 0, totalPoints: 0 },
+          shops: shopOverall || { total: 0, totalEmployees: 0 },
+          decks: deckOverall || { total: 0, public: 0 },
+          inventory: inventoryOverall || { total: 0, totalQuantity: 0, totalValue: 0 },
+          misc: { tradeMessages, friendships, favorites, redemptions: redemptionOverall?.total || 0 }
+        }
+      };
     });
+
+    res.json(payload);
   } catch (error) {
     console.error('平台业务数据总览错误:', error);
     res.status(500).json({ message: '服务器错误' });
@@ -108,84 +118,89 @@ router.get('/platform-overview', protect, authorize('admin', 'superadmin'), asyn
 // @access  Private (admin/superadmin)
 router.get('/platform-users', protect, authorize('admin', 'superadmin'), async (req, res) => {
   try {
-    const now = new Date();
-    const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-    const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const cacheKey = `analytics:platform-users:${req.user.role || 'unknown'}`;
+    const payload = await queryCache.getOrSet(cacheKey, 45000, async () => {
+      const now = new Date();
+      const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+      const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+      const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
 
-    const [overall] = await User.aggregate([
-      {
-        $group: {
-          _id: null,
-          totalUsers: { $sum: 1 },
-          totalPoints: { $sum: '$points' },
-          totalCoins: { $sum: '$coins' },
-          avgLevel: { $avg: '$level' },
-          totalCheckIns: { $sum: '$totalCheckIns' }
-        }
-      }
-    ]);
-
-    const byRole = await User.aggregate([
-      { $group: { _id: '$role', count: { $sum: 1 } } },
-      { $sort: { count: -1 } }
-    ]);
-
-    const byUserType = await User.aggregate([
-      { $group: { _id: '$userType', count: { $sum: 1 } } },
-      { $sort: { count: -1 } }
-    ]);
-
-    // 等级分段：1-10 / 11-30 / 31-60 / 61-100
-    const byLevelRange = await User.aggregate([
-      {
-        $project: {
-          range: {
-            $switch: {
-              branches: [
-                { case: { $lte: ['$level', 10] }, then: '1-10' },
-                { case: { $lte: ['$level', 30] }, then: '11-30' },
-                { case: { $lte: ['$level', 60] }, then: '31-60' }
-              ],
-              default: '61-100'
+      const [
+        [overall], byRole, byUserType, byLevelRange, registrationTrend,
+        activeDay, activeWeek, activeMonth
+      ] = await Promise.all([
+        User.aggregate([
+          {
+            $group: {
+              _id: null,
+              totalUsers: { $sum: 1 },
+              totalPoints: { $sum: '$points' },
+              totalCoins: { $sum: '$coins' },
+              avgLevel: { $avg: '$level' },
+              totalCheckIns: { $sum: '$totalCheckIns' }
             }
           }
+        ]),
+        User.aggregate([
+          { $group: { _id: '$role', count: { $sum: 1 } } },
+          { $sort: { count: -1 } }
+        ]),
+        User.aggregate([
+          { $group: { _id: '$userType', count: { $sum: 1 } } },
+          { $sort: { count: -1 } }
+        ]),
+        // 等级分段：1-10 / 11-30 / 31-60 / 61-100
+        User.aggregate([
+          {
+            $project: {
+              range: {
+                $switch: {
+                  branches: [
+                    { case: { $lte: ['$level', 10] }, then: '1-10' },
+                    { case: { $lte: ['$level', 30] }, then: '11-30' },
+                    { case: { $lte: ['$level', 60] }, then: '31-60' }
+                  ],
+                  default: '61-100'
+                }
+              }
+            }
+          },
+          { $group: { _id: '$range', count: { $sum: 1 } } },
+          { $sort: { _id: 1 } }
+        ]),
+        // 近6个月注册趋势
+        User.aggregate([
+          { $match: { createdAt: { $gte: sixMonthsAgo } } },
+          {
+            $group: {
+              _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } },
+              count: { $sum: 1 }
+            }
+          },
+          { $sort: { _id: 1 } }
+        ]),
+        User.countDocuments({ lastLogin: { $gte: dayAgo } }),
+        User.countDocuments({ lastLogin: { $gte: weekAgo } }),
+        User.countDocuments({ lastLogin: { $gte: monthAgo } })
+      ]);
+
+      return {
+        success: true,
+        data: {
+          overall: overall || {
+            totalUsers: 0, totalPoints: 0, totalCoins: 0, avgLevel: 0, totalCheckIns: 0
+          },
+          byRole,
+          byUserType,
+          byLevelRange,
+          registrationTrend,
+          activity: { day: activeDay, week: activeWeek, month: activeMonth }
         }
-      },
-      { $group: { _id: '$range', count: { $sum: 1 } } },
-      { $sort: { _id: 1 } }
-    ]);
-
-    // 近6个月注册趋势
-    const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-    const registrationTrend = await User.aggregate([
-      { $match: { createdAt: { $gte: sixMonthsAgo } } },
-      {
-        $group: {
-          _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } },
-          count: { $sum: 1 }
-        }
-      },
-      { $sort: { _id: 1 } }
-    ]);
-
-    const activeDay = await User.countDocuments({ lastLogin: { $gte: dayAgo } });
-    const activeWeek = await User.countDocuments({ lastLogin: { $gte: weekAgo } });
-    const activeMonth = await User.countDocuments({ lastLogin: { $gte: monthAgo } });
-
-    res.json({
-      success: true,
-      data: {
-        overall: overall || {
-          totalUsers: 0, totalPoints: 0, totalCoins: 0, avgLevel: 0, totalCheckIns: 0
-        },
-        byRole,
-        byUserType,
-        byLevelRange,
-        registrationTrend,
-        activity: { day: activeDay, week: activeWeek, month: activeMonth }
-      }
+      };
     });
+
+    res.json(payload);
   } catch (error) {
     console.error('平台用户分析错误:', error);
     res.status(500).json({ message: '服务器错误' });
@@ -199,46 +214,46 @@ router.get('/inventory', protect, async (req, res) => {
   try {
     const userId = req.user._id;
 
-    // 按稀有度统计
-    const rarityStats = await InventoryItem.aggregate([
-      { $match: { userId } },
-      {
-        $group: {
-          _id: '$rarity',
-          count: { $sum: 1 },
-          totalQuantity: { $sum: '$quantity' },
-          totalValue: { $sum: { $multiply: ['$quantity', '$value'] } }
+    const [rarityStats, typeStats, overallStats] = await Promise.all([
+      // 按稀有度统计
+      InventoryItem.aggregate([
+        { $match: { userId } },
+        {
+          $group: {
+            _id: '$rarity',
+            count: { $sum: 1 },
+            totalQuantity: { $sum: '$quantity' },
+            totalValue: { $sum: { $multiply: ['$quantity', '$value'] } }
+          }
+        },
+        { $sort: { totalValue: -1 } }
+      ]),
+      // 按类型统计
+      InventoryItem.aggregate([
+        { $match: { userId } },
+        {
+          $group: {
+            _id: '$itemType',
+            count: { $sum: 1 },
+            totalQuantity: { $sum: '$quantity' },
+            totalValue: { $sum: { $multiply: ['$quantity', '$value'] } }
+          }
+        },
+        { $sort: { totalValue: -1 } }
+      ]),
+      // 总体统计
+      InventoryItem.aggregate([
+        { $match: { userId } },
+        {
+          $group: {
+            _id: null,
+            totalItems: { $sum: 1 },
+            totalQuantity: { $sum: '$quantity' },
+            totalValue: { $sum: { $multiply: ['$quantity', '$value'] } },
+            avgValue: { $avg: '$value' }
+          }
         }
-      },
-      { $sort: { totalValue: -1 } }
-    ]);
-
-    // 按类型统计
-    const typeStats = await InventoryItem.aggregate([
-      { $match: { userId } },
-      {
-        $group: {
-          _id: '$itemType',
-          count: { $sum: 1 },
-          totalQuantity: { $sum: '$quantity' },
-          totalValue: { $sum: { $multiply: ['$quantity', '$value'] } }
-        }
-      },
-      { $sort: { totalValue: -1 } }
-    ]);
-
-    // 总体统计
-    const overallStats = await InventoryItem.aggregate([
-      { $match: { userId } },
-      {
-        $group: {
-          _id: null,
-          totalItems: { $sum: 1 },
-          totalQuantity: { $sum: '$quantity' },
-          totalValue: { $sum: { $multiply: ['$quantity', '$value'] } },
-          avgValue: { $avg: '$value' }
-        }
-      }
+      ])
     ]);
 
     res.json({
@@ -309,31 +324,32 @@ router.get('/spending', protect, async (req, res) => {
   try {
     const userId = req.user._id;
 
-    const spendingStats = await InventoryItem.aggregate([
-      { $match: { userId, acquisitionPrice: { $gt: 0 } } },
-      {
-        $group: {
-          _id: null,
-          totalSpent: { $sum: { $multiply: ['$quantity', '$acquisitionPrice'] } },
-          avgPurchasePrice: { $avg: '$acquisitionPrice' },
-          purchaseCount: { $sum: 1 }
+    const [spendingStats, monthlySpending] = await Promise.all([
+      InventoryItem.aggregate([
+        { $match: { userId, acquisitionPrice: { $gt: 0 } } },
+        {
+          $group: {
+            _id: null,
+            totalSpent: { $sum: { $multiply: ['$quantity', '$acquisitionPrice'] } },
+            avgPurchasePrice: { $avg: '$acquisitionPrice' },
+            purchaseCount: { $sum: 1 }
+          }
         }
-      }
-    ]);
-
-    // 按月份统计
-    const monthlySpending = await InventoryItem.aggregate([
-      { $match: { userId, acquisitionPrice: { $gt: 0 } } },
-      {
-        $group: {
-          _id: {
-            $dateToString: { format: '%Y-%m', date: '$acquisitionDate' }
-          },
-          totalSpent: { $sum: { $multiply: ['$quantity', '$acquisitionPrice'] } },
-          itemCount: { $sum: 1 }
-        }
-      },
-      { $sort: { _id: -1 } }
+      ]),
+      // 按月份统计
+      InventoryItem.aggregate([
+        { $match: { userId, acquisitionPrice: { $gt: 0 } } },
+        {
+          $group: {
+            _id: {
+              $dateToString: { format: '%Y-%m', date: '$acquisitionDate' }
+            },
+            totalSpent: { $sum: { $multiply: ['$quantity', '$acquisitionPrice'] } },
+            itemCount: { $sum: 1 }
+          }
+        },
+        { $sort: { _id: -1 } }
+      ])
     ]);
 
     res.json({
@@ -357,7 +373,7 @@ router.get('/trades', protect, async (req, res) => {
     const userId = req.user._id;
 
     // 我发布的交易
-    const myListings = await TradeListing.find({ seller: userId });
+    const myListings = await TradeListing.find({ seller: userId }).lean();
     
     const tradeStats = {
       totalListings: myListings.length,
@@ -428,13 +444,12 @@ router.post('/export', protect, async (req, res) => {
         return res.status(404).json({ message: '没有数据可导出' });
       }
 
-      const headers = Object.keys(data[0].toObject()).join(',');
-      const rows = data.map(item => 
-        Object.values(item.toObject()).map(val => 
-          typeof val === 'object' ? JSON.stringify(val) : val
-        ).join(',')
+      // 导出内容包含用户可控字段，统一做 CSV 转义与公式注入防护（= + - @ 前缀）。
+      const headers = Object.keys(data[0].toObject()).map(escapeCsvCell).join(',');
+      const rows = data.map(item =>
+        Object.values(item.toObject()).map(escapeCsvCell).join(',')
       ).join('\n');
-      
+
       const csv = `${headers}\n${rows}`;
 
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');

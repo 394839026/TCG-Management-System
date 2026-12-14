@@ -64,8 +64,6 @@ export function TeamFormDialog({ open, onOpenChange, team }: TeamFormDialogProps
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    console.log('提交的数据:', formData)
-    console.log('当前用户token:', localStorage.getItem('token'))
     if (team?.id) {
       updateMutation.mutate({ id: String(team.id), data: formData })
     } else {

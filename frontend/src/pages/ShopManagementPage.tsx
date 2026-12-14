@@ -1446,7 +1446,7 @@ export function ShopManagementPage() {
                             <FileText className="w-5 h-5 text-blue-600" />
                             <div className="flex-1">
                               <p className="text-sm font-medium text-blue-900">合约已上传</p>
-                              <p className="text-xs text-blue-700">{signedTeam.contractDocument}</p>
+                              <p className="text-xs text-blue-700">文件: {signedTeam.contractDocument.replace(/^private:/, '').split('/').pop()}</p>
                             </div>
                             <Button
                               variant="outline"
@@ -1559,7 +1559,7 @@ export function ShopManagementPage() {
                 <p className="font-medium">战队: {selectedContractTeam.teamInfo?.name || '未知战队'}</p>
                 {selectedContractTeam.contractDocument && (
                   <p className="text-sm text-muted-foreground mt-1">
-                    当前合约: {selectedContractTeam.contractDocument}
+                    当前合约: 已上传（{selectedContractTeam.contractDocument.replace(/^private:/, '').split('/').pop()}）
                   </p>
                 )}
               </div>

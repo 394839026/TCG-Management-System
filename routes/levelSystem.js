@@ -6,6 +6,7 @@ const Task = require('../models/Task');
 const UserTask = require('../models/UserTask');
 const Notification = require('../models/Notification');
 const { protect, authorize } = require('../middleware/auth');
+const { parsePagination } = require('../utils/pagination');
 
 // 发送通知
 const sendNotification = async (recipient, type, title, content, data = {}) => {
@@ -224,12 +225,13 @@ router.delete('/points',
 // @access  Public
 router.get('/leaderboard', async (req, res) => {
   try {
-    const limit = parseInt(req.query.limit) || 100;
-    
+    const { limit } = parsePagination(req.query, 100, 100);
+
     const users = await User.find({})
       .select('username avatar level exp points')
       .sort({ level: -1, exp: -1, points: -1 })
-      .limit(limit);
+      .limit(limit)
+      .lean();
 
     res.json({
       success: true,

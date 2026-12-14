@@ -428,15 +428,8 @@ export function TeamDetailPage() {
     leader: { label: '队长', color: 'bg-yellow-500/20 text-yellow-500' },
   };
 
-  const mockMembers = [
-    { user: { _id: '1', username: '玩家A', avatar: null }, role: 'owner' },
-    { user: { _id: '2', username: '玩家B', avatar: null }, role: 'admin' },
-    { user: { _id: '3', username: '玩家C', avatar: null }, role: 'member' },
-    { user: { _id: '4', username: '玩家D', avatar: null }, role: 'member' },
-    { user: { _id: '5', username: '玩家E', avatar: null }, role: 'member' },
-  ];
-
-  const members = team.members?.length ? team.members : mockMembers;
+  // 只展示真实成员；无成员时为空数组，由列表区的空态提示接管
+  const members = team.members || [];
 
   if (isLoading) {
     return (
@@ -667,7 +660,12 @@ export function TeamDetailPage() {
         )}
       </div>
 
-      {activeTab === 'members' && (
+      {activeTab === 'members' && members.length === 0 && (
+        <div className="rounded-xl border border-border/60 bg-card/60 p-8 text-center text-sm text-muted-foreground">
+          该战队暂无成员
+        </div>
+      )}
+      {activeTab === 'members' && members.length > 0 && (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {members.map((member: any) => {
             const roleConfig = memberRoleConfig[member.role] || memberRoleConfig.member;
@@ -1594,7 +1592,7 @@ export function TeamDetailPage() {
                               <FileText className="w-5 h-5 text-blue-600" />
                               <div className="flex-1">
                                 <p className="text-sm font-medium text-blue-900">合约已上传</p>
-                                <p className="text-xs text-blue-700">{shopSigning.contractDocument}</p>
+                                <p className="text-xs text-blue-700">文件: {shopSigning.contractDocument.replace(/^private:/, '').split('/').pop()}</p>
                               </div>
                               <Button
                                 variant="outline"

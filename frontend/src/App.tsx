@@ -1,13 +1,14 @@
 // TCG卡牌综合管理系统 - 根组件
 // 负责整个应用的路由配置、认证上下文和权限控制
 
-import { Suspense, lazy } from 'react'
+import { Suspense, lazy, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { SuperAdminProtectedRoute } from './components/SuperAdminProtectedRoute'
 import { MainLayout } from './components/layout/MainLayout'
 import { ResponsiveProvider } from './components/layout/ResponsiveLayout'
+import { RouteFallback } from './components/common/RouteFallback'
 import { featureFlags } from './config/features'
 
 import { useAuth } from './contexts/AuthContext'
@@ -24,8 +25,16 @@ function FeatureDisabledPage({ title }: { title: string }) {
 }
 
 const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })))
-const DashboardPage = lazy(() => import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage })))
-const InventoryPage = lazy(() => import('./pages/InventoryPage').then(m => ({ default: m.InventoryPage })))
+
+// 高频页面复用同一组 loader：lazy 与登录后空闲预取共享 import，浏览器/模块图会自动去重
+const loadDashboardPage = () => import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage }))
+const loadInventoryPage = () => import('./pages/InventoryPage').then(m => ({ default: m.InventoryPage }))
+const loadDeckCollectionPage = () => import('./pages/DeckCollectionPage').then(m => ({ default: m.DeckCollectionPage }))
+const loadMarketplacePage = () => import('./pages/MarketplacePage').then(m => ({ default: m.MarketplacePage }))
+const loadMessagesPage = () => import('./pages/MessagesPage').then(m => ({ default: m.MessagesPage }))
+
+const DashboardPage = lazy(loadDashboardPage)
+const InventoryPage = lazy(loadInventoryPage)
 const TeamsPage = lazy(() => import('./pages/TeamsPage').then(m => ({ default: m.TeamsPage })))
 const TeamDetailPage = lazy(() => import('./pages/TeamDetailPage').then(m => ({ default: m.TeamDetailPage })))
 const TeamInventoryPage = lazy(() => import('./pages/TeamInventoryPage').then(m => ({ default: m.TeamInventoryPage })))
@@ -33,16 +42,16 @@ const TeamDecksPage = lazy(() => import('./pages/TeamDecksPage').then(m => ({ de
 const ShopsPage = lazy(() => import('./pages/ShopsPage').then(m => ({ default: m.ShopsPage })))
 const ShopDashboardPage = lazy(() => import('./pages/ShopDashboardPage').then(m => ({ default: m.ShopDashboardPage })))
 const ShopManagementPage = lazy(() => import('./pages/ShopManagementPage').then(m => ({ default: m.ShopManagementPage })))
-const DeckCollectionPage = lazy(() => import('./pages/DeckCollectionPage').then(m => ({ default: m.DeckCollectionPage })))
+const DeckCollectionPage = lazy(loadDeckCollectionPage)
 const DeckDetailPage = lazy(() => import('./pages/DeckDetailPage').then(m => ({ default: m.DeckDetailPage })))
-const MarketplacePage = lazy(() => import('./pages/MarketplacePage').then(m => ({ default: m.MarketplacePage })))
+const MarketplacePage = lazy(loadMarketplacePage)
 const TradeHistoryPage = lazy(() => import('./pages/TradeHistoryPage').then(m => ({ default: m.TradeHistoryPage })))
-const MessagesPage = lazy(() => import('./pages/MessagesPage').then(m => ({ default: m.MessagesPage })))
+const MessagesPage = lazy(loadMessagesPage)
 const TeamInvitesPage = lazy(() => import('./pages/TeamInvitesPage').then(m => ({ default: m.TeamInvitesPage })))
 const FriendsPage = lazy(() => import('./pages/FriendsPage').then(m => ({ default: m.FriendsPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then(m => ({ default: m.SettingsPage })))
 const PermissionManagementPage = lazy(() => import('./pages/PermissionManagementPage').then(m => ({ default: m.PermissionManagementPage })))
-const GachaPage = lazy(() => import('./pages/GachaPage').then(m => ({ default: m.GachaPage })))
+const SveGachaSimulatorPage = lazy(() => import('./pages/SveGachaSimulatorPage').then(m => ({ default: m.SveGachaSimulatorPage })))
 const InventoryDataManagementPage = lazy(() => import('./pages/InventoryDataManagementPage').then(m => ({ default: m.InventoryDataManagementPage })))
 const OrdersAndFavoritesPage = lazy(() => import('./pages/OrdersAndFavoritesPage').then(m => ({ default: m.OrdersAndFavoritesPage })))
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then(m => ({ default: m.AnalyticsPage })))
@@ -62,17 +71,58 @@ const MusicManagementPage = lazy(() => import('./pages/MusicManagementPage').the
 const BackpackPage = lazy(() => import('./pages/BackpackPage').then(m => ({ default: m.BackpackPage })))
 
 
+// 登录后利用浏览器空闲时间预取高频页面 chunk，缩短首次跳转的白屏时间。
+// 不阻塞首屏渲染；未登录 / 认证加载中不预取，避免浪费带宽。
+function RoutePrefetcher() {
+  const { isAuthenticated, isLoading } = useAuth()
+
+  useEffect(() => {
+    if (isLoading || !isAuthenticated) return
+
+    let cancelled = false
+    let idleId: number | null = null
+    let timeoutId: ReturnType<typeof setTimeout> | null = null
+
+    const prefetch = () => {
+      if (cancelled) return
+      // 与 lazy 使用同一批 loader，Promise 结果会被浏览器与模块图复用
+      void Promise.allSettled([
+        loadDashboardPage(),
+        loadInventoryPage(),
+        loadDeckCollectionPage(),
+        loadMarketplacePage(),
+        loadMessagesPage(),
+      ])
+    }
+
+    const ric = (window as any).requestIdleCallback as
+      | ((cb: () => void, opts?: { timeout: number }) => number)
+      | undefined
+    if (typeof ric === 'function') {
+      idleId = ric.call(window, prefetch, { timeout: 3000 })
+    } else {
+      timeoutId = setTimeout(prefetch, 1500)
+    }
+
+    return () => {
+      cancelled = true
+      if (idleId !== null && typeof (window as any).cancelIdleCallback === 'function') {
+        ;(window as any).cancelIdleCallback(idleId)
+      }
+      if (timeoutId !== null) clearTimeout(timeoutId)
+    }
+  }, [isAuthenticated, isLoading])
+
+  return null
+}
+
 // 数据分析页面的保护组件 - 仅管理员和超级管理员可访问
 function AnalyticsProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, user } = useAuth()
 
   // 认证加载中显示加载动画
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
-      </div>
-    )
+    return <RouteFallback size="lg" />
   }
 
   // 未登录重定向到登录页
@@ -106,12 +156,14 @@ function App() {
   return (
     // 认证上下文提供者 - 为整个应用提供认证状态
     <AuthProvider>
+      {/* 空闲预取高频页面，仅登录后进行 */}
+      <RoutePrefetcher />
       {/* 响应式布局提供者 - 为整个应用提供响应式状态 */}
       <ResponsiveProvider>
         {/* 浏览器路由 - 使用HTML5 History API */}
         <BrowserRouter>
           {/* 路由配置 */}
-          <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary" /></div>}>
+          <Suspense fallback={<RouteFallback />}>
           <Routes>
             {/* 认证路由 - 无需登录即可访问 */}
             <Route path="/login" element={<LoginPage />} />
@@ -161,8 +213,10 @@ function App() {
               <Route path="decks" element={<DeckCollectionPage />} />
               {/* 卡组详情页面 */}
               <Route path="decks/:id" element={<DeckDetailPage />} />
-              {/* 抽卡页面（可通过 VITE_FEATURE_GACHA_ENABLED 暂时禁用） */}
-              <Route path="/gacha" element={featureFlags.gacha ? <GachaPage /> : <FeatureDisabledPage title="抽卡模拟器" />} />
+              {/* M11 抽卡模拟器：已替换为并入的影之诗 Evolve 模拟器，不受旧 gacha 开关影响 */}
+              <Route path="/gacha" element={<SveGachaSimulatorPage />} />
+              {/* 旧地址兼容：/sve-gacha 跳转到 M11 正式路由 */}
+              <Route path="/sve-gacha" element={<Navigate to="/gacha" replace />} />
               {/* 对战工具 */}
               <Route path="/battle-tools" element={<BattleToolsPage />} />
               <Route path="/rune-battle-calculator" element={<Navigate to="/battle-tools" replace />} />

@@ -7,6 +7,8 @@ const InventoryItem = require('../models/Inventory');
 const Notification = require('../models/Notification');
 const { protect, authorize } = require('../middleware/auth');
 const { executeWithUserLock, withLock } = require('../middleware/concurrencyControl');
+const { broadcast } = require('../utils/eventBus');
+const { parsePagination } = require('../utils/pagination');
 
 // 发布悬赏时从发布者账号扣除赏金；余额不足直接拒绝
 async function deductResource(userId, currency, amount) {
@@ -946,12 +948,24 @@ router.post('/:bountyId/cancel', protect, async (req, res) => {
 // 获取所有悬赏令（管理员）
 router.get('/admin/all', protect, authorize('admin', 'superadmin'), async (req, res) => {
   try {
-    const bounties = await Bounty.find()
-      .sort({ createdAt: -1 })
-      .populate('createdBy', 'username');
-    
+    // 管理端需要看到全部悬赏，给足够高的硬上限，杜绝无界查询。
+    const { page, limit, skip } = parsePagination(req.query, 1000, 1000);
+    const [bounties, total] = await Promise.all([
+      Bounty.find()
+        .sort({ createdAt: -1 })
+        .populate('createdBy', 'username')
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Bounty.countDocuments()
+    ]);
+
     res.json({
       success: true,
+      total,
+      currentPage: page,
+      limit,
+      pages: Math.ceil(total / limit),
       data: bounties
     });
   } catch (error) {
@@ -960,11 +974,26 @@ router.get('/admin/all', protect, authorize('admin', 'superadmin'), async (req, 
   }
 });
 
+// 管理员可配置的悬赏字段白名单（排除 createdBy / escrow / 统计等内部字段）
+const ADMIN_BOUNTY_FIELDS = [
+  'type', 'buyout', 'items', 'title', 'description', 'category', 'difficulty',
+  'eligibility', 'target', 'rewards', 'validFrom', 'validUntil', 'timeLimit',
+  'isActive', 'isFeatured', 'sortOrder',
+];
+function pickAdminBountyFields(body) {
+  const out = {};
+  Object.keys(body || {}).forEach(key => {
+    if (key.startsWith('$')) return; // 拒绝 Mongo 操作符注入
+    if (ADMIN_BOUNTY_FIELDS.includes(key)) out[key] = body[key];
+  });
+  return out;
+}
+
 // 创建悬赏令（管理员）
 router.post('/admin', protect, authorize('admin', 'superadmin'), async (req, res) => {
   try {
     const bountyData = {
-      ...req.body,
+      ...pickAdminBountyFields(req.body),
       createdBy: req.user._id
     };
     
@@ -994,9 +1023,10 @@ router.post('/admin', protect, authorize('admin', 'superadmin'), async (req, res
 // 更新悬赏令（管理员）
 router.put('/admin/:id', protect, authorize('admin', 'superadmin'), async (req, res) => {
   try {
+    const update = pickAdminBountyFields(req.body);
     const bounty = await Bounty.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      update,
       { new: true, runValidators: true }
     ).populate('createdBy', 'username');
     
@@ -1033,7 +1063,8 @@ router.delete('/admin/:id', protect, authorize('admin', 'superadmin'), async (re
     
     // 同时删除相关的用户悬赏令记录
     await UserBounty.deleteMany({ bountyId: req.params.id });
-    
+
+    broadcast({ type: 'delete', resource: 'bounty', id: req.params.id });
     res.json({
       success: true,
       message: '悬赏令删除成功'

@@ -256,6 +256,14 @@ inventoryItemSchema.pre('save', function() {
 // 创建索引优化查询性能
 inventoryItemSchema.index({ userId: 1 });
 inventoryItemSchema.index({ userId: 1, itemType: 1 });
+// 热查询复合索引：GET /api/inventory 默认 userId+gameType+itemType 过滤并按 createdAt 倒序
+inventoryItemSchema.index({ userId: 1, gameType: 1, itemType: 1, createdAt: -1 });
+// 卡组构筑/导出按用户+系列名筛选、去重
+inventoryItemSchema.index({ userId: 1, setName: 1 });
+// 全局模板列表：isTemplate + updatedAt 倒序
+inventoryItemSchema.index({ isTemplate: 1, updatedAt: -1 });
+// 按用户+名称查重（导入、卡牌库聚合前置过滤）
+inventoryItemSchema.index({ userId: 1, itemName: 1 });
 // 文本索引：显式指定 language_override，避免业务字段 language（如「简中」「日文」）
 // 被 MongoDB 当作分词语言解析而报 "language override unsupported"
 inventoryItemSchema.index(

@@ -60,5 +60,9 @@ userInventorySchema.pre('save', function() {
 userInventorySchema.index({ userId: 1 });
 userInventorySchema.index({ inventoryItemId: 1 });
 userInventorySchema.index({ userId: 1, inventoryItemId: 1 }, { unique: true });
+// GET /api/user-inventory 列表按用户过滤并按 createdAt 倒序
+userInventorySchema.index({ userId: 1, createdAt: -1 });
+// 退回/清理时按 inventoryItemId 过滤并回读 userId（覆盖查询，避免回表）
+userInventorySchema.index({ inventoryItemId: 1, userId: 1 });
 
 module.exports = mongoose.model('UserInventory', userInventorySchema);

@@ -59,6 +59,9 @@ const SVE_LINKAGE_IP_SETS = {
   '公主连结': ['CP04'],
 };
 
+// 联动 IP 同时作为卡组职业选项；选择后由卡盒集合约束，不按基础职业过滤
+const SVE_LINKAGE_PROFESSIONS = Object.keys(SVE_LINKAGE_IP_SETS);
+
 // 判断 setName 是否属于联动主战
 const isSveLinkageSet = (setName = '') => {
   const s = String(setName || '');
@@ -91,6 +94,7 @@ module.exports = {
   USER_ROLES,
   SVE_LINKAGE_PREFIXES,
   SVE_LINKAGE_IP_SETS,
+  SVE_LINKAGE_PROFESSIONS,
   isSveLinkageSet,
   getSveLinkageSets
 };

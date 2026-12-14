@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { proxiedImageUrl } from '@/lib/image'
+import { ProxiedCardImage } from '@/components/ProxiedCardImage'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -57,6 +57,9 @@ const SVE_LINKAGE_IP_SETS: Record<string, string[]> = {
   '卡片战斗先导者': ['CP03', 'CSD03a', 'CSD03b'],
   '公主连结': ['CP04'],
 }
+// 联动 IP 也可作为卡组职业选项（与卡册筛选、对战工具保持同一套命名）
+const SVE_LINKAGE_PROFESSIONS = Object.keys(SVE_LINKAGE_IP_SETS)
+const isSveLinkageProfession = (profession = '') => SVE_LINKAGE_PROFESSIONS.includes(profession)
 const getSveLinkageSets = (setName = '') => {
   for (const sets of Object.values(SVE_LINKAGE_IP_SETS)) {
     if (sets.includes(setName)) return sets
@@ -95,12 +98,19 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
   const isLinkage = isSveLinkageSet(leader?.setName || '')
   const allowedSets = isLinkage ? getSveLinkageSets(leader?.setName || '') : []
   const effectiveProfession = isLinkage ? deckProfession : leaderProfession
+  // 联动职业（IP）由卡盒集合约束，不再按卡牌的基础职业过滤
+  const professionMatches = (cardProfession = '') => {
+    if (!effectiveProfession || isSveLinkageProfession(effectiveProfession)) return true
+    const p = cardProfession || ''
+    return !p || p === '中立' || p === effectiveProfession
+  }
 
-  // 职业选项：从卡池动态提取（主战者职业）
+  // 职业选项：卡池中的主战者职业 + 联动 IP 专属职业
   const professions = useMemo(() => {
     const set = new Set<string>()
     cards.filter(c => c.itemType === '主战者' && c.profession).forEach(c => set.add(c.profession!))
-    return [...set].sort((a, b) => a.localeCompare(b, 'zh-CN'))
+    const base = [...set].sort((a, b) => a.localeCompare(b, 'zh-CN'))
+    return [...base, ...SVE_LINKAGE_PROFESSIONS.filter(p => !base.includes(p))]
   }, [cards])
 
   // 从已有卡组回填（等卡池加载后）
@@ -136,8 +146,7 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
     const keep = (cardId: string) => {
       const c = cardById.get(cardId)
       if (!c) return false
-      const p = c.profession || ''
-      const profOk = !p || p === '中立' || p === effectiveProfession
+      const profOk = professionMatches(c.profession)
       const setOk = !isLinkage || !c.setName || allowedSets.includes(c.setName)
       return profOk && setOk
     }
@@ -224,10 +233,7 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
         // 联动盒限制：联动主战只能用同一 IP 盒内的卡
         if (isLinkage && card.setName && !allowedSets.includes(card.setName)) return false
         // 职业限制：职业主战用主战者职业，联动主战用所选卡组职业；均为所选职业 + 中立
-        if (effectiveProfession) {
-          const p = card.profession || ''
-          if (p && p !== '中立' && p !== effectiveProfession) return false
-        }
+        if (!professionMatches(card.profession)) return false
       }
       if (useInventory && (card.ownedQuantity || 0) <= 0) return false
       if (typeFilter && card.itemType !== typeFilter) return false
@@ -403,7 +409,7 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
         <CardContent className="space-y-4">
           {currentStep.key === 'leader' && (
             <p className="text-xs text-primary flex items-center gap-1">
-              <Info className="w-3 h-3" />选择主战者后，职业主战使用该职业 + 中立卡；联动主战需再选择卡组职业，且仅能用同一联动 IP 的卡盒
+              <Info className="w-3 h-3" />选择主战者后，职业主战使用该职业 + 中立卡；联动主战需再选择卡组职业（含联动 IP 职业），且仅能用同一联动 IP 的卡盒
             </p>
           )}
           {currentStep.key === 'leader' && isLinkage && (
@@ -424,13 +430,13 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
             <p className="text-xs text-primary flex items-center gap-1">
               <Info className="w-3 h-3" />
               {isLinkage
-                ? <>已按联动卡盒（{allowedSets.join('/')}）＋「{deckProfession || '未选职业'}」职业 + 中立卡过滤，40~50 张，同名最多 {MAX_COPIES} 张</>
+                ? <>已按联动卡盒（{allowedSets.join('/')}）＋「{deckProfession || '未选职业'}」过滤{isSveLinkageProfession(deckProfession) ? '（联动 IP 职业不再按基础职业过滤）' : '职业 + 中立卡'}，40~50 张，同名最多 {MAX_COPIES} 张</>
                 : <>已按「{leaderProfession}」职业 + 中立卡过滤，40~50 张，同名最多 {MAX_COPIES} 张</>}
             </p>
           )}
           {currentStep.key === 'evolveDeck' && (
             <p className="text-xs text-primary flex items-center gap-1">
-              <Info className="w-3 h-3" />进化卡组可放入「随从·进化/护符·进化/随从·上级/法术·上级」，最多 {EVOLVE_MAX} 张，同名最多 {MAX_COPIES} 张{isLinkage ? `，且限联动卡盒（${allowedSets.join('/')}）＋「${deckProfession || '未选职业'}」职业 + 中立` : ''}
+              <Info className="w-3 h-3" />进化卡组可放入「随从·进化/护符·进化/随从·上级/法术·上级」，最多 {EVOLVE_MAX} 张，同名最多 {MAX_COPIES} 张{isLinkage ? `，且限联动卡盒（${allowedSets.join('/')}）＋「${deckProfession || '未选职业'}」${isSveLinkageProfession(deckProfession) ? '（按联动 IP 过滤）' : '职业 + 中立'}` : ''}
             </p>
           )}
           {currentStep.key === 'token' && (
@@ -442,7 +448,7 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search className="w-4 h-4 absolute left-2 top-2.5 text-muted-foreground" />
-              <Input className="pl-8 w-52" placeholder="搜索卡牌 / 编号" value={search} onChange={e => setSearch(e.target.value)} />
+              <Input className="pl-8 w-52" placeholder="搜索卡牌 / 编号 / 描述" title="支持描述关键词，例如：描述:进化时" value={search} onChange={e => setSearch(e.target.value)} />
             </div>
             {currentStep.key === 'mainDeck' && (
               <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="h-9 rounded-md border border-border bg-background px-2 text-sm">
@@ -489,7 +495,7 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
                   >
                     <button type="button" onClick={() => setDetailCard(card)} className="w-12 h-16 shrink-0 overflow-hidden rounded bg-muted flex items-center justify-center">
                       {card.images?.[0]
-                        ? <img src={proxiedImageUrl(card.images[0])} alt={card.itemName} loading="lazy" decoding="async" onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }} className="object-cover w-full h-full" />
+                        ? <ProxiedCardImage src={card.images[0]} alt={card.itemName} className="object-cover w-full h-full" />
                         : <span className="text-[10px] text-muted-foreground">无图</span>}
                     </button>
                     <div className="min-w-0 flex-1">
@@ -541,7 +547,7 @@ export function ShadowverseBuilderWizard({ deck, onDone, onCancel }: Props) {
           </DialogHeader>
           {detailCard && (
             <div className="space-y-3">
-              {detailCard.images?.[0] && <img src={proxiedImageUrl(detailCard.images[0])} alt={detailCard.itemName} loading="lazy" decoding="async" onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }} className="mx-auto max-h-72 rounded-lg object-contain" />}
+              {detailCard.images?.[0] && <div className="mx-auto max-h-72"><ProxiedCardImage src={detailCard.images[0]} alt={detailCard.itemName} className="rounded-lg" /></div>}
               <div className="flex flex-wrap gap-2 text-sm">
                 <Badge variant="outline">费用 {detailCard.manaCost ?? 0}</Badge>
                 {detailCard.itemType && <Badge>{detailCard.itemType}</Badge>}

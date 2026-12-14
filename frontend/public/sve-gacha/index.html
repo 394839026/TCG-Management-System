@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>影之诗 模拟抽卡</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">SVE</span>
+      <div>
+        <div class="brand-title">影之诗 模拟抽卡</div>
+        <div class="brand-sub" id="brand-sub"></div>
+      </div>
+    </div>
+    <div class="top-stats">
+      <div><span id="stat-coins">0</span><small>星币</small></div>
+      <div><span id="stat-total">0</span><small>累计抽卡</small></div>
+      <div><span id="stat-owned">0</span><small>已收录</small></div>
+      <div><span id="stat-dust">0</span><small>以太</small></div>
+    </div>
+  </header>
+
+  <nav class="view-nav" id="view-nav">
+    <button class="view-tab active" data-view="draw">抽卡</button>
+    <button class="view-tab" data-view="collection">图鉴</button>
+    <button class="view-tab" data-view="achievements">成就</button>
+    <button class="view-tab" data-view="shop">商店</button>
+    <button class="view-tab" data-view="history">记录</button>
+  </nav>
+
+  <main>
+    <section class="panel view-panel draw-section" data-view="draw">
+      <div class="draw-cover">
+        <div class="draw-cover-content">
+          <span class="draw-cover-eyebrow">SHADOWVERSE EVOLVE</span>
+          <div class="draw-cover-title">下一张，会是什么？</div>
+          <div class="draw-cover-sub">从数千张卡牌中，遇见那一抹虹光</div>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <span class="eyebrow">DRAW · 抽卡</span>
+        <h1>抽一张卡</h1>
+        <p>单抽消耗 <strong>100 星币</strong>，十连消耗 <strong>1000 星币</strong>，按 SVE 官方稀有度（BR / SR / GR / LG / SL / UR / SP / SSP 等）抽取，稀有度越高出货率越低；PR 宣传卡会以极低概率随机出现。星币可在商店按 1:1 兑换以太。</p>
+      </div>
+
+      <div class="filters">
+        <label>职业
+          <select id="craft-filter"><option value="all">全部职业</option></select>
+        </label>
+        <label>卡包
+          <select id="set-filter"><option value="all">全部卡包</option></select>
+        </label>
+      </div>
+
+      <div class="draw-actions">
+        <button id="draw-one" class="btn primary">单抽 · 100 星币</button>
+        <button id="draw-ten" class="btn">十连抽 · 1000 星币</button>
+        <button id="reset-btn" class="btn ghost">重置进度</button>
+        <button id="sound-toggle" class="btn small ghost">音效：开</button>
+      </div>
+
+      <div id="reveal" class="reveal" aria-live="polite">
+        <div class="reveal-placeholder">
+          <span class="reveal-sigil"></span>
+          <div class="reveal-title">等待开包</div>
+          <div class="reveal-hint">点击上方的「单抽」或「十连抽」开始</div>
+        </div>
+      </div>
+      <div id="multi-list" class="multi-list"></div>
+    </section>
+
+    <section class="panel view-panel collection-section hidden" data-view="collection">
+      <div class="section-head">
+        <span class="eyebrow">COLLECTION · 图鉴</span>
+        <h2>我的图鉴</h2>
+        <p id="collection-summary">—</p>
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-bar"><div id="progress-fill"></div></div>
+        <span id="progress-text">0%</span>
+      </div>
+      <div class="collection-toolbar">
+        <span id="dupe-summary" class="dupe-summary">—</span>
+        <button id="dust-all" class="btn small">一键分解全部重复卡</button>
+      </div>
+      <div class="collection-filters">
+        <select id="collection-rarity"><option value="all">全部稀有度</option></select>
+        <select id="collection-craft"><option value="all">全部职业</option></select>
+      </div>
+      <div id="collection-grid" class="collection-grid"></div>
+      <div id="collection-pagination" class="pagination"></div>
+    </section>
+
+    <section class="panel view-panel achievement-section hidden" data-view="achievements">
+      <div class="section-head">
+        <span class="eyebrow">ACHIEVEMENT · 成就</span>
+        <h2>成就</h2>
+        <p id="achievement-summary">—</p>
+        <p class="section-note">成就奖励为<strong>以太</strong>，可直接用于兑换卡片或抽卡券；以太不可兑换星币。</p>
+      </div>
+      <div id="achievement-grid" class="achievement-grid"></div>
+    </section>
+
+    <section class="panel view-panel shop-section hidden" data-view="shop">
+      <div class="section-head">
+        <span class="eyebrow">EXCHANGE · 兑换</span>
+        <h2>兑换商店</h2>
+        <p>用重复卡分解得到的以太兑换抽卡机会，或直接换取指定稀有度的卡片；也可将星币按 <strong>1:1</strong> 兑换为以太。以太不可兑换星币。</p>
+      </div>
+      <div id="shop-grid" class="shop-grid"></div>
+      <div class="exchange-card">
+        <div class="exchange-head">
+          <strong>星币兑换以太</strong>
+          <span class="exchange-rate">1 星币 = 1 以太 · 单向兑换</span>
+        </div>
+        <p>当前星币 <b id="exchange-coins">0</b> · 以太 <b id="exchange-dust">0</b>。兑换后星币减少、以太等量增加，不支持以太换回星币。</p>
+        <div class="exchange-row">
+          <input id="coin-exchange-amount" type="number" min="1" step="1" value="100" placeholder="输入星币数量">
+          <button id="coin-exchange-btn" class="btn primary small">兑换以太</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel view-panel history-section hidden" data-view="history">
+      <div class="section-head">
+        <span class="eyebrow">HISTORY · 记录</span>
+        <h2>抽卡记录</h2>
+        <p>所有抽卡与兑换记录都会保存在本地，点击「查看」可重新打开卡片。</p>
+      </div>
+      <div class="history-toolbar">
+        <select id="history-rarity"><option value="all">全部稀有度</option></select>
+        <button id="history-clear" class="btn small ghost">清空记录</button>
+      </div>
+      <div class="history-table-wrap">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>时间</th><th>来源</th><th>卡号</th><th>卡名</th>
+              <th>稀有度</th><th>职业</th><th>种子</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="history-body"></tbody>
+        </table>
+      </div>
+      <div id="history-more-wrap" class="history-more-wrap">
+        <button id="history-more" class="btn small">显示更多</button>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="draw-overlay" class="draw-overlay" aria-hidden="true">
+    <div class="draw-stage" id="draw-stage"></div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <!-- 卡池数据以数据库为准（/api/sve-gacha/cards）；data.js 仅在接口失败时由 app.js 动态加载降级 -->
+  <script src="app.js"></script>
+</body>
+</html>

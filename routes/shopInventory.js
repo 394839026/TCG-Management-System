@@ -7,6 +7,7 @@ const Inventory = require('../models/Inventory');
 const ShopInventoryItem = require('../models/ShopInventoryItem');
 const UserInventory = require('../models/UserInventory');
 const User = require('../models/User');
+const { escapeRegex } = require('../utils/regex');
 
 // @route   GET /api/shops/:shopId/inventory
 // @desc    获取店铺库存
@@ -29,9 +30,10 @@ router.get('/:shopId/inventory', protect, abac({ resource: 'shop', actions: ['re
     if (search || rarity || itemType) {
       const templateFilter = {};
       if (search) {
+        const keyword = escapeRegex(String(search).slice(0, 100));
         templateFilter.$or = [
-          { itemName: { $regex: search, $options: 'i' } },
-          { 'runeCardInfo.cardNumber': { $regex: search, $options: 'i' } }
+          { itemName: { $regex: keyword, $options: 'i' } },
+          { 'runeCardInfo.cardNumber': { $regex: keyword, $options: 'i' } }
         ];
       }
       if (rarity) templateFilter.rarity = rarity;
@@ -42,13 +44,15 @@ router.get('/:shopId/inventory', protect, abac({ resource: 'shop', actions: ['re
       filter.template = { $in: templateIds };
     }
 
-    console.log('查找店铺库存，filter:', filter);
+    if (process.env.DEBUG === 'true') console.log('查找店铺库存，filter:', filter);
     const inventory = await ShopInventoryItem.find(filter)
       .populate('template')
       .populate('addedBy', 'username');
     
-    console.log('找到', inventory.length, '个店铺库存项');
-    console.log('第一项数据:', inventory[0] ? JSON.stringify(inventory[0], null, 2) : '无数据');
+    if (process.env.DEBUG === 'true') {
+      console.log('找到', inventory.length, '个店铺库存项');
+      console.log('第一项数据:', inventory[0] ? JSON.stringify(inventory[0], null, 2) : '无数据');
+    }
 
     // 移除内部字段，避免对外暴露
     const sanitizedInventory = inventory.map(item => {

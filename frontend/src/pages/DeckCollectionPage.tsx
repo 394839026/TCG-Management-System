@@ -12,8 +12,10 @@ import { toast } from 'sonner'
 import { DeckFormDialog } from '@/components/decks/DeckFormDialog'
 import { DeckBuilderWizard } from '@/components/decks/DeckBuilderWizard'
 import { ShadowverseBuilderWizard } from '@/components/decks/ShadowverseBuilderWizard'
+import { DeckFormatToggle } from '@/components/decks/DeckFormatToggle'
 import { useAuth } from '@/contexts/AuthContext'
-import { proxiedImageUrl } from '@/lib/image'
+import { ProxiedCardImage } from '@/components/ProxiedCardImage'
+import { AsyncState, PaginationInfo } from '@/components/common/AsyncState'
 
 const GAME_TYPES: Record<string, string> = {
   'rune': '符文战场',
@@ -86,7 +88,7 @@ export function DeckCollectionPage() {
     setSearchParams(tab === 'my' ? {} : { tab })
   }
 
-  const { data: decksData, isLoading } = useQuery({
+  const { data: decksData, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['decks', 'collection', activeTab],
     queryFn: () => activeTab === 'public' ? deckService.getPublic() : deckService.getAll(),
   })
@@ -103,23 +105,30 @@ export function DeckCollectionPage() {
   // 待删除卡组（用于删除确认弹窗按类型显示文案）
   const deckToDelete = decks.find(d => d._id === deletingDeckId)
 
-  // 符文战场卡组封面：取卡组内所选传奇卡的卡图
+  // 卡组封面：符文战场取传奇卡卡图，影之诗取主战者卡图（两者都存于 legend 分区）
   const { data: runePoolData } = useQuery({
     queryKey: ['deckCoverRunePool'],
     queryFn: () => inventoryService.getCardPool({ gameType: 'rune' }),
   })
+  const { data: svePoolData } = useQuery({
+    queryKey: ['deckCoverSvePool'],
+    queryFn: () => inventoryService.getCardPool({ gameType: 'shadowverse-evolve' }),
+  })
   const runePool = runePoolData?.data || []
+  const svePool = svePoolData?.data || []
   const findLegendImage = (deck: Deck): string => {
     const legend = (deck as any).legend?.[0]
     if (!legend) return ''
+    // 按卡组游戏类型选择对应卡池，避免跨 IP 用错卡图
+    const pool = deck.game === 'shadowverse-evolve' ? svePool : runePool
     const cardRef = legend.card
     let card: any
     if (cardRef && typeof cardRef === 'object') {
-      card = runePool.find(c => c.itemName === (cardRef.itemName || cardRef.name))
+      card = pool.find(c => c.itemName === (cardRef.itemName || cardRef.name))
     } else {
       const id = String(cardRef ?? '')
-      card = runePool.find(c => String(c.id) === id)
-        || runePool.find(c => c.itemName === (deck as any).legend?.[0]?.itemName)
+      card = pool.find(c => String(c.id) === id)
+        || pool.find(c => c.itemName === (deck as any).legend?.[0]?.itemName)
     }
     return card?.images?.[0] || ''
   }
@@ -130,6 +139,9 @@ export function DeckCollectionPage() {
     onSuccess: (_, { liked }) => {
       queryClient.invalidateQueries({ queryKey: ['decks'] })
       toast.success(liked ? '已取消点赞' : '点赞成功')
+    },
+    onError: () => {
+      toast.error('操作失败，请重试')
     },
   })
 
@@ -155,7 +167,7 @@ export function DeckCollectionPage() {
       }
     },
     onError: () => {
-      toast.error('复制失败')
+      toast.error('复制失败，请重试')
     },
   })
 
@@ -168,7 +180,7 @@ export function DeckCollectionPage() {
       setDeletingDeckId(null)
     },
     onError: (error: any) => {
-      const errorMsg = error.response?.data?.message || '删除失败'
+      const errorMsg = error.response?.data?.message || '删除失败，请重试'
       toast.error(errorMsg)
     },
   })
@@ -185,7 +197,7 @@ export function DeckCollectionPage() {
     setWizardOpen(true)
   }
 
-  // 新建构筑：先选择 IP；当前仅符文战场支持构筑
+  // 新建构筑：先选择 IP；当前支持符文战场与影之诗进化对决
   const startNewBuild = () => {
     setWizardDeck(null)
     setIpSelectOpen(true)
@@ -207,6 +219,11 @@ export function DeckCollectionPage() {
   })
 
   const isOwn = activeTab === 'my'
+  // 定位切换按真实创建者判断，避免「收藏/公开」页签下自己的卡组无法切换
+  const isDeckOwner = (deck: Deck) => {
+    const ownerId = (deck.owner as any)?._id || (deck.owner as any)?.id || (typeof deck.owner === 'string' ? deck.owner : '')
+    return !!ownerId && !!currentUserId && String(ownerId) === String(currentUserId)
+  }
 
   return (
     <div className="space-y-6">
@@ -252,21 +269,15 @@ export function DeckCollectionPage() {
         </Button>
       </div>
 
-      {isLoading ? (
-        <div className="flex justify-center py-12">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-        </div>
-      ) : decks.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <p className="text-muted-foreground">
-              {activeTab === 'my'
-                ? '暂无卡组，点击"新建构筑（向导）"开始'
-                : '暂无卡组'}
-            </p>
-          </CardContent>
-        </Card>
-      ) : (
+      <AsyncState
+        loading={isLoading}
+        error={isError ? error : undefined}
+        retry={() => refetch()}
+        empty={decks.length === 0}
+        emptyLabel={activeTab === 'my' ? '暂无卡组，点击"新建构筑（向导）"开始' : '暂无卡组'}
+        loadingLabel="正在加载卡组..."
+        skeletonRows={4}
+      >
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {decks.map((deck: Deck) => (
             <Card key={deck._id} className="card-hover">
@@ -281,7 +292,7 @@ export function DeckCollectionPage() {
                     </div>
                     <CardDescription>
                       {GAME_TYPES[deck.game] || deck.game} ·{' '}
-                      {deck.format ? FORMAT_TYPES[deck.format] || deck.format : '无定位'}
+                      <DeckFormatToggle deckId={deck._id} format={deck.format} editable={isDeckOwner(deck)} />
                     </CardDescription>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-[11px] text-muted-foreground">
                       <span>创建者：{(deck.owner as any)?.username || '未知'}</span>
@@ -303,15 +314,12 @@ export function DeckCollectionPage() {
                         ? 'bg-gradient-to-br from-blue-500/10 to-green-500/10'
                         : 'bg-gradient-to-br from-purple-500/10 to-blue-500/10'
                     }`}>
-                      {deck.game === 'rune' && findLegendImage(deck) ? (
-                        <img
-                          src={proxiedImageUrl(findLegendImage(deck))}
-                          alt={`${deck.name} 传奇卡`}
-                          className="h-40 w-auto max-w-full rounded-md object-contain"
-                          onError={(e) => {
-                            const img = e.currentTarget
-                            if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg'
-                          }}
+                      {(deck.game === 'rune' || deck.game === 'shadowverse-evolve') && findLegendImage(deck) ? (
+                        <ProxiedCardImage
+                          src={findLegendImage(deck)}
+                          alt={`${deck.name} ${deck.game === 'shadowverse-evolve' ? '主战者' : '传奇卡'}`}
+                          wrapperClassName="h-40 w-auto max-w-full"
+                          className="h-40 w-auto max-w-full rounded-md"
                         />
                       ) : (
                         <div className={`aspect-video w-full flex items-center justify-center ${
@@ -332,12 +340,15 @@ export function DeckCollectionPage() {
 
                   <div className="flex items-center gap-4 text-xs text-muted-foreground">
                     <button
-                      className={`flex items-center gap-1 transition-colors ${isLiked(deck) ? 'text-red-500' : 'hover:text-primary'}`}
+                      className={`flex items-center gap-1 transition-colors disabled:opacity-60 ${isLiked(deck) ? 'text-red-500' : 'hover:text-primary'}`}
                       onClick={() => likeMutation.mutate({ id: deck._id, liked: isLiked(deck) })}
-                      title={isLiked(deck) ? '取消点赞' : '点赞'}
+                      disabled={likeMutation.isPending && likeMutation.variables?.id === deck._id}
+                      title={likeMutation.isPending && likeMutation.variables?.id === deck._id ? '处理中…' : isLiked(deck) ? '取消点赞' : '点赞'}
                     >
                       <Heart className={`w-4 h-4 ${isLiked(deck) ? 'fill-current' : ''}`} />
-                      {deck.likes?.length || 0}
+                      {likeMutation.isPending && likeMutation.variables?.id === deck._id
+                        ? '处理中…'
+                        : (deck.likes?.length || 0)}
                     </button>
                     <span className="flex items-center gap-1">
                       <Eye className="w-4 h-4" />0
@@ -375,8 +386,15 @@ export function DeckCollectionPage() {
                     ) : (
                       <>
                         <Button size="sm" className="flex-1" onClick={() => navigate(`/decks/${deck._id}`)}>查看</Button>
-                        <Button variant="outline" size="sm" className="flex-1" onClick={() => copyMutation.mutate(deck._id)}>
-                          <Copy className="w-4 h-4 mr-1" />复制
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => copyMutation.mutate(deck._id)}
+                          disabled={copyMutation.isPending && copyMutation.variables === deck._id}
+                        >
+                          <Copy className="w-4 h-4 mr-1" />
+                          {copyMutation.isPending && copyMutation.variables === deck._id ? '处理中…' : '复制'}
                         </Button>
                       </>
                     )}
@@ -386,7 +404,11 @@ export function DeckCollectionPage() {
             </Card>
           ))}
         </div>
-      )}
+      </AsyncState>
+
+      <div className="flex justify-center mt-6">
+        <PaginationInfo page={1} pages={1} total={decks.length} unit="个卡组" />
+      </div>
 
       {formOpen && (
         <DeckFormDialog
@@ -429,7 +451,7 @@ export function DeckCollectionPage() {
               }}
               disabled={deleteMutation.isPending}
             >
-              {deleteMutation.isPending ? '删除中...' : '删除'}
+              {deleteMutation.isPending ? '处理中…' : '删除'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -440,7 +462,7 @@ export function DeckCollectionPage() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>选择构筑 IP</DialogTitle>
-            <DialogDescription>请选择要构筑的游戏，当前仅支持符文战场</DialogDescription>
+            <DialogDescription>请选择要构筑的游戏，当前支持符文战场与影之诗进化对决</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 py-2">
             {IP_OPTIONS.map((ip) => (

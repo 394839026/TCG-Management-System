@@ -25,7 +25,6 @@ import {
   Bell,
   Trophy,
   ListTodo,
-  Gift,
   Store as StoreIcon,
   User,
   Wrench,
@@ -54,7 +53,7 @@ const navigationGroups = [
       { name: '任务中心', href: '/tasks', icon: Trophy },
       { name: '悬赏令', href: '/bounties', icon: ScrollText },
       { name: '对战工具', href: '/battle-tools', icon: Swords },
-      { name: '抽卡模拟器（测试）', href: '/gacha', icon: Sparkles },
+      { name: '抽卡模拟器', href: '/gacha', icon: Sparkles },
     ],
   },
   {
@@ -189,7 +188,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
   const currentNavigation = (activeTab === 0
     ? userNavigation
     : [...adminNavigation, ...(isSuperadmin ? superadminNavigation : [])])
-    .filter(item => featureFlags.gacha || !['/gacha', '/gacha-probability'].includes(item.href))
+    .filter(item => featureFlags.gacha || item.href !== '/gacha-probability')
 
   const toggleGroup = (id: string) => {
     setOpenGroups(prev => ({ ...prev, [id]: !prev[id] }))
@@ -226,7 +225,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
 
     return navigationGroups.map(group => {
       const items = group.items.filter(item =>
-        featureFlags.gacha || !['/gacha', '/gacha-probability'].includes(item.href)
+        featureFlags.gacha || item.href !== '/gacha-probability'
       )
       if (items.length === 0) return null
       const isOpen = openGroups[group.id] ?? true

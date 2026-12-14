@@ -523,6 +523,8 @@ export function InventoryTemplateDialog({ open, onOpenChange, item }: InventoryT
                     <img
                       src={currentImage}
                       alt={item?.itemName || ''}
+                      loading="lazy"
+                      decoding="async"
                       className="max-h-40 mx-auto rounded-lg object-contain"
                     />
                     <Button

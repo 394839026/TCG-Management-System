@@ -6,6 +6,7 @@ const InventoryItem = require('../models/Inventory');
 const UserInventory = require('../models/UserInventory');
 const User = require('../models/User');
 const { protect } = require('../middleware/auth');
+const { escapeRegex } = require('../utils/regex');
 const abac = require('../middleware/abac');
 
 const checkTeamMember = async (user, teamId) => {
@@ -28,8 +29,10 @@ const checkTeamMember = async (user, teamId) => {
 // 获取战队库存
 router.get('/:teamId/inventory', protect, async (req, res) => {
   try {
-    console.log('=== 获取战队库存 ===');
-    console.log('战队ID:', req.params.teamId);
+    if (process.env.DEBUG === 'true') {
+      console.log('=== 获取战队库存 ===');
+      console.log('战队ID:', req.params.teamId);
+    }
     const { teamId } = req.params;
     const { search, rarity, itemType } = req.query;
 
@@ -46,9 +49,10 @@ router.get('/:teamId/inventory', protect, async (req, res) => {
     const query = { _id: { $in: team.sharedInventory.map(i => i.item) } };
 
     if (search) {
+      const keyword = escapeRegex(String(search).slice(0, 100));
       query.$or = [
-        { itemName: { $regex: search, $options: 'i' } },
-        { itemCode: { $regex: search, $options: 'i' } }
+        { itemName: { $regex: keyword, $options: 'i' } },
+        { itemCode: { $regex: keyword, $options: 'i' } }
       ];
     }
 
@@ -84,8 +88,10 @@ router.get('/:teamId/inventory', protect, async (req, res) => {
       borrowedItems: enrichedItems.filter(i => !i.isAvailable).length
     };
 
-    console.log('返回 enrichedItems:', enrichedItems.map(i => ({ _id: i._id, itemName: i.itemName })));
-    console.log('统计:', stats);
+    if (process.env.DEBUG === 'true') {
+      console.log('返回 enrichedItems:', enrichedItems.map(i => ({ _id: i._id, itemName: i.itemName })));
+      console.log('统计:', stats);
+    }
 
     res.json({
       success: true,

@@ -12,9 +12,10 @@ import { deckService, Deck } from '@/services/api';
 import { toast } from 'sonner';
 import { DeckFormDialog } from '@/components/decks/DeckFormDialog';
 import { inventoryService, InventoryItem } from '@/services/inventory';
-import { proxiedImageUrl } from '@/lib/image';
+import { ProxiedCardImage } from '@/components/ProxiedCardImage';
 import { useAuth } from '@/contexts/AuthContext';
 import { renderCardDescription } from '@/components/inventory/CardDescription';
+import { DeckFormatToggle } from '@/components/decks/DeckFormatToggle';
 
 const GAME_TYPES: Record<string, string> = {
  'rune': '符文战场',
@@ -73,6 +74,45 @@ const CARD_PROPERTY_COLORS: Record<string, string> = {
 const MANA_COLORS: Record<string, string> = {
  '0': '#22D3EE', '1': '#38BDF8', '2': '#818CF8', '3': '#A78BFA',
  '4': '#C084FC', '5': '#E879F9', '6': '#F472B6', '7+': '#FB923C',
+};
+
+// 影之诗分区配置：legend=主战者、mainDeck=主卡组、sideDeck=进化卡组、tokens=TOKEN
+const SVE_SLOT_CONFIG = {
+  legend: { name: '主战者', icon: Crown, color: 'text-amber-600', bgColor: 'bg-amber-100' },
+  mainDeck: { name: '主卡组', icon: Sparkles, color: 'text-purple-600', bgColor: 'bg-purple-100' },
+  sideDeck: { name: '进化卡组', icon: Shield, color: 'text-blue-600', bgColor: 'bg-blue-100' },
+  tokens: { name: 'TOKEN', icon: BookIcon, color: 'text-orange-600', bgColor: 'bg-orange-100' },
+} as const;
+
+// 影之诗卡牌类型配色（用于卡牌类型分布饼图）
+const SVE_CARD_TYPE_COLORS: Record<string, string> = {
+  '主战者': '#F59E0B', // 橙
+  '随从': '#3B82F6', // 蓝
+  '法术': '#EC4899', // 粉
+  '护符': '#10B981', // 绿
+  '随从·进化': '#8B5CF6', // 紫
+  '护符·进化': '#06B6D4', // 青
+  '随从·上级': '#F97316', // 橘
+  '法术·上级': '#EAB308', // 黄
+  '随从·代币': '#94A3B8', // 灰蓝
+  '法术·代币': '#64748B',
+  '护符·代币': '#A8A29E',
+  '代币': '#94A3B8',
+  '进化点': '#14B8A6',
+  '其他': '#6B7280',
+};
+
+const isSveDeck = (game?: string) => game === 'shadowverse-evolve';
+
+// 稀有度显示：影之诗保留原始稀有度代号（BR/SR/GR/LG/UR/SL/SP/PR/SSP），
+// 与卡册页 getRarityDisplayForItem 保持一致；其他游戏走 RARITY_MAP 中文映射。
+const getRarityDisplay = (card?: InventoryItem | null): string => {
+  if (!card) return '';
+  const types = Array.isArray(card.gameType)
+    ? card.gameType
+    : String(card.gameType || '').split(',').map(t => t.trim());
+  if (types.includes('shadowverse-evolve') && card.originalRarity) return card.originalRarity;
+  return RARITY_MAP[card.rarity || ''] || card.rarity || '';
 };
 
 // 饼图组件
@@ -180,10 +220,11 @@ const inventory: InventoryItem[] = (() => {
    if (card?.id) byId.set(String(card.id), {
      _id: card.id, id: card.id, itemName: card.itemName, rarity: card.rarity,
      cardProperty: card.cardProperty, value: 0, itemType: card.itemType, images: card.images || [],
-     rarity: card.rarity, originalRarity: card.originalRarity, itemNo: card.itemNo,
+     originalRarity: card.originalRarity, itemNo: card.itemNo,
      manaCost: card.manaCost, keywords: card.keywords || [], colorIdentity: card.colorIdentity || [],
      tags: card.tags || [], description: card.description || '', runeCardInfo: card.runeCardInfo,
      profession: (card as any).profession, setName: card.setName, version: (card as any).version,
+     gameType: (card as any).gameType,
    });
  }
  // 全量卡池兜底：只补充尚未收录的卡牌，不覆盖按游戏查询的精确结果
@@ -196,6 +237,7 @@ const inventory: InventoryItem[] = (() => {
      manaCost: card.manaCost, keywords: card.keywords || [], colorIdentity: card.colorIdentity || [],
      tags: card.tags || [], description: card.description || '', runeCardInfo: card.runeCardInfo,
      profession: (card as any).profession, setName: card.setName, version: (card as any).version,
+     gameType: (card as any).gameType,
    });
  }
  for (const card of (inventoryData?.data || []) as InventoryItem[]) {
@@ -278,6 +320,40 @@ const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
  });
  return counts.map((count, i) => { const cost = i === 7 ? '7+' : String(i); return { cost, count, color: MANA_COLORS[cost] }; });
  }, [deck, inventory]);
+
+ // 影之诗卡牌类型分布（仅主卡组，按 itemType 统计；不含主战者/进化卡组/TOKEN）
+ const sveCardTypeData = useMemo(() => {
+ const typeCounts: Record<string, number> = {};
+ const entries = [...((deck as any).mainDeck || [])];
+ entries.forEach((cardItem: any) => {
+   const { info } = resolveCard(cardItem.card);
+   const cardType = info?.itemType || '其他';
+   typeCounts[cardType] = (typeCounts[cardType] || 0) + (cardItem.quantity || 0);
+ });
+ return Object.entries(typeCounts).map(([name, value]) => ({
+   name, value, color: SVE_CARD_TYPE_COLORS[name] || '#94A3B8',
+ }));
+ }, [deck, inventory]);
+
+ // 影之诗卡盒分布
+ const sveSetData = useMemo(() => {
+ const setCounts: Record<string, number> = {};
+ const entries = [
+   ...((deck as any).legend || []),
+   ...((deck as any).mainDeck || []),
+   ...((deck as any).sideDeck || []),
+   ...((deck as any).tokens || []),
+ ];
+ const palette = ['#8B5CF6', '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#EC4899', '#06B6D4', '#A78BFA'];
+ entries.forEach((cardItem: any) => {
+   const { info } = resolveCard(cardItem.card);
+   const setName = info?.setName || '未知';
+   setCounts[setName] = (setCounts[setName] || 0) + (cardItem.quantity || 0);
+ });
+ return Object.entries(setCounts).map(([name, value], i) => ({
+   name, value, color: palette[i % palette.length],
+ }));
+ }, [deck, inventory]);
  
  const likeMutation = useMutation({
  mutationFn: (liked: boolean) => liked ? deckService.unlike(id!) : deckService.like(id!),
@@ -323,6 +399,8 @@ const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
    const likeId = typeof like === 'string' ? like : (like?._id || like?.id);
    return likeId && String(likeId) === String(currentUserId);
  });
+ const ownerId = (deck.owner as any)?._id || (deck.owner as any)?.id || (typeof deck.owner === 'string' ? deck.owner : '');
+ const isOwner = !!ownerId && !!currentUserId && String(ownerId) === String(currentUserId);
  const handleCopyDeck = () => {
  const copyEntries = (deck.cards?.length ? deck.cards : (['legend', 'mainDeck', 'sideDeck', 'battlefield', 'runes', 'tokens'] as const).flatMap(slot => (deck as any)[slot] || [])) as any[];
  const deckText = `${deck.name} (${GAME_TYPES[deck.game] || deck.game} - ${deck.format ? FORMAT_TYPES[deck.format] || deck.format : '无定位'})\n\n卡牌列表:\n${copyEntries.map((c: any) => `${c.quantity}x ${resolveCard(c.card).name}`).join('\n') || '暂无卡牌'}`;
@@ -369,7 +447,7 @@ const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
  {deck.isPublic ? '公开' : '私有'}
  </Badge>
  <Badge variant="outline">{GAME_TYPES[deck.game] || deck.game}</Badge>
- {deck.format && <Badge variant="outline">{FORMAT_TYPES[deck.format] || deck.format}</Badge>}
+ <DeckFormatToggle deckId={deck._id!} format={deck.format} editable={isOwner} className="[&>span]:text-xs" />
  </div>
  <CardTitle className="text-2xl">{deck.name}</CardTitle>
  <CardDescription>{deck.description || '暂无描述'}</CardDescription>
@@ -467,17 +545,7 @@ return (
 <div className="flex items-center gap-3">
 <button type="button" title="查看卡牌详情" onClick={() => cardInfo && setDetailCard(cardInfo)} className="w-12 h-16 rounded overflow-hidden bg-muted flex items-center justify-center shrink-0 hover:ring-2 hover:ring-primary">
 {cardInfo?.images?.[0] ? (
-<img
-src={proxiedImageUrl(cardInfo.images[0])}
-alt={cardName}
-loading="lazy"
-decoding="async"
-className="h-full w-full object-contain"
-onError={(e) => {
-const img = e.currentTarget
-if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg'
-}}
-/>
+<ProxiedCardImage src={cardInfo.images[0]} alt={cardName} className="h-full w-full" />
 ) : <span className="text-lg">🎴</span>}
 </button>
 <div>
@@ -541,9 +609,7 @@ return (
 <td className="py-2 px-2">
 <button type="button" title="查看卡牌详情" onClick={() => cardInfo && setDetailCard(cardInfo)} className="block hover:opacity-80">
 {cardInfo?.images?.[0] ? (
-<img src={proxiedImageUrl(cardInfo.images[0])} alt={cardName} loading="lazy" decoding="async"
-className="h-14 w-10 rounded object-contain"
-onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }} />
+<ProxiedCardImage src={cardInfo.images[0]} alt={cardName} wrapperClassName="h-14 w-10" className="h-14 w-10 rounded" />
 ) : <span className="text-lg">🎴</span>}
 </button>
 </td>
@@ -581,6 +647,111 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
 </table>
 </div>
 )
+) : isSveDeck(deck.game) ? (
+  viewMode === 'card' ? (
+  // 影之诗卡片视图 - 按主战者/主卡组/进化卡组/TOKEN 分区
+  <div className="space-y-6">
+  {(['legend', 'mainDeck', 'sideDeck', 'tokens'] as const).map((slot) => {
+  const slotConfig = SVE_SLOT_CONFIG[slot];
+  const cards = (deck as any)[slot] || [];
+  const Icon = slotConfig.icon;
+  const totalCount = cards.reduce((sum: number, c: any) => sum + (c.quantity || 0), 0);
+  if (totalCount === 0) return null;
+  return (
+  <div key={slot}>
+  <div className="flex items-center gap-2 mb-3">
+  <div className={`p-2 rounded-lg ${slotConfig.bgColor}`}>
+  <Icon className={`w-5 h-5 ${slotConfig.color}`} />
+  </div>
+  <h4 className="font-semibold">{slotConfig.name}</h4>
+  <span className="text-sm text-muted-foreground">({totalCount}张)</span>
+  </div>
+  <div className="space-y-2 pl-8">
+  {cards.map((cardItem: any, index: number) => {
+  const { name: cardName, info: cardInfo } = resolveCard(cardItem.card);
+  return (
+  <div key={`${cardItem.card}-${index}`} className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
+  <div className="flex items-center gap-3">
+  <button type="button" title="查看卡牌详情" onClick={() => cardInfo && setDetailCard(cardInfo)} className="w-12 h-16 rounded overflow-hidden bg-muted flex items-center justify-center shrink-0 hover:ring-2 hover:ring-primary">
+  {cardInfo?.images?.[0] ? (
+<ProxiedCardImage src={cardInfo.images[0]} alt={cardName} className="h-full w-full" />
+  ) : <span className="text-lg">🎴</span>}
+  </button>
+  <div>
+  <p className="font-medium">{cardName}</p>
+  <div className="flex flex-wrap items-center gap-2 mt-1">
+  {cardInfo && getRarityDisplay(cardInfo) && (
+  <span className="text-xs px-2 py-0.5 bg-purple-100 text-purple-700 rounded-full">{getRarityDisplay(cardInfo)}</span>
+  )}
+  {cardInfo?.profession && (
+  <span className="text-xs px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full">{cardInfo.profession}</span>
+  )}
+  {cardInfo?.cardProperty && (
+  <span className="text-xs px-2 py-0.5 bg-gray-100 text-gray-700 rounded-full">{cardInfo.cardProperty}</span>
+  )}
+  {cardInfo?.setName && (
+  <span className="text-xs px-2 py-0.5 bg-green-100 text-green-700 rounded-full">{cardInfo.setName}</span>
+  )}
+  </div>
+  </div>
+  </div>
+  <div className="flex items-center gap-3">
+  <span className="text-xs text-muted-foreground">费用 {cardInfo?.manaCost ?? 0}</span>
+  <span className="font-bold text-lg">{cardItem.quantity}</span>
+  </div>
+  </div>
+  );
+  })}
+  </div>
+  </div>
+  );
+  })}
+  </div>
+  ) : (
+  // 影之诗列表视图 - 表格形式
+  <div className="overflow-x-auto">
+  <table className="w-full text-sm">
+  <thead>
+  <tr className="border-b border-muted">
+  <th className="text-left py-3 px-4 font-semibold">卡图</th>
+  <th className="text-left py-3 px-4 font-semibold">卡牌名称</th>
+  <th className="text-left py-3 px-4 font-semibold">稀有度</th>
+  <th className="text-left py-3 px-4 font-semibold">职业</th>
+  <th className="text-left py-3 px-4 font-semibold">卡盒</th>
+  <th className="text-right py-3 px-4 font-semibold">费用</th>
+  <th className="text-left py-3 px-4 font-semibold">分区</th>
+  <th className="text-right py-3 px-4 font-semibold">数量</th>
+  </tr>
+  </thead>
+  <tbody>
+  {(['legend', 'mainDeck', 'sideDeck', 'tokens'] as const).flatMap((slot) => {
+  const cards = (deck as any)[slot] || [];
+  return cards.map((cardItem: any, index: number) => {
+  const { name: cardName, info: cardInfo } = resolveCard(cardItem.card);
+  return (
+  <tr key={`${slot}-${cardItem.card}-${index}`} className="border-b border-muted/50 hover:bg-muted/30">
+  <td className="py-2 px-2">
+  <button type="button" title="查看卡牌详情" onClick={() => cardInfo && setDetailCard(cardInfo)} className="block hover:opacity-80">
+  {cardInfo?.images?.[0] ? (
+  <ProxiedCardImage src={cardInfo.images[0]} alt={cardName} wrapperClassName="h-14 w-10" className="h-14 w-10 rounded" />
+  ) : <span className="text-lg">🎴</span>}
+  </button>
+  </td>
+  <td className="py-3 px-4 font-medium">{cardName}</td>
+  <td className="py-3 px-4">{getRarityDisplay(cardInfo) || '-'}</td>
+  <td className="py-3 px-4">{cardInfo?.profession || '-'}</td>
+  <td className="py-3 px-4">{cardInfo?.setName || '-'}</td>
+  <td className="py-3 px-4 text-right">{cardInfo?.manaCost ?? 0}</td>
+  <td className="py-3 px-4">{SVE_SLOT_CONFIG[slot]?.name || slot}</td>
+  <td className="py-3 px-4 text-right font-bold">{cardItem.quantity}</td>
+  </tr>
+  );
+  });
+  })}
+  </tbody>
+  </table>
+  </div>
+  )
 ) : (
  // 其他游戏显示旧格式：优先 deck.cards，其次按分区汇总
  (deck.cards?.length
@@ -600,17 +771,7 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
  <div className="flex items-center gap-3">
  <button type="button" title="查看卡牌详情" onClick={() => cardInfo && setDetailCard(cardInfo)} className="w-12 h-16 rounded overflow-hidden bg-muted flex items-center justify-center shrink-0 hover:ring-2 hover:ring-primary">
  {cardInfo?.images?.[0] ? (
- <img
- src={proxiedImageUrl(cardInfo.images[0])}
- alt={cardName}
- loading="lazy"
- decoding="async"
- className="h-full w-full object-contain"
- onError={(e) => {
- const img = e.currentTarget
- if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg'
- }}
- />
+ <ProxiedCardImage src={cardInfo.images[0]} alt={cardName} className="h-full w-full" />
  ) : <span className="text-lg">🎴</span>}
  </button>
  <div>
@@ -724,6 +885,46 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
  </Card>
  )}
 
+ {/* 影之诗卡组分析 */}
+ {isSveDeck(deck.game) && (
+ <Card className="lg:col-span-2">
+ <CardContent className="p-6">
+ <h3 className="text-lg font-semibold mb-6 text-center">卡组分析</h3>
+ <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+ <div className="flex justify-center">
+ <div className="w-full max-w-sm">
+ <DeckPieChart data={sveCardTypeData} title="卡牌类型分布" />
+ </div>
+ </div>
+ <div className="flex justify-center">
+ <div className="w-full max-w-sm">
+ <DeckPieChart data={sveSetData} title="卡盒分布" />
+ </div>
+ </div>
+ </div>
+ <div className="mt-6">
+ <h4 className="text-sm font-medium mb-2 text-center text-muted-foreground">主卡组费用（PP）曲线</h4>
+ <ResponsiveContainer width="100%" height={240}>
+ <BarChart data={manaCurveData} margin={{ top: 24, right: 8, left: -24, bottom: 4 }} barCategoryGap="28%">
+ <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
+ <XAxis dataKey="cost" tick={{ fontSize: 12, fill: '#6B7280' }} axisLine={{ stroke: '#E5E7EB' }} tickLine={false} />
+ <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#6B7280' }} axisLine={false} tickLine={false} />
+ <Tooltip
+ cursor={{ fill: 'rgba(139,92,246,0.08)' }}
+ formatter={(value: number) => [`${value} 张`, '数量']}
+ contentStyle={{ backgroundColor: '#fff', border: '1px solid #e5e7eb', borderRadius: '8px', padding: '8px 12px' }}
+ />
+ <Bar dataKey="count" radius={[6, 6, 2, 2]}>
+ {manaCurveData.map((entry) => <Cell key={entry.cost} fill={entry.color} />)}
+ <LabelList dataKey="count" position="top" style={{ fontSize: 11, fill: '#6B7280' }} />
+ </Bar>
+ </BarChart>
+ </ResponsiveContainer>
+ </div>
+ </CardContent>
+ </Card>
+ )}
+
  <Card>
  <CardHeader>
  <CardTitle className="text-lg">快速操作</CardTitle>
@@ -797,31 +998,43 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
  <DialogTitle className="flex items-center gap-2 flex-wrap">
  {detailCard.itemName || '未命名卡牌'}
  {detailCard.runeCardInfo?.cardNumber && <Badge variant="outline">{detailCard.runeCardInfo.cardNumber}</Badge>}
+ {isSveDeck(deck.game) && detailCard.itemNo && <Badge variant="outline">{detailCard.itemNo}</Badge>}
  </DialogTitle>
  <DialogDescription>卡牌效果与详细信息</DialogDescription>
  </DialogHeader>
  <div className="grid gap-6 md:grid-cols-[220px_1fr]">
  <div className="flex items-start justify-center rounded-lg bg-muted/40 p-3">
  {detailCard.images?.[0] ? (
- <img src={proxiedImageUrl(detailCard.images[0])} alt={detailCard.itemName}
- className="max-h-[55vh] w-full rounded-lg object-contain"
- onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }} />
+ <div className="max-h-[55vh] w-full">
+ <ProxiedCardImage src={detailCard.images[0]} alt={detailCard.itemName} className="rounded-lg" />
+ </div>
  ) : <div className="flex h-64 w-full items-center justify-center text-6xl opacity-20">🎴</div>}
  </div>
  <div className="space-y-4">
  <div className="flex flex-wrap gap-2">
- {detailCard.rarity && <Badge variant="secondary">{RARITY_MAP[detailCard.rarity] || detailCard.rarity}</Badge>}
- {detailCard.cardProperty && <Badge>{detailCard.cardProperty}</Badge>}
+ {getRarityDisplay(detailCard) && <Badge variant="secondary">稀有度 {getRarityDisplay(detailCard)}</Badge>}
+ {detailCard.itemType && <Badge>{detailCard.itemType}</Badge>}
+ {detailCard.cardProperty && <Badge variant="outline">{detailCard.cardProperty}</Badge>}
  {detailCard.profession && <Badge variant="outline">{detailCard.profession}</Badge>}
  <Badge variant="outline">费用 {detailCard.manaCost ?? 0}</Badge>
  </div>
  <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
  <div><span className="text-muted-foreground">编号：</span>{detailCard.itemNo || '-'}</div>
- <div><span className="text-muted-foreground">属性：</span>{detailCard.itemType || '-'}</div>
- <div><span className="text-muted-foreground">系列：</span>{detailCard.setName || '-'}</div>
+ <div><span className="text-muted-foreground">卡牌类型：</span>{detailCard.itemType || '-'}</div>
+ <div><span className="text-muted-foreground">所属卡盒：</span>{detailCard.setName || '-'}</div>
+ {isSveDeck(deck.game) ? (
+ <>
+ <div><span className="text-muted-foreground">职业：</span>{detailCard.profession || '-'}</div>
+ <div><span className="text-muted-foreground">属性：</span>{detailCard.cardProperty || '-'}</div>
+ <div><span className="text-muted-foreground">稀有度：</span>{getRarityDisplay(detailCard) || '-'}</div>
+ </>
+ ) : (
+ <>
  <div><span className="text-muted-foreground">版本：</span>{detailCard.runeCardInfo?.version || '-'}</div>
  <div><span className="text-muted-foreground">稀有度：</span>{detailCard.originalRarity || detailCard.rarity || '-'}</div>
  <div><span className="text-muted-foreground">色组：</span>{(detailCard.colorIdentity || []).join('、') || '-'}</div>
+ </>
+ )}
  </div>
  {detailCard.keywords && detailCard.keywords.length > 0 && (
  <div className="text-sm"><span className="text-muted-foreground">关键词：</span>{detailCard.keywords.join('、')}</div>

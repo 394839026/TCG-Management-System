@@ -7,6 +7,14 @@ const InventoryItem = require('../models/Inventory');
 const User = require('../models/User');
 const { protect, authorize } = require('../middleware/auth');
 const { HIDDEN_GAMES, SVE_LINKAGE_IP_SETS } = require('../utils/constants');
+const { broadcast } = require('../utils/eventBus');
+const { parsePagination } = require('../utils/pagination');
+const { hasPrototypePollutionKey } = require('../utils/security');
+const { applyCardSearch, matchesCardSearch } = require('../utils/cardSearch');
+
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 // 影之诗职业筛选项：普通职业(职业主战可用) + 联动 IP 名（按对应卡盒聚合）
 const SVE_PROFESSIONS = ['龙族', '皇家', '妖精', '巫师', '梦魇', '主教', '中立'];
@@ -72,13 +80,8 @@ router.get('/', protect, async (req, res) => {
       }
     }
 
-    if (search) {
-      const searchRegex = { $regex: search, $options: 'i' };
-      query.$or = [
-        { itemName: searchRegex },
-        { 'runeCardInfo.cardNumber': searchRegex }
-      ];
-    }
+    // 搜索覆盖卡名、编号、卡牌描述与描述关键词；支持「描述:xxx」「费用>=3」定向检索
+    applyCardSearch(query, search);
 
     // 稀有度筛选
     if (rarity && rarity !== 'all') {
@@ -155,18 +158,19 @@ router.get('/', protect, async (req, res) => {
 
     const sortOrder = order === 'asc' ? 1 : -1;
     const sortOptions = { [sort]: sortOrder };
+    const { page: safePage, limit: safeLimit, skip } = parsePagination(req.query, 50, 200);
 
-    const skip = (parseInt(page) - 1) * parseInt(limit);
-
-    const items = await InventoryItem.find(query).sort(sortOptions).skip(skip).limit(parseInt(limit));
-    const total = await InventoryItem.countDocuments(query);
+    const [items, total] = await Promise.all([
+      InventoryItem.find(query).lean().sort(sortOptions).skip(skip).limit(safeLimit),
+      InventoryItem.countDocuments(query)
+    ]);
 
     res.json({
       success: true,
       count: items.length,
       total,
-      page: parseInt(page),
-      pages: Math.ceil(total / parseInt(limit)),
+      page: safePage,
+      pages: Math.ceil(total / safeLimit),
       data: items
     });
   } catch (error) {
@@ -189,7 +193,9 @@ router.get('/stats', protect, async (req, res) => {
       }
     ]);
 
-    const allItems = await InventoryItem.find({ userId: req.user._id });
+    const allItems = await InventoryItem.find({ userId: req.user._id })
+      .select('quantity value gameType')
+      .lean();
     const totalItems = allItems.reduce((sum, item) => sum + item.quantity, 0);
     const totalValue = allItems.reduce((sum, item) => sum + (item.quantity * item.value), 0);
 
@@ -309,7 +315,7 @@ router.delete('/clear-all',
         query = { isTemplate: true };
         
         // 获取所有要删除的模板ID
-        const templatesToDelete = await InventoryItem.find(query, '_id');
+        const templatesToDelete = await InventoryItem.find(query, '_id').lean();
         const templateIds = templatesToDelete.map(t => t._id);
         
         // 如果有模板要删除，同步删除用户库存中引用这些模板的记录
@@ -321,6 +327,10 @@ router.delete('/clear-all',
       }
       
       const result = await InventoryItem.deleteMany(query);
+      // 仅清空全站模板时广播（普通用户清空的是自己的数据，无需通知他人）
+      if (allTemplates === 'true') {
+        broadcast({ type: 'delete', resource: 'inventoryTemplate', id: '*' });
+      }
       res.json({
         success: true,
         message: `已清空 ${result.deletedCount} 条数据，相关电子卡册记录已同步清理`
@@ -346,7 +356,9 @@ router.get('/export',
         query = { userId: req.user._id };
       }
       
-      const items = await InventoryItem.find(query);
+      const items = await InventoryItem.find(query)
+        .select('itemName rarity itemType runeCardInfo description gameType')
+        .lean();
 
       const rarityReverseMap = {
         'N': '普通',
@@ -561,6 +573,10 @@ router.post('/import',
         console.log('[IMPORT] Processing sheet:', sheetName, '-> gameType:', gameType);
 
         const worksheet = workbook.Sheets[sheetName];
+        // SheetJS 旧版原型污染防护：拒绝危险表头，避免生成带 __proto__ 等键的对象
+        if (hasPrototypePollutionKey(worksheet)) {
+          return res.status(400).json({ message: `工作表 ${sheetName} 含非法表头` });
+        }
         const jsonData = xlsx.utils.sheet_to_json(worksheet, { defval: '' });
 
         console.log('[IMPORT] Rows in sheet:', jsonData.length);
@@ -871,12 +887,8 @@ router.get('/card-pool', protect, async (req, res) => {
 
     let cards = [...map.values()];
     if (search) {
-      const term = String(search).toLowerCase();
-      cards = cards.filter(card =>
-        card.itemName.toLowerCase().includes(term) ||
-        card.itemNo.toLowerCase().includes(term) ||
-        card.runeCardInfo?.cardNumber?.toLowerCase().includes(term)
-      );
+      // 与数据库搜索共用字段映射，卡池构筑也能按描述/关键词检索
+      cards = cards.filter(card => matchesCardSearch(card, search));
     }
 
     cards.sort((a, b) => (a.manaCost - b.manaCost) || a.itemName.localeCompare(b.itemName, 'zh-CN'));
@@ -1040,9 +1052,13 @@ router.put('/:id',
         return res.status(404).json({ message: '物品不存在' });
       }
 
-      const isOwner = !item.userId || item.userId.toString() === req.user._id.toString();
       const isAdmin = req.user.role === 'admin' || req.user.role === 'superadmin';
+      // 全局模板（userId 为空）不属于任何普通用户，仅管理员可操作
+      const isOwner = !!item.userId && item.userId.toString() === req.user._id.toString();
 
+      if (item.isTemplate && !isAdmin) {
+        return res.status(403).json({ message: '无权操作全局模板' });
+      }
       if (!isOwner && !isAdmin) {
         return res.status(403).json({ message: '无权修改此物品' });
       }
@@ -1109,9 +1125,14 @@ router.delete('/:id', protect, async (req, res) => {
       return res.status(404).json({ message: '物品不存在' });
     }
 
-    const isOwner = !item.userId || item.userId.toString() === req.user._id.toString();
     const isAdmin = req.user.role === 'admin' || req.user.role === 'superadmin';
+    // 全局模板（userId 为空）不属于任何普通用户，仅管理员可删除；
+    // 否则任意用户可删模板并级联清空所有人的卡册持有记录。
+    const isOwner = !!item.userId && item.userId.toString() === req.user._id.toString();
 
+    if (item.isTemplate && !isAdmin) {
+      return res.status(403).json({ message: '无权操作全局模板' });
+    }
     if (!isOwner && !isAdmin) {
       return res.status(403).json({ message: '无权删除此物品' });
     }
@@ -1123,6 +1144,7 @@ router.delete('/:id', protect, async (req, res) => {
     // 删除库存模板/物品
     await InventoryItem.findByIdAndDelete(req.params.id);
 
+    broadcast({ type: 'delete', resource: 'inventory', id: req.params.id });
     res.json({
       success: true,
       message: '物品已删除，相关电子卡册记录已同步清理'

@@ -22,11 +22,92 @@ const COLLECTIONS = {
   },
   inventoryitems: {
     drop: [],
-    ensure: [{
-      key: { itemName: 'text', itemNo: 1 },
-      name: 'itemName_text_itemNo_1',
-      options: { default_language: 'none', language_override: 'textSearchLanguage' }
-    }]
+    ensure: [
+      {
+        key: { itemName: 'text', itemNo: 1 },
+        name: 'itemName_text_itemNo_1',
+        options: { default_language: 'none', language_override: 'textSearchLanguage' }
+      },
+      // 热查询复合索引：名称与 schema.index 保持一致，避免同名 key 被建两次
+      { key: { userId: 1, gameType: 1, itemType: 1, createdAt: -1 }, name: 'userId_1_gameType_1_itemType_1_createdAt_-1' },
+      { key: { userId: 1, setName: 1 }, name: 'userId_1_setName_1' },
+      { key: { isTemplate: 1, updatedAt: -1 }, name: 'isTemplate_1_updatedAt_-1' },
+      { key: { userId: 1, itemName: 1 }, name: 'userId_1_itemName_1' }
+    ]
+  },
+  // —— 热查询复合索引（与 schema.index 声明一一对应，幂等 createIndex）——
+  userinventories: {
+    drop: [],
+    ensure: [
+      { key: { userId: 1, createdAt: -1 }, name: 'userId_1_createdAt_-1' },
+      { key: { inventoryItemId: 1, userId: 1 }, name: 'inventoryItemId_1_userId_1' }
+    ]
+  },
+  orders: {
+    drop: [],
+    ensure: [
+      // {user, createdAt} 已在 schema 中存在，不重复添加
+      { key: { shop: 1, createdAt: -1 }, name: 'shop_1_createdAt_-1' }
+    ]
+  },
+  tradelistings: {
+    drop: [],
+    ensure: [
+      { key: { status: 1, createdAt: -1 }, name: 'status_1_createdAt_-1' },
+      { key: { seller: 1, type: 1, status: 1 }, name: 'seller_1_type_1_status_1' }
+    ]
+  },
+  decks: {
+    drop: [],
+    ensure: [
+      // {isPublic, createdAt} 已在 schema 中存在，不重复添加
+      { key: { owner: 1, isPublic: 1, updatedAt: -1 }, name: 'owner_1_isPublic_1_updatedAt_-1' }
+    ]
+  },
+  tasks: {
+    drop: [],
+    ensure: [
+      { key: { isActive: 1, sortOrder: 1, createdAt: -1 }, name: 'isActive_1_sortOrder_1_createdAt_-1' }
+    ]
+  },
+  usertasks: {
+    drop: [],
+    ensure: [
+      { key: { userId: 1, createdAt: -1 }, name: 'userId_1_createdAt_-1' }
+    ]
+  },
+  platformstoreredemptions: {
+    drop: [],
+    ensure: [
+      { key: { userId: 1, createdAt: -1 }, name: 'userId_1_createdAt_-1' },
+      { key: { teamId: 1, createdAt: -1 }, name: 'teamId_1_createdAt_-1' },
+      { key: { userId: 1, storeItem: 1 }, name: 'userId_1_storeItem_1' },
+      { key: { teamId: 1, storeItem: 1 }, name: 'teamId_1_storeItem_1' }
+    ]
+  },
+  // —— 聊天系统（统一会话模型）索引同步 ——
+  conversations: {
+    drop: [],
+    ensure: [
+      { key: { type: 1, updatedAt: -1 }, name: 'type_1_updatedAt_-1' },
+      { key: { 'participants.user': 1, updatedAt: -1 }, name: 'participants.user_1_updatedAt_-1' },
+      { key: { pairKey: 1 }, name: 'pairKey_1', options: { unique: true, sparse: true } },
+      { key: { expiresAt: 1 }, name: 'expiresAt_1' }
+    ]
+  },
+  messages: {
+    drop: [],
+    ensure: [
+      { key: { conversation: 1, seq: -1 }, name: 'conversation_1_seq_-1', options: { unique: true } },
+      { key: { conversation: 1, createdAt: -1 }, name: 'conversation_1_createdAt_-1' }
+    ]
+  },
+  conversationstates: {
+    drop: [],
+    ensure: [
+      { key: { conversation: 1, user: 1 }, name: 'conversation_1_user_1', options: { unique: true } },
+      { key: { user: 1, unreadCount: -1 }, name: 'user_1_unreadCount_-1' }
+    ]
   }
 };
 

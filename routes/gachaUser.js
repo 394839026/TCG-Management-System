@@ -6,6 +6,7 @@ const UserCollectionProgress = require('../models/UserCollectionProgress');
 const GachaProbability = require('../models/GachaProbability');
 const InventoryItem = require('../models/Inventory');
 const mongoose = require('mongoose');
+const { parsePagination } = require('../utils/pagination');
 
 // ==================== 模拟抽卡记录相关 ====================
 
@@ -14,7 +15,7 @@ const mongoose = require('mongoose');
 // @access  Private
 router.post('/simulation', protect, async (req, res) => {
   try {
-    console.log('[DEBUG] 保存抽卡记录，接收到的数据:', JSON.stringify(req.body, null, 2));
+    console.log('[DEBUG] 保存抽卡记录，字段:', Object.keys(req.body || {}).join(','));
     
     const { 
       configId, 
@@ -84,7 +85,8 @@ router.post('/simulation', protect, async (req, res) => {
 // @access  Private
 router.get('/simulation', protect, async (req, res) => {
   try {
-    const { page = 1, limit = 20, configId } = req.query;
+    const { configId } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, 20);
     
     const query = { userId: req.user._id };
     if (configId) {
@@ -93,8 +95,8 @@ router.get('/simulation', protect, async (req, res) => {
 
     const records = await GachaSimulationRecord.find(query)
       .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
+      .limit(limit)
+      .skip(skip);
 
     const total = await GachaSimulationRecord.countDocuments(query);
 
@@ -103,8 +105,8 @@ router.get('/simulation', protect, async (req, res) => {
       data: {
         records,
         pagination: {
-          page: parseInt(page),
-          limit: parseInt(limit),
+        page,
+        limit,
           total,
           totalPages: Math.ceil(total / limit),
         },

@@ -75,17 +75,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // 登录函数
   const login = async (email: string, password: string) => {
     try {
-      console.log('AuthContext: Calling authService.login...')
       const response = await authService.login({ email, password })
-      console.log('AuthContext: Login response:', response)
-      
+
       if (response.success) {
-        console.log('AuthContext: Setting auth data...', response.user)
-        // 首先存储到localStorage
+        // 首先存储到localStorage，以便随后的 getProfile 能带上 token
         authService.setAuth(response.token, response.user)
-        // 同步更新React状态
-        setUser(response.user)
         setToken(response.token)
+        // 登录响应不含 permissions 等完整字段，立即拉取 /auth/me 补齐，避免权限判断滞后
+        let fullUser = response.user
+        try {
+          const profile = await authService.getProfile()
+          if (profile?.success && profile.data) {
+            fullUser = { ...response.user, ...profile.data, permissions: profile.data.permissions }
+            authService.setAuth(response.token, fullUser)
+          }
+        } catch (e) {
+          console.warn('AuthContext: 登录后拉取完整资料失败，使用登录响应', e)
+        }
+        // 同步更新React状态
+        setUser(fullUser)
         // 使用setTimeout确保状态更新完成
         return new Promise<void>((resolve) => {
           setTimeout(() => {
@@ -105,17 +113,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // 注册函数
   const register = async (username: string, email: string, password: string) => {
     try {
-      console.log('AuthContext: Calling authService.register...')
       const response = await authService.register({ username, email, password })
-      console.log('AuthContext: Register response:', response)
-      
+
       if (response.success) {
-        console.log('AuthContext: Setting auth data...', response.user)
-        // 首先存储到localStorage
+        // 首先存储到localStorage，以便随后的 getProfile 能带上 token
         authService.setAuth(response.token, response.user)
-        // 更新React状态
-        setUser(response.user)
         setToken(response.token)
+        // 注册登录响应同样不含完整字段，立即补齐
+        let fullUser = response.user
+        try {
+          const profile = await authService.getProfile()
+          if (profile?.success && profile.data) {
+            fullUser = { ...response.user, ...profile.data, permissions: profile.data.permissions }
+            authService.setAuth(response.token, fullUser)
+          }
+        } catch (e) {
+          console.warn('AuthContext: 注册后拉取完整资料失败，使用注册响应', e)
+        }
+        setUser(fullUser)
         console.log('AuthContext: Auth state updated successfully')
         
         // 返回Promise，确保状态更新完成后再执行后续操作

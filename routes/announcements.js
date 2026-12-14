@@ -2,11 +2,14 @@ const express = require('express')
 const router = express.Router()
 const Announcement = require('../models/Announcement')
 const { protect, authorize } = require('../middleware/auth')
+const { broadcast } = require('../utils/eventBus')
+const { parsePagination } = require('../utils/pagination')
 
 // 获取公告列表
 router.get('/', protect, async (req, res) => {
   try {
-    const { page = 1, limit = 20, type, isActive } = req.query
+    const { type, isActive } = req.query
+    const { page, limit, skip } = parsePagination(req.query, 20)
     const query = { isActive: isActive !== 'false' ? true : false }
     
     if (type) {
@@ -15,8 +18,8 @@ router.get('/', protect, async (req, res) => {
     
     const announcements = await Announcement.find(query)
       .sort({ isPinned: -1, createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit)
+      .limit(limit)
+      .skip(skip)
       .populate('createdBy', 'username avatar')
     
     const total = await Announcement.countDocuments(query)
@@ -25,8 +28,8 @@ router.get('/', protect, async (req, res) => {
       success: true,
       data: announcements,
       pagination: {
-        page: parseInt(page),
-        limit: parseInt(limit),
+        page,
+        limit,
         total,
         pages: Math.ceil(total / limit),
       },
@@ -124,7 +127,8 @@ router.delete('/:id', protect, authorize('admin', 'superadmin'), async (req, res
     }
     
     await announcement.deleteOne()
-    
+
+    broadcast({ type: 'delete', resource: 'announcement', id: req.params.id })
     res.json({ success: true, message: '公告已删除' })
   } catch (error) {
     console.error('删除公告错误:', error)

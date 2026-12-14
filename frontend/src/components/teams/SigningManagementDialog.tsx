@@ -422,7 +422,7 @@ export function SigningManagementDialog({ open, onOpenChange, teamId, shopId, ty
                             <div className="flex items-center gap-2">
                               <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center">
                                 {player.playerInfo?.avatar ? (
-                                  <img src={player.playerInfo.avatar} className="w-8 h-8 rounded-full" />
+                                  <img src={player.playerInfo.avatar} className="w-8 h-8 rounded-full" loading="lazy" decoding="async" />
                                 ) : (
                                   <User className="w-4 h-4" />
                                 )}
@@ -500,7 +500,7 @@ export function SigningManagementDialog({ open, onOpenChange, teamId, shopId, ty
                             <div className="flex items-center gap-2">
                               <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center">
                                 {signedTeam.teamInfo?.logo ? (
-                                  <img src={signedTeam.teamInfo.logo} className="w-8 h-8 rounded-full" />
+                                  <img src={signedTeam.teamInfo.logo} className="w-8 h-8 rounded-full" loading="lazy" decoding="async" />
                                 ) : (
                                   <ShieldCheck className="w-4 h-4" />
                                 )}
@@ -588,7 +588,7 @@ export function SigningManagementDialog({ open, onOpenChange, teamId, shopId, ty
                         <TableCell>
                           <div className="flex items-center gap-2">
                             {sponsor.logo ? (
-                              <img src={sponsor.logo} className="w-8 h-8 rounded-full object-cover" />
+                              <img src={sponsor.logo} className="w-8 h-8 rounded-full object-cover" loading="lazy" decoding="async" />
                             ) : (
                               <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center">
                                 <Building2 className="w-4 h-4" />

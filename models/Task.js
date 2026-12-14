@@ -61,5 +61,7 @@ const taskSchema = new mongoose.Schema({
 // 索引
 taskSchema.index({ type: 1, isActive: 1 });
 taskSchema.index({ category: 1 });
+// GET /api/tasks 列表：isActive 过滤 + sortOrder/createdAt 排序
+taskSchema.index({ isActive: 1, sortOrder: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Task', taskSchema);

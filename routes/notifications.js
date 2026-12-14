@@ -12,6 +12,9 @@ router.post('/', protect, authorize('admin', 'superadmin'), async (req, res) => 
     let recipient = null
 
     if (recipientEmail) {
+      if (typeof recipientEmail !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
+        return res.status(400).json({ message: '收件人邮箱格式不正确' })
+      }
       recipient = await User.findOne({ email: recipientEmail })
       // 指定了收件人但查不到时明确报错，避免通知静默投递给操作者本人
       if (!recipient) {

@@ -100,12 +100,11 @@ export function PlatformStorePage() {
   })
 
   // 获取我的战队
-  const { data: myTeamsData, isLoading: isTeamsLoading, error: teamsError } = useQuery({
+  const { data: myTeamsData } = useQuery({
     queryKey: ['myTeams'],
     queryFn: async () => {
       try {
         const result = await teamService.getMyTeams();
-        console.log('API返回的原始数据:', result);
         return result;
       } catch (err) {
         console.error('API请求错误:', err);
@@ -200,13 +199,6 @@ export function PlatformStorePage() {
   const teamRedemptions: PlatformStoreRedemption[] = teamRedemptionsData?.data || []
   const selectedTeamInfo: Team | null = selectedTeamData?.data || null
 
-  console.log('战队数据调试:', { 
-    isTeamsLoading, 
-    myTeamsLength: myTeams.length, 
-    myTeams,
-    user: user?._id
-  })
-
   // 检查用户是否是队长
   const isTeamOwner = (team: Team) => {
     // team.owner 可能是对象（因为后端populate了），也可能是字符串
@@ -216,19 +208,8 @@ export function PlatformStorePage() {
     } else {
       ownerId = String(team.owner);
     }
-    const userIdStr = String(user?._id);
-    console.log(`检查 ${team.name} 的队长：`, {
-      teamOwner: ownerId,
-      userId: userIdStr,
-      equal: ownerId === userIdStr
-    });
-    return ownerId === userIdStr;
+    return ownerId === String(user?._id);
   }
-
-  // 过滤出用户是队长的战队
-  const myOwnedTeams = myTeams.filter(team => isTeamOwner(team))
-  
-  console.log('队长战队过滤结果：', myOwnedTeams)
 
   return (
     <div className="space-y-6">
@@ -459,38 +440,7 @@ export function PlatformStorePage() {
         </TabsContent>
 
         {/* 战队兑换标签页 */}
-        {/* 临时始终显示战队页签内容便于测试 */}
         <TabsContent value="team">
-            {/* 调试信息 */}
-            <div className={`mb-4 p-4 border rounded-md ${teamsError ? 'bg-red-50 border-red-200' : 'bg-yellow-50 border-yellow-200'}`}>
-              <h4 className={`font-medium mb-2 ${teamsError ? 'text-red-800' : 'text-yellow-800'}`}>调试信息</h4>
-              <p className={`text-sm ${teamsError ? 'text-red-700' : 'text-yellow-700'}`}>
-                正在加载: {isTeamsLoading ? '是' : '否'} | 
-                找到战队数: {myTeams.length} | 
-                作为队长的战队数: {myOwnedTeams.length}
-              </p>
-              {teamsError && (
-                <div className="mt-2 p-2 bg-red-100 rounded text-xs text-red-800">
-                  <strong>错误信息:</strong> {String(teamsError)}
-                </div>
-              )}
-              {myTeams.length > 0 && (
-                <div className="mt-2 text-xs text-yellow-600">
-                  <strong>战队列表:</strong>
-                  <ul className="list-disc list-inside mt-1">
-                    {myTeams.map((team, i) => (
-                      <li key={i}>{team.name} (ID: {team._id}, 队长: {isTeamOwner(team) ? '是' : '否'})</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {myTeams.length === 0 && !isTeamsLoading && !teamsError && (
-                <div className="mt-2 p-2 bg-blue-50 rounded text-xs text-blue-800">
-                  <strong>提示:</strong> 你还没有加入任何战队，请先创建或加入一个战队！
-                </div>
-              )}
-            </div>
-
             {/* 选择战队 */}
             <div className="mb-6">
               <Label>选择战队</Label>
@@ -505,7 +455,6 @@ export function PlatformStorePage() {
                   <SelectValue placeholder="请选择战队" />
                 </SelectTrigger>
                 <SelectContent>
-                  {/* 先显示所有战队，方便调试 */}
                   {myTeams.map((team) => (
                     <SelectItem key={team._id} value={team._id as string}>
                       {team.name} {isTeamOwner(team) ? '(队长)' : ''}

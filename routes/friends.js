@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { protect } = require('../middleware/auth');
 const User = require('../models/User');
+const { escapeRegex } = require('../utils/regex');
 const Friendship = require('../models/Friendship');
 const { updateTaskProgress } = require('../utils/taskProgress');
 
@@ -10,7 +11,7 @@ const { updateTaskProgress } = require('../utils/taskProgress');
 // @access  Private
 router.get('/', protect, async (req, res) => {
   try {
-    console.log('获取好友列表 - 用户ID:', req.user._id);
+    if (process.env.DEBUG === 'true') console.log('获取好友列表 - 用户ID:', req.user._id);
     
     const friendships = await Friendship.find({
       $or: [
@@ -21,8 +22,10 @@ router.get('/', protect, async (req, res) => {
       .populate('requester', 'username avatar email')
       .sort({ createdAt: -1 });
 
-    console.log('找到的友谊关系:', friendships.length);
-    console.log('友谊关系详情:', friendships);
+    if (process.env.DEBUG === 'true') {
+      console.log('找到的友谊关系:', friendships.length);
+      console.log('友谊关系详情:', friendships);
+    }
 
     const friends = friendships.map(f => {
       const isRequester = f.requester._id.toString() === req.user._id.toString();
@@ -37,7 +40,7 @@ router.get('/', protect, async (req, res) => {
       };
     });
 
-    console.log('处理后的好友列表:', friends);
+    if (process.env.DEBUG === 'true') console.log('处理后的好友列表:', friends);
 
     res.json({
       success: true,
@@ -256,9 +259,10 @@ router.get('/requests/count', protect, async (req, res) => {
 // @access  Private
 router.get('/search', protect, async (req, res) => {
   try {
-    const { query } = req.query;
+    const { query: rawQuery } = req.query;
+    const query = escapeRegex(String(rawQuery || '').slice(0, 100));
 
-    if (!query || query.length < 2) {
+    if (!rawQuery || String(rawQuery).length < 2) {
       return res.status(400).json({ message: '搜索关键词至少2个字符' });
     }
 

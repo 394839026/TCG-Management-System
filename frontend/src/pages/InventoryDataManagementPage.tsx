@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useEffect } from 'react'
-import { proxiedImageUrl } from '@/lib/image'
+import { ProxiedCardImage } from '@/components/ProxiedCardImage'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -445,11 +445,7 @@ export function InventoryDataManagementPage() {
             <Card key={item.id} className="overflow-hidden card-hover group">
               <div className={`aspect-[3/4] bg-gradient-to-br ${item.gameType === 'rune' ? 'from-red-500/10 to-red-300/10' : item.gameType === 'shadowverse-evolve' ? 'from-purple-500/10 to-purple-300/10' : 'from-primary/10 to-accent/10'} relative overflow-hidden`}>
                 {item.images && item.images.length > 0 ? (
-                  <img
-                    src={proxiedImageUrl(item.images[0])}
-                    alt={item.itemName}
-                    className="w-full h-full object-contain"
-                  />
+                  <ProxiedCardImage src={item.images[0]} alt={item.itemName} className="w-full h-full" />
                 ) : (
                   <div className="absolute inset-0 flex items-center justify-center">
                     <span className="text-6xl opacity-20">🎴</span>

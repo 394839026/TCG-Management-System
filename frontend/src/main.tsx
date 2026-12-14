@@ -7,27 +7,39 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'sonner'
 import App from './App'
 import './index.css'
+import { initTheme } from './lib/theme'
+import { initCardLibrary } from './lib/image'
 
-// 创建React Query客户端 - 用于数据获取和缓存管理
-// 配置默认查询选项：5分钟过期时间，失败重试1次
+// 在渲染前同步恢复主题，避免刷新时先闪一帧标准风格
+initTheme()
+
+// 卡图映射表在模块加载阶段就开始拉取，但不 await：
+// 加载完成会广播 card-library-ready 通知展示组件；失败则静默走后端代理。
+// 首屏不再被这次静态资源请求阻塞。
+void initCardLibrary()
+
+// React Query 客户端：缓存 10 分钟 GC，窗口聚焦不强制刷新，
+// 4xx 属于确定性错误不做重试，structuralSharing 保持默认开启以减少无谓重渲染。
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 5 * 60 * 1000, // 数据5分钟后视为过期
-      retry: 1, // 查询失败时重试1次
+      staleTime: 5 * 60 * 1000,
+      gcTime: 10 * 60 * 1000,
+      refetchOnWindowFocus: false,
+      retry: (failureCount, error: any) => {
+        const status = error?.response?.status
+        if (typeof status === 'number' && status >= 400 && status < 500) return false
+        return failureCount < 1
+      },
+      structuralSharing: true,
     },
   },
 })
 
-// 渲染React应用到DOM
 ReactDOM.createRoot(document.getElementById('root')!).render(
-  // React严格模式 - 帮助检测潜在问题
   <React.StrictMode>
-    {/* React Query提供者 - 为整个应用提供数据查询能力 */}
     <QueryClientProvider client={queryClient}>
-      {/* 根组件 */}
       <App />
-      {/* Toast消息组件 - 显示全局通知消息 */}
       <Toaster position="top-right" richColors />
     </QueryClientProvider>
   </React.StrictMode>,

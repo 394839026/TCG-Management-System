@@ -157,7 +157,9 @@ const deckSchema = new mongoose.Schema({
 // 索引优化
 deckSchema.index({ owner: 1 });
 deckSchema.index({ game: 1, format: 1 });
-deckSchema.index({ isPublic: 1, createdAt: -1 });
+deckSchema.index({ isPublic: 1, createdAt: -1 }); // 公开广场：已有，勿重复添加
+// “我的卡组”按 owner + 公开状态 + 最近更新筛选
+deckSchema.index({ owner: 1, isPublic: 1, updatedAt: -1 });
 deckSchema.index({ name: 'text' });
 
 // 更新时间戳

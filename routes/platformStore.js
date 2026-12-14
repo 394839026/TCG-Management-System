@@ -4,6 +4,7 @@ const { protect, authorize } = require('../middleware/auth');
 const { withLock, rateLimit, redeemLimiter, executeTransaction, atomicUpdate } = require('../middleware/concurrencyControl');
 const PlatformStoreItem = require('../models/PlatformStoreItem');
 const PlatformStoreRedemption = require('../models/PlatformStoreRedemption');
+const { broadcast } = require('../utils/eventBus');
 const User = require('../models/User');
 const Team = require('../models/Team');
 const InventoryItem = require('../models/Inventory');
@@ -54,7 +55,9 @@ router.get('/', async (req, res) => {
       ]
     })
       .sort({ sortOrder: 1, createdAt: -1 })
-      .populate('inventoryItem');
+      .populate('inventoryItem')
+      .limit(500)
+      .lean();
 
     res.json({
       success: true,
@@ -73,7 +76,9 @@ router.get('/admin/all', protect, authorize('admin', 'superadmin'), async (req, 
   try {
     const items = await PlatformStoreItem.find()
       .sort({ sortOrder: 1, createdAt: -1 })
-      .populate('inventoryItem createdBy');
+      .populate('inventoryItem createdBy')
+      .limit(1000)
+      .lean();
 
     res.json({
       success: true,
@@ -202,6 +207,7 @@ router.delete('/:id', protect, authorize('admin', 'superadmin'), async (req, res
 
     await item.deleteOne();
 
+    broadcast({ type: 'delete', resource: 'platformStoreItem', id: req.params.id });
     res.json({
       success: true,
       message: '物品删除成功'
@@ -438,7 +444,9 @@ router.get('/redemptions/my', protect, async (req, res) => {
   try {
     const redemptions = await PlatformStoreRedemption.find({ userId: req.user._id })
       .sort({ createdAt: -1 })
-      .populate('storeItem userInventoryItem');
+      .populate('storeItem userInventoryItem')
+      .limit(200)
+      .lean();
 
     res.json({
       success: true,
@@ -676,7 +684,9 @@ router.get('/redemptions/team/:teamId', protect, async (req, res) => {
 
     const redemptions = await PlatformStoreRedemption.find({ teamId })
       .sort({ createdAt: -1 })
-      .populate('storeItem userInventoryItem');
+      .populate('storeItem userInventoryItem')
+      .limit(200)
+      .lean();
 
     res.json({
       success: true,

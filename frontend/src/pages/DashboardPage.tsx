@@ -12,6 +12,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { levelSystemService } from '@/services/levelSystem';
 import { authService } from '@/services/auth';
 import { toast } from 'sonner';
+import { AsyncState, PaginationInfo } from '@/components/common/AsyncState';
 
 export function DashboardPage() {
   const { user, setUser } = useAuth();
@@ -27,7 +28,7 @@ export function DashboardPage() {
   const totalCheckIns = user?.totalCheckIns || 0;
 
   // Fetch inventory stats
-  const { data: inventoryStats, isLoading, refetch } = useQuery({
+  const { data: inventoryStats, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['inventoryStats'],
     queryFn: () => inventoryService.getStats(),
     retry: 1,
@@ -35,7 +36,13 @@ export function DashboardPage() {
   });
 
   // Fetch recent activities
-  const { data: activitiesData } = useQuery({
+  const {
+    data: activitiesData,
+    isLoading: activitiesLoading,
+    isError: activitiesError,
+    error: activitiesErrorValue,
+    refetch: refetchActivities,
+  } = useQuery({
     queryKey: ['recentActivities'],
     queryFn: () => activityService.getRecent(),
     retry: 1,
@@ -115,7 +122,7 @@ export function DashboardPage() {
     },
     onError: (error: any) => {
       console.error('❌ 签到失败:', error);
-      toast.error(error.response?.data?.message || '签到失败');
+      toast.error(error.response?.data?.message || '签到失败，请重试');
     },
   });
 
@@ -180,7 +187,7 @@ export function DashboardPage() {
                 disabled={!canCheckIn || checkInMutation.isPending}
                 className="bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-600 hover:to-green-600"
               >
-                {checkInMutation.isPending ? '签到中...' : !canCheckIn ? '今日已签到' : '每日签到'}
+                {checkInMutation.isPending ? '处理中…' : !canCheckIn ? '今日已签到' : '每日签到'}
               </Button>
             </div>
           </div>
@@ -191,27 +198,35 @@ export function DashboardPage() {
       <div className="mb-2">
         <h3 className="text-sm text-muted-foreground">与昨日相比</h3>
       </div>
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat) => (
-          <Card key={stat.title} className="relative overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-br from-green-500 to-emerald-500 opacity-5" />
-            <CardHeader className="relative pb-2">
-              <div className="flex items-center justify-between">
-                <CardDescription>{stat.title}</CardDescription>
-                <stat.icon className="w-5 h-5 text-primary" />
-              </div>
-            </CardHeader>
-            <CardContent className="relative">
-              <div className="text-2xl font-bold">{isLoading ? '...' : stat.value}</div>
-              <p className={`text-sm mt-1 flex items-center gap-1 ${stat.isPositive ? 'text-green-600' : 'text-red-600'}`}>
-                <span className="text-muted-foreground">相对昨日：</span>
-                {stat.isPositive ? <TrendingUp className="w-4 h-4" /> : <TrendingUp className="w-4 h-4 rotate-180" />}
-                {stat.change}
-              </p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <AsyncState
+        loading={isLoading}
+        error={isError ? error : undefined}
+        retry={() => refetch()}
+        loadingLabel="正在加载库存统计..."
+        skeletonRows={2}
+      >
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+          {stats.map((stat) => (
+            <Card key={stat.title} className="relative overflow-hidden">
+              <div className="absolute inset-0 bg-gradient-to-br from-green-500 to-emerald-500 opacity-5" />
+              <CardHeader className="relative pb-2">
+                <div className="flex items-center justify-between">
+                  <CardDescription>{stat.title}</CardDescription>
+                  <stat.icon className="w-5 h-5 text-primary" />
+                </div>
+              </CardHeader>
+              <CardContent className="relative">
+                <div className="text-2xl font-bold">{stat.value}</div>
+                <p className={`text-sm mt-1 flex items-center gap-1 ${stat.isPositive ? 'text-green-600' : 'text-red-600'}`}>
+                  <span className="text-muted-foreground">相对昨日：</span>
+                  {stat.isPositive ? <TrendingUp className="w-4 h-4" /> : <TrendingUp className="w-4 h-4 rotate-180" />}
+                  {stat.change}
+                </p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </AsyncState>
 
       {/* Main content grid */}
       <div className="grid gap-6 lg:grid-cols-3">
@@ -222,24 +237,37 @@ export function DashboardPage() {
             <CardDescription>你最近的卡牌管理动态</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              {recentActivities.map((activity, index) => (
-                <div key={index} className="flex items-start gap-4 p-3 rounded-lg hover:bg-muted/50 transition-colors">
-                  <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    {activity.type === 'inventory' && <CreditCard className="w-5 h-5 text-primary" />}
-                    {activity.type === 'team' && <Users className="w-5 h-5 text-primary" />}
-                    {activity.type === 'trade' && <TrendingUp className="w-5 h-5 text-primary" />}
-                    {activity.type === 'deck' && <BookOpen className="w-5 h-5 text-primary" />}
-                    {activity.type === 'shop' && <Store className="w-5 h-5 text-primary" />}
+            <AsyncState
+              loading={activitiesLoading}
+              error={activitiesError ? activitiesErrorValue : undefined}
+              retry={() => refetchActivities()}
+              empty={recentActivities.length === 0}
+              emptyLabel="暂无最近活动"
+              loadingLabel="正在加载最近活动..."
+              skeletonRows={4}
+            >
+              <div className="space-y-4">
+                {recentActivities.map((activity, index) => (
+                  <div key={index} className="flex items-start gap-4 p-3 rounded-lg hover:bg-muted/50 transition-colors">
+                    <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                      {activity.type === 'inventory' && <CreditCard className="w-5 h-5 text-primary" />}
+                      {activity.type === 'team' && <Users className="w-5 h-5 text-primary" />}
+                      {activity.type === 'trade' && <TrendingUp className="w-5 h-5 text-primary" />}
+                      {activity.type === 'deck' && <BookOpen className="w-5 h-5 text-primary" />}
+                      {activity.type === 'shop' && <Store className="w-5 h-5 text-primary" />}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium">{activity.action}</p>
+                      <p className="text-sm text-muted-foreground truncate">{activity.item}</p>
+                    </div>
+                    <span className="text-xs text-muted-foreground whitespace-nowrap">{activity.time}</span>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium">{activity.action}</p>
-                    <p className="text-sm text-muted-foreground truncate">{activity.item}</p>
-                  </div>
-                  <span className="text-xs text-muted-foreground whitespace-nowrap">{activity.time}</span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+              <div className="mt-4 text-center">
+                <PaginationInfo page={1} pages={1} total={recentActivities.length} unit="条动态" />
+              </div>
+            </AsyncState>
           </CardContent>
         </Card>
 

@@ -48,5 +48,7 @@ const userTaskSchema = new mongoose.Schema({
 userTaskSchema.index({ userId: 1, taskId: 1, periodStart: 1 }, { unique: true });
 userTaskSchema.index({ userId: 1, status: 1 });
 userTaskSchema.index({ userId: 1, periodStart: 1 });
+// GET /api/tasks/my：userId 过滤 + createdAt 倒序
+userTaskSchema.index({ userId: 1, createdAt: -1 });
 
 module.exports = mongoose.model('UserTask', userTaskSchema);

@@ -3,9 +3,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { User, Palette, Bell, Copy, Check, Lock } from 'lucide-react'
+import { User, Palette, Bell, Copy, Check, Lock, LayoutGrid, Sparkles, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
+import { authService } from '@/services/auth'
+import { useTheme, setTheme } from '@/lib/theme'
 
 export function SettingsPage() {
   const [activeTab, setActiveTab] = useState<'profile' | 'appearance' | 'notifications'>('profile')
@@ -14,10 +16,28 @@ export function SettingsPage() {
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [isChangingPassword, setIsChangingPassword] = useState(false)
-  const { user, changePassword } = useAuth()
+  const [profileName, setProfileName] = useState(user?.username || '')
+  const [profileBio, setProfileBio] = useState(user?.bio || '')
+  const [isSaving, setIsSaving] = useState(false)
+  const { user, changePassword, setUser } = useAuth()
+  const theme = useTheme()
 
-  const handleSave = () => {
-    toast.success('设置已保存')
+  const handleSave = async () => {
+    if (isSaving) return
+    if (!profileName.trim() || profileName.trim().length < 3) {
+      toast.error('用户名至少需要3个字符')
+      return
+    }
+    setIsSaving(true)
+    try {
+      const res = await authService.updateProfile({ username: profileName.trim(), bio: profileBio })
+      if (res.success && res.data) setUser({ ...(user || {}), ...res.data } as typeof user)
+      toast.success('设置已保存')
+    } catch (e: any) {
+      toast.error(e?.response?.data?.message || e?.response?.data?.errors?.[0]?.msg || '保存失败，请稍后重试')
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const handleCopyUid = () => {
@@ -132,14 +152,31 @@ export function SettingsPage() {
                   </Badge>
                 </div>
               </div>
+              <div className="rounded-lg border bg-muted/30 p-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                  <span className="text-sm font-medium">交易信誉</span>
+                </div>
+                {user?.reputation?.count ? (
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+                    <span>平均 <strong className="text-foreground">{user.reputation.average.toFixed(1)}</strong> 星</span>
+                    <span>好评率 <strong className="text-foreground">{user.reputation.positiveRate}%</strong></span>
+                    <span>{user.reputation.count} 条评价</span>
+                    <span>{user.reputation.dealCount} 笔成交</span>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">暂无信誉记录。完成线下交易并互评后，这里会显示你的信用。</p>
+                )}
+              </div>
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
                   <label className="text-sm font-medium">用户名</label>
-                  <Input defaultValue={user?.username || '玩家123'} />
+                  <Input value={profileName} onChange={e => setProfileName(e.target.value)} placeholder="玩家123" />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium">邮箱</label>
-                  <Input type="email" defaultValue={user?.email || 'player@example.com'} />
+                  <Input type="email" value={user?.email || ''} readOnly className="opacity-70 cursor-not-allowed" />
+                  <p className="text-xs text-muted-foreground">邮箱暂不支持自行修改，如需变更请联系管理员</p>
                 </div>
               </div>
               <div className="space-y-2">
@@ -147,10 +184,11 @@ export function SettingsPage() {
                 <textarea
                   className="w-full min-h-[100px] rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                   placeholder="介绍一下自己..."
-                  defaultValue={user?.bio || '热爱集换式卡牌游戏的玩家'}
+                  value={profileBio}
+                  onChange={e => setProfileBio(e.target.value)}
                 />
               </div>
-              <Button onClick={handleSave}>保存更改</Button>
+              <Button onClick={handleSave} disabled={isSaving}>{isSaving ? '保存中...' : '保存更改'}</Button>
             </CardContent>
           </Card>
 
@@ -211,19 +249,30 @@ export function SettingsPage() {
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="space-y-3">
-              <label className="text-sm font-medium">主题模式</label>
+              <label className="text-sm font-medium">主题风格</label>
+              <p className="text-xs text-muted-foreground">切换后全站生效，并自动记住你的选择。</p>
               <div className="grid grid-cols-2 gap-4">
                 <button
-                  onClick={() => document.documentElement.classList.remove('dark')}
-                  className="p-4 rounded-lg border-2 border-primary bg-card hover:bg-accent transition-colors"
+                  onClick={() => setTheme('classic')}
+                  className={`p-4 rounded-lg border-2 transition-all flex flex-col items-center gap-2 ${
+                    theme === 'classic'
+                      ? 'border-primary bg-primary/10 shadow-md'
+                      : 'border-border bg-card hover:bg-accent'
+                  }`}
                 >
-                  <div className="text-center font-medium">浅色模式</div>
+                  <LayoutGrid className="w-6 h-6 text-primary" />
+                  <div className="text-center font-medium">标准风格</div>
                 </button>
                 <button
-                  onClick={() => document.documentElement.classList.add('dark')}
-                  className="p-4 rounded-lg border-2 border-border bg-card hover:bg-accent transition-colors"
+                  onClick={() => setTheme('guild')}
+                  className={`p-4 rounded-lg border-2 transition-all flex flex-col items-center gap-2 ${
+                    theme === 'guild'
+                      ? 'border-pink-400 bg-gradient-to-br from-pink-50 to-violet-50 shadow-md'
+                      : 'border-border bg-card hover:bg-accent'
+                  }`}
                 >
-                  <div className="text-center font-medium">深色模式</div>
+                  <Sparkles className="w-6 h-6 text-pink-500" />
+                  <div className="text-center font-medium">Q版糖果风格</div>
                 </button>
               </div>
             </div>

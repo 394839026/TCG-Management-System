@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { proxiedImageUrl } from '@/lib/image'
+import { ProxiedCardImage } from '@/components/ProxiedCardImage'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -522,7 +522,7 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search className="w-4 h-4 absolute left-2 top-2.5 text-muted-foreground" />
-              <Input className="pl-8 w-52" placeholder="搜索卡牌 / 编号" value={search} onChange={e => setSearch(e.target.value)} />
+              <Input className="pl-8 w-52" placeholder="搜索卡牌 / 编号 / 描述" title="支持描述关键词，例如：描述:疾驰" value={search} onChange={e => setSearch(e.target.value)} />
             </div>
             <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="h-9 rounded-md border border-border bg-background px-2 text-sm">
               {TYPE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -589,7 +589,7 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
                   >
                     <button type="button" onClick={() => setDetailCard(card)} className="w-12 h-16 shrink-0 overflow-hidden rounded bg-muted flex items-center justify-center">
                       {card.images?.[0]
-                        ? <img src={proxiedImageUrl(card.images[0])} alt={card.itemName} loading="lazy" decoding="async" onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }} className="object-cover w-full h-full" />
+                        ? <ProxiedCardImage src={card.images[0]} alt={card.itemName} className="object-cover w-full h-full" />
                         : <span className="text-[10px] text-muted-foreground">无图</span>}
                     </button>
                     <div className="min-w-0 flex-1">
@@ -641,7 +641,7 @@ export function DeckBuilderWizard({ deck, onDone, onCancel }: Props) {
           </DialogHeader>
           {detailCard && (
             <div className="space-y-3">
-              {detailCard.images?.[0] && <img src={proxiedImageUrl(detailCard.images[0])} alt={detailCard.itemName} loading="lazy" decoding="async" onError={(e) => { const img = e.currentTarget; if (!img.src.endsWith('/card-placeholder.svg')) img.src = '/card-placeholder.svg' }} className="mx-auto max-h-72 rounded-lg object-contain" />}
+              {detailCard.images?.[0] && <div className="mx-auto max-h-72"><ProxiedCardImage src={detailCard.images[0]} alt={detailCard.itemName} className="rounded-lg" /></div>}
               <div className="flex flex-wrap gap-2 text-sm">
                 <Badge variant="outline">费用 {detailCard.manaCost ?? 0}</Badge>
                 {detailCard.cardProperty && <Badge>{detailCard.cardProperty}</Badge>}

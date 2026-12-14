@@ -191,7 +191,7 @@ export function ShopsPage() {
                   <div className="flex items-start gap-4">
                     <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center overflow-hidden">
                       {shop.logo ? (
-                        <img src={shop.logo} alt={shop.name} className="w-full h-full object-cover" />
+                        <img src={shop.logo} alt={shop.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                       ) : (
                         getShopTypeIcon(shop.type || 'physical')
                       )}

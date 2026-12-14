@@ -80,7 +80,7 @@ export function FriendsPage() {
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
                 {friendUser?.avatar ? (
-                  <img src={friendUser.avatar} alt={friendUser.username || '用户'} className="w-full h-full rounded-full object-cover" />
+                  <img src={friendUser.avatar} alt={friendUser.username || '用户'} className="w-full h-full rounded-full object-cover" loading="lazy" decoding="async" />
                 ) : (
                   <User className="w-6 h-6 text-primary" />
                 )}
@@ -121,7 +121,7 @@ export function FriendsPage() {
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
                 {request.from?.avatar ? (
-                  <img src={request.from.avatar} alt={request.from.username || '用户'} className="w-full h-full rounded-full object-cover" />
+                  <img src={request.from.avatar} alt={request.from.username || '用户'} className="w-full h-full rounded-full object-cover" loading="lazy" decoding="async" />
                 ) : (
                   <User className="w-6 h-6 text-primary" />
                 )}
@@ -163,7 +163,7 @@ export function FriendsPage() {
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
                 {user.avatar ? (
-                  <img src={user.avatar} alt={user.username} className="w-full h-full rounded-full object-cover" />
+                  <img src={user.avatar} alt={user.username} className="w-full h-full rounded-full object-cover" loading="lazy" decoding="async" />
                 ) : (
                   <User className="w-6 h-6 text-primary" />
                 )}

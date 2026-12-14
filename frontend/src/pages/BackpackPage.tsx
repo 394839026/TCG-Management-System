@@ -324,6 +324,8 @@ export function BackpackPage() {
                               <img
                                 src={item.storeItemId.image}
                                 alt={item.storeItemId.itemName}
+                                loading="lazy"
+                                decoding="async"
                                 className="w-12 h-12 rounded object-cover"
                               />
                             ) : (

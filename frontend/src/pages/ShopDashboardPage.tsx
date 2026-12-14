@@ -8,7 +8,7 @@ import { shopService, Shop, ShopType } from '@/services/api';
 import { formatCurrency } from '@/lib/utils';
 import { BarChart as ReBarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { useAuth } from '@/contexts/AuthContext';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { OrderDialog } from '@/components/shops/OrderDialog';
 
 const getShopTypeLabel = (type: ShopType) => {
@@ -91,6 +91,17 @@ export function ShopDashboardPage() {
   });
 
   const shop: Shop = shopData?.data || {} as Shop;
+  // 店主页填的网址可能带 javascript: 等危险协议，渲染前做白名单校验；非法值只显示纯文本。
+  const safeWebsite = useMemo(() => {
+    const raw = shop?.contactInfo?.website;
+    if (!raw) return null;
+    try {
+      const parsed = new URL(raw);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : null;
+    } catch {
+      return null;
+    }
+  }, [shop?.contactInfo?.website]);
   
   // 自动设置第一个货架为激活状态
   useEffect(() => {
@@ -142,7 +153,7 @@ export function ShopDashboardPage() {
           <div className="flex items-center gap-4">
             <div className="w-16 h-16 rounded-lg bg-primary/10 flex items-center justify-center overflow-hidden">
               {shop.logo ? (
-                <img src={shop.logo} alt={shop.name} className="w-full h-full object-cover" />
+                <img src={shop.logo} alt={shop.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
               ) : (
                 getShopTypeIcon(shop.type || 'physical')
               )}
@@ -210,7 +221,9 @@ export function ShopDashboardPage() {
               )}
               {shop.contactInfo?.website && (
                 <div className="flex items-center gap-2 text-muted-foreground">
-                  <span className="font-medium">网站:</span> <a href={shop.contactInfo.website} className="text-primary hover:underline" target="_blank">{shop.contactInfo.website}</a>
+                  <span className="font-medium">网站:</span> {safeWebsite
+                    ? <a href={safeWebsite} className="text-primary hover:underline" target="_blank" rel="noopener noreferrer">{shop.contactInfo.website}</a>
+                    : <span title="网站地址无效">{shop.contactInfo.website}</span>}
                 </div>
               )}
               {shop.contactInfo?.socialMedia?.wechat && (

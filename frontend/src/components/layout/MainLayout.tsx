@@ -7,10 +7,14 @@ import { Button } from '@/components/ui/button'
 import { ExternalLink } from 'lucide-react'
 import { MusicPlayer } from '../MusicPlayer'
 import { useResponsive } from '@/hooks/useResponsive'
+import { useRealtimeSync } from '@/hooks/useRealtimeSync'
 
 // 主布局组件
 export function MainLayout() {
   const { sidebarCollapsed, setSidebarCollapsed, isMobile, isTablet } = useResponsive()
+
+  // 订阅后端实时事件：后台删除数据后自动失效本端缓存，无需刷新
+  useRealtimeSync()
   
   return (
     // 主容器 - 最小高度占满屏幕

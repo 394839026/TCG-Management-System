@@ -1,12 +1,12 @@
-import { Bell, Moon, Sun, User, LogOut, Coins, Award, Menu } from 'lucide-react'
+import { Bell, Sparkles, LayoutGrid, User, LogOut, Coins, Award, Menu } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/contexts/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import { friendService, messageService, notificationService } from '@/services/api'
 import { useResponsive } from '@/hooks/useResponsive'
+import { useTheme, setTheme } from '@/lib/theme'
 
 interface HeaderProps {
   title?: string
@@ -14,7 +14,7 @@ interface HeaderProps {
 }
 
 export function Header({ title, onMenuToggle }: HeaderProps) {
-  const [isDark, setIsDark] = useState(false)
+  const theme = useTheme()
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const { isMobile } = useResponsive()
@@ -47,11 +47,6 @@ export function Header({ title, onMenuToggle }: HeaderProps) {
     navigate('/messages')
   }
 
-  const toggleTheme = () => {
-    setIsDark(!isDark)
-    document.documentElement.classList.toggle('dark')
-  }
-
   const handleLogout = () => {
     logout()
     navigate('/login')
@@ -79,13 +74,19 @@ export function Header({ title, onMenuToggle }: HeaderProps) {
         </div>
 
         <div className="flex items-center gap-3">
+          {/* 主题切换：标准风格 ↔ Q版糖果风格 */}
           <Button
             variant="ghost"
             size="icon"
-            onClick={toggleTheme}
-            className="rounded-full"
+            onClick={() => setTheme(theme === 'guild' ? 'classic' : 'guild')}
+            title={theme === 'guild' ? '切换到标准风格' : '切换到Q版糖果风格'}
+            className={`rounded-full transition-all ${
+              theme === 'guild'
+                ? 'bg-gradient-to-br from-pink-400 to-violet-500 text-white shadow-md hover:from-pink-500 hover:to-violet-600'
+                : ''
+            }`}
           >
-            {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+            {theme === 'guild' ? <Sparkles className="w-5 h-5" /> : <LayoutGrid className="w-5 h-5" />}
           </Button>
 
           <Button 

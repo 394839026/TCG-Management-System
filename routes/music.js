@@ -5,6 +5,7 @@ const router = express.Router();
 const Music = require('../models/Music');
 const { upload, handleUploadError } = require('../middleware/upload');
 const { protect, authorize } = require('../middleware/auth');
+const { broadcast } = require('../utils/eventBus');
 const path = require('path');
 const fs = require('fs');
 
@@ -13,7 +14,9 @@ router.get('/list', protect, async (req, res) => {
   try {
     const musicList = await Music.find({ isActive: true })
       .sort({ sortOrder: 1, createdAt: -1 })
-      .populate('uploadedBy', 'username');
+      .populate('uploadedBy', 'username')
+      .limit(200)
+      .lean();
     
     res.json({
       success: true,
@@ -30,7 +33,9 @@ router.get('/admin/list', protect, authorize('admin', 'superadmin'), async (req,
   try {
     const musicList = await Music.find()
       .sort({ createdAt: -1 })
-      .populate('uploadedBy', 'username');
+      .populate('uploadedBy', 'username')
+      .limit(500)
+      .lean();
     
     res.json({
       success: true,
@@ -87,14 +92,15 @@ router.delete('/:id', protect, authorize('admin', 'superadmin'), async (req, res
       return res.status(404).json({ success: false, message: '音乐不存在' });
     }
 
-    // 删除文件
-    const filePath = path.join(__dirname, '../public', music.filePath);
+    // 删除文件：filePath 来自数据库，强制限定在 music 目录并取 basename，避免脏数据造成路径穿越
+    const filePath = path.join(__dirname, '../public/uploads/music', path.basename(music.filePath || ''));
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
     }
 
     await Music.findByIdAndDelete(req.params.id);
 
+    broadcast({ type: 'delete', resource: 'music', id: req.params.id });
     res.json({
       success: true,
       message: '音乐删除成功'

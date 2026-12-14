@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { bountyService, type Bounty } from '@/services/api'
 import { authService } from '@/services/auth'
+import { useTheme } from '@/lib/theme'
 import { useAuth } from '@/contexts/AuthContext'
 import { toast } from 'sonner'
 import { CardNameAutocomplete, type CardMatch } from '@/components/common/CardNameAutocomplete'
@@ -36,9 +37,9 @@ interface PublishForm {
   cardNo: string
   gameType: string
   condition: string
-  quantity: number
+  quantity: number | ''
   currency: 'coins' | 'points'
-  amount: number
+  amount: number | ''
 }
 
 interface BatchItem {
@@ -46,27 +47,53 @@ interface BatchItem {
   cardNo: string
   gameType: string
   condition: string
-  quantity: number
-  unitReward: number
+  quantity: number | ''
+  unitReward: number | ''
 }
 
-const emptyBatchItem: BatchItem = { cardName: '', cardNo: '', gameType: 'rune', condition: '', quantity: 1, unitReward: 1 }
+// 游戏选项：value 存内部代号（供卡牌自动匹配过滤），显示中文
+const BOUNTY_GAME_OPTIONS = [
+  { value: 'rune', label: '符文战场' },
+  { value: 'shadowverse-evolve', label: '影之诗进化对决' },
+  { value: 'digimon', label: '数码宝贝' },
+  { value: 'pokemon', label: '宝可梦' },
+  { value: 'other', label: '其他' },
+]
+
+// 「其他」在游戏库中无对应 gameType，自动匹配时转为空值以查全部卡池
+const matchGameType = (g: string) => (g === 'other' ? '' : g)
+
+// 除「币种」「游戏」下拉框外，所有输入框初始为空、只显示提示词（placeholder）
+const emptyBatchItem: BatchItem = { cardName: '', cardNo: '', gameType: '', condition: '', quantity: '', unitReward: '' }
 
 const emptyForm: PublishForm = {
-  title: '', description: '', cardName: '', cardNo: '', gameType: 'rune',
-  condition: '', quantity: 1, currency: 'coins', amount: 0,
+  title: '', description: '', cardName: '', cardNo: '', gameType: '',
+  condition: '', quantity: '', currency: 'coins', amount: '',
 }
 
 const formatReward = (currency?: string, amount?: number) =>
   `${currency === 'points' ? '积分' : '星币'} ${amount ?? 0}`
 
+// 求购卡名：加粗 + 品牌紫，数据库卡牌（带编号）额外显示编号徽章
+const WantedCardName = ({ name, cardNo }: { name?: string; cardNo?: string }) => (
+  <span className="inline-flex items-center gap-1.5 flex-wrap">
+    <span className="font-bold text-violet-700 text-[0.95em]">{name || '未指定卡牌'}</span>
+    {cardNo && (
+      <Badge variant="outline" className="border-violet-300 bg-violet-50 text-violet-600 text-[11px] font-semibold px-1.5 py-0">
+        编号 {cardNo}
+      </Badge>
+    )}
+  </span>
+)
+
 const BountyCard = ({
-  bounty, onAccept, onSubmitProof, onClaim,
+  bounty, onAccept, onSubmitProof, onClaim, guild = false,
 }: {
   bounty: Bounty
   onAccept: (bounty: Bounty, itemIndex?: number) => void
   onSubmitProof: (bounty: Bounty, submissionId?: string) => void
   onClaim: (bounty: Bounty) => void
+  guild?: boolean
 }) => {
   const progress = bounty.userProgress?.progress || 0
   const target = bounty.target?.value || 1
@@ -83,7 +110,7 @@ const BountyCard = ({
   const currency = bounty.escrow?.currency
 
   return (
-    <Card className="transition-all duration-300 hover:shadow-lg">
+    <Card className={`transition-all duration-300 hover:shadow-lg ${guild ? 'guild-scroll' : ''}`}>
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-3">
@@ -113,9 +140,10 @@ const BountyCard = ({
                 {shares.map((item) => (
                   <div key={item.index} className="flex items-center justify-between gap-2 text-sm flex-wrap">
                     <div>
-                      <span className="font-medium">{item.cardName || '未指定卡牌'}</span>
-                      <span className="ml-2 text-gray-500">
-                        {item.cardNo ? `编号 ${item.cardNo} · ` : ''}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <WantedCardName name={item.cardName} cardNo={item.cardNo} />
+                      </div>
+                      <span className="text-gray-500">
                         {item.quantity} 份 · 每份 {formatReward(currency, item.unitReward)}
                       </span>
                       <div className="text-xs text-gray-500">已接取 {item.taken} · 已完成 {item.completed} · 剩余 {item.remaining}</div>
@@ -134,8 +162,10 @@ const BountyCard = ({
                   {userShares.map((share) => (
                     <div key={share._id} className="flex items-center justify-between gap-2 border rounded-lg px-3 py-2 text-sm">
                       <div>
-                        <span className="font-medium">{shares[share.itemIndex || 0]?.cardName || `条目 ${(share.itemIndex || 0) + 1}`}</span>
-                        <span className="ml-2 text-gray-500">{getStatusLabel(share.status)} · {formatReward(share.currency || currency, share.shareReward)}</span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <WantedCardName name={shares[share.itemIndex || 0]?.cardName || `条目 ${(share.itemIndex || 0) + 1}`} cardNo={shares[share.itemIndex || 0]?.cardNo} />
+                        </div>
+                        <span className="text-gray-500">{getStatusLabel(share.status)} · {formatReward(share.currency || currency, share.shareReward)}</span>
                         {share.note && <div className="text-xs text-gray-500">凭证：{share.note}</div>}
                       </div>
                       {['accepted', 'rejected'].includes(share.status) && (
@@ -154,9 +184,11 @@ const BountyCard = ({
 
           {isBuyout && bounty.buyout && (
             <div className="rounded-lg border border-purple-200 bg-purple-50/60 p-3 text-sm space-y-1">
-              <div className="font-medium text-purple-800">求购：{bounty.buyout.cardName || '未指定卡牌'}</div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="font-medium text-purple-800">求购：</span>
+                <WantedCardName name={bounty.buyout.cardName} cardNo={bounty.buyout.cardNo} />
+              </div>
               <div className="text-gray-600">
-                {bounty.buyout.cardNo && <>编号 {bounty.buyout.cardNo} · </>}
                 {bounty.buyout.gameType && <>游戏 {bounty.buyout.gameType} · </>}
                 数量 {bounty.buyout.quantity || 1}
               </div>
@@ -222,6 +254,7 @@ export function BountiesPage() {
   const isAdmin = user?.role === 'admin' || user?.role === 'superadmin'
   const queryClient = useQueryClient()
   const [publishOpen, setPublishOpen] = useState(false)
+  const theme = useTheme() // 悬赏令样式并入全站主题（标准风格 / Q版糖果风格）
   const [publishMode, setPublishMode] = useState<'single' | 'batch'>('single')
   const [form, setForm] = useState<PublishForm>(emptyForm)
   const [batchItems, setBatchItems] = useState<BatchItem[]>([{ ...emptyBatchItem }])
@@ -278,6 +311,7 @@ export function BountiesPage() {
   }
 
   const batchTotal = batchItems.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unitReward) || 0), 0)
+  const guildBoardClass = theme === 'guild' ? 'guild-board' : ''
 
   const publishMutation = useMutation({
     mutationFn: () => publishMode === 'batch'
@@ -421,13 +455,13 @@ export function BountiesPage() {
             <TabsTrigger value="published">我发布的 ({published.length})</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="available" className="space-y-4">
+          <TabsContent value="available" className={`space-y-4 ${guildBoardClass}`}>
             {availableBounties.length === 0 ? (
-              <Card><CardContent className="p-8 text-center text-gray-500">暂无可接取的悬赏令</CardContent></Card>
+              <Card className={theme === 'guild' ? 'guild-scroll' : ''}><CardContent className="p-8 text-center text-gray-500">暂无可接取的悬赏令</CardContent></Card>
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {availableBounties.map(b => (
-                  <BountyCard key={b._id} bounty={b}
+                  <BountyCard key={b._id} bounty={b} guild={theme === 'guild'}
                     onAccept={(bounty, itemIndex) => acceptMutation.mutate({ bountyId: bounty._id, itemIndex })}
                     onSubmitProof={openProof} onClaim={b => claimMutation.mutate(b._id)} />
                 ))}
@@ -435,13 +469,13 @@ export function BountiesPage() {
             )}
           </TabsContent>
 
-          <TabsContent value="active" className="space-y-4">
+          <TabsContent value="active" className={`space-y-4 ${guildBoardClass}`}>
             {activeBounties.length === 0 ? (
-              <Card><CardContent className="p-8 text-center text-gray-500">暂无进行中的悬赏令</CardContent></Card>
+              <Card className={theme === 'guild' ? 'guild-scroll' : ''}><CardContent className="p-8 text-center text-gray-500">暂无进行中的悬赏令</CardContent></Card>
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {activeBounties.map(b => (
-                  <BountyCard key={b._id} bounty={b}
+                  <BountyCard key={b._id} bounty={b} guild={theme === 'guild'}
                     onAccept={(bounty, itemIndex) => acceptMutation.mutate({ bountyId: bounty._id, itemIndex })}
                     onSubmitProof={openProof} onClaim={b => claimMutation.mutate(b._id)} />
                 ))}
@@ -449,26 +483,26 @@ export function BountiesPage() {
             )}
           </TabsContent>
 
-          <TabsContent value="completed" className="space-y-4">
+          <TabsContent value="completed" className={`space-y-4 ${guildBoardClass}`}>
             {completedBounties.length === 0 ? (
-              <Card><CardContent className="p-8 text-center text-gray-500">暂无已完成的悬赏令</CardContent></Card>
+              <Card className={theme === 'guild' ? 'guild-scroll' : ''}><CardContent className="p-8 text-center text-gray-500">暂无已完成的悬赏令</CardContent></Card>
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {completedBounties.map(b => (
-                  <BountyCard key={b._id} bounty={b} onAccept={(bounty, itemIndex) => acceptMutation.mutate({ bountyId: bounty._id, itemIndex })} onSubmitProof={openProof} onClaim={b => claimMutation.mutate(b._id)} />
+                  <BountyCard key={b._id} bounty={b} guild={theme === 'guild'} onAccept={(bounty, itemIndex) => acceptMutation.mutate({ bountyId: bounty._id, itemIndex })} onSubmitProof={openProof} onClaim={b => claimMutation.mutate(b._id)} />
                 ))}
               </div>
             )}
           </TabsContent>
 
-          <TabsContent value="published" className="space-y-4">
+          <TabsContent value="published" className={`space-y-4 ${guildBoardClass}`}>
             {published.length === 0 ? (
-              <Card><CardContent className="p-8 text-center text-gray-500">你还没有发布过买取悬赏</CardContent></Card>
+              <Card className={theme === 'guild' ? 'guild-scroll' : ''}><CardContent className="p-8 text-center text-gray-500">你还没有发布过买取悬赏</CardContent></Card>
             ) : published.map((b: any) => {
               const total = b.escrow?.amount || 0
               const refunded = b.escrow?.refundedAmount || 0
               return (
-                <Card key={b._id}>
+                <Card key={b._id} className={theme === 'guild' ? 'guild-scroll' : ''}>
                   <CardHeader>
                     <div className="flex items-start justify-between gap-3 flex-wrap">
                       <div>
@@ -477,11 +511,19 @@ export function BountiesPage() {
                           <Badge variant={b.isActive ? 'default' : 'secondary'}>{b.isActive ? '招募中' : '已结束'}</Badge>
                           {b.type === 'batch' && <Badge variant="outline">批量买取</Badge>}
                         </CardTitle>
-                        <CardDescription>
-                          {b.type === 'batch'
-                            ? `${(b.shareStats || []).length} 种卡 · 托管 ${formatReward(b.escrow?.currency, total)}`
-                            : `求购 ${b.buyout?.cardName || '未指定'} · 托管 ${formatReward(b.escrow?.currency, total)}`}
-                          {refunded > 0 && <> · 已退 {formatReward(b.escrow?.currency, refunded)}</>}
+                        <CardDescription className="space-y-1">
+                          {b.type === 'batch' ? (
+                            <div>{(b.shareStats || []).length} 种卡 · 托管 {formatReward(b.escrow?.currency, total)}</div>
+                          ) : (
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span>求购</span>
+                              <WantedCardName name={b.buyout?.cardName} cardNo={b.buyout?.cardNo} />
+                            </div>
+                          )}
+                          <div>
+                            托管 {formatReward(b.escrow?.currency, total)}
+                            {refunded > 0 && <> · 已退 {formatReward(b.escrow?.currency, refunded)}</>}
+                          </div>
                         </CardDescription>
                       </div>
                       {b.isActive && refunded < total && (
@@ -491,9 +533,12 @@ export function BountiesPage() {
                   </CardHeader>
                   <CardContent className="space-y-2">
                     {b.type === 'batch' && (b.shareStats || []).map((item: any) => (
-                      <div key={item.index} className="rounded-md bg-muted/50 px-3 py-2 text-sm">
-                        {item.cardName || '未指定卡牌'} · 每份 {formatReward(b.escrow?.currency, item.unitReward)} ·
-                        已接取 {item.taken}/{item.quantity} · 已完成 {item.completed}
+                      <div key={item.index} className="rounded-md bg-muted/50 px-3 py-2 text-sm space-y-1">
+                        <WantedCardName name={item.cardName} cardNo={item.cardNo} />
+                        <div className="text-gray-500">
+                          每份 {formatReward(b.escrow?.currency, item.unitReward)} ·
+                          已接取 {item.taken}/{item.quantity} · 已完成 {item.completed}
+                        </div>
                       </div>
                     ))}
                     {(b.participants || []).length === 0 && <p className="text-sm text-gray-500">暂无参与者</p>}
@@ -504,7 +549,8 @@ export function BountiesPage() {
                           <span className="ml-2 text-gray-500">{getStatusLabel(p.status)}</span>
                           {b.type === 'batch' && (
                             <span className="ml-2 text-gray-500">
-                              {b.shareStats?.[p.itemIndex || 0]?.cardName || `条目 ${(p.itemIndex || 0) + 1}`} · {formatReward(p.currency, p.shareReward)}
+                              <WantedCardName name={b.shareStats?.[p.itemIndex || 0]?.cardName || `条目 ${(p.itemIndex || 0) + 1}`} cardNo={b.shareStats?.[p.itemIndex || 0]?.cardNo} />
+                              {' · '}{formatReward(p.currency, p.shareReward)}
                             </span>
                           )}
                           {p.note && <div className="text-gray-500">凭证：{p.note}</div>}
@@ -565,7 +611,7 @@ export function BountiesPage() {
                     <label className="text-sm font-medium">卡牌名称</label>
                     <CardNameAutocomplete
                       value={form.cardName}
-                      gameType={form.gameType}
+                      gameType={matchGameType(form.gameType)}
                       onChange={v => setForm(prev => ({ ...prev, cardName: v }))}
                       onSelect={(card: CardMatch) => setForm(prev => ({
                         ...prev, cardName: card.itemName, cardNo: card.itemNo,
@@ -574,14 +620,26 @@ export function BountiesPage() {
                     />
                   </div>
                   {field('cardNo', '卡牌编号')}
-                  {field('gameType', '游戏', 'rune')}
+                  <div className="space-y-1">
+                    <label className="text-sm font-medium">游戏</label>
+                    <select
+                      value={form.gameType}
+                      onChange={e => setForm(prev => ({ ...prev, gameType: e.target.value }))}
+                      className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    >
+                      <option value="">选择游戏</option>
+                      {BOUNTY_GAME_OPTIONS.map(opt => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label className="text-sm font-medium">数量</label>
-                    <Input type="number" min={1} value={form.quantity} onChange={e => setForm(prev => ({ ...prev, quantity: Number(e.target.value) || 1 }))} />
+                    <Input type="number" min={1} placeholder="需求份数" value={form.quantity} onChange={e => setForm(prev => ({ ...prev, quantity: e.target.value === '' ? '' : Number(e.target.value) }))} />
                   </div>
-                  {field('amount', '赏金数量', '0')}
+                  {field('amount', '赏金数量', '每份赏金')}
                 </div>
               </>
             ) : (
@@ -606,7 +664,7 @@ export function BountiesPage() {
                       <CardNameAutocomplete
                         placeholder="卡牌名称（自动匹配）"
                         value={item.cardName}
-                        gameType={item.gameType}
+                        gameType={matchGameType(item.gameType)}
                         onChange={v => updateBatchItem(index, 'cardName', v)}
                         onSelect={(card: CardMatch) => setBatchItems(prev => prev.map((it, i) => i === index ? {
                           ...it, cardName: card.itemName, cardNo: card.itemNo,
@@ -614,9 +672,18 @@ export function BountiesPage() {
                         } : it))}
                       />
                       <Input placeholder="卡牌编号" value={item.cardNo} onChange={e => updateBatchItem(index, 'cardNo', e.target.value)} />
-                      <Input placeholder="游戏，如 rune" value={item.gameType} onChange={e => updateBatchItem(index, 'gameType', e.target.value)} />
-                      <Input type="number" min={1} max={50} placeholder="需求份数" value={item.quantity} onChange={e => updateBatchItem(index, 'quantity', Number(e.target.value) || 1)} />
-                      <Input type="number" min={1} placeholder="每份赏金" value={item.unitReward} onChange={e => updateBatchItem(index, 'unitReward', Number(e.target.value) || 1)} />
+                      <select
+                        value={item.gameType}
+                        onChange={e => updateBatchItem(index, 'gameType', e.target.value)}
+                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                      >
+                        <option value="">选择游戏</option>
+                        {BOUNTY_GAME_OPTIONS.map(opt => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                      <Input type="number" min={1} max={50} placeholder="需求份数" value={item.quantity} onChange={e => updateBatchItem(index, 'quantity', e.target.value === '' ? '' : Number(e.target.value))} />
+                      <Input type="number" min={1} placeholder="每份赏金" value={item.unitReward} onChange={e => updateBatchItem(index, 'unitReward', e.target.value === '' ? '' : Number(e.target.value))} />
                     </div>
                   </div>
                 ))}

@@ -3,6 +3,7 @@ const { parsePagination } = require('../utils/pagination');
 const router = express.Router();
 const { protect } = require('../middleware/auth');
 const abac = require('../middleware/abac');
+const { broadcast } = require('../utils/eventBus');
 const Deck = require('../models/Deck');
 const UserInventory = require('../models/UserInventory');
 const InventoryItem = require('../models/Inventory');
@@ -12,7 +13,15 @@ const UserTask = require('../models/UserTask');
 const { body, validationResult } = require('express-validator');
 
 const { getPeriodStart, getPeriodEnd, updateTaskProgress } = require('../utils/taskProgress');
-const { isSveLinkageSet, getSveLinkageSets } = require('../utils/constants');
+const { isSveLinkageSet, getSveLinkageSets, SVE_LINKAGE_PROFESSIONS } = require('../utils/constants');
+
+// 私密卡组的只读/互动访问边界：仅所有者与管理层可见，避免通过 ID 枚举读取卡组内容
+function canAccessDeck(deck, user) {
+  if (!deck) return false;
+  if (deck.isPublic) return true;
+  if (deck.owner && deck.owner.toString() === user._id.toString()) return true;
+  return user.role === 'admin' || user.role === 'superadmin';
+}
 
 // 影之诗进化对决构筑校验（官方规则）：
 // - 主战者：正好 1 张（存于 legend）
@@ -100,7 +109,8 @@ const validateShadowverseDeck = (deck, cardInfoById = {}) => {
     }
   }
 
-  if (effectiveProf) {
+  // 联动 IP 职业（赛马娘/偶像大师等）由上面的卡盒集合约束，卡牌本身仍是基础职业，跳过基础职业一致性校验
+  if (effectiveProf && !SVE_LINKAGE_PROFESSIONS.includes(effectiveProf)) {
     const illegal = allDeckCards.find(entry => {
       const p = infoOf(entry).profession || '';
       return p && p !== '中立' && p !== effectiveProf;
@@ -109,7 +119,7 @@ const validateShadowverseDeck = (deck, cardInfoById = {}) => {
       const name = infoOf(illegal).itemName || String(illegal.card);
       errors.push(`「${name}」的职业与${isLinkage ? '所选卡组职业' : '主战者'}「${effectiveProf}」不符`);
     }
-  } else if (!isLinkage) {
+  } else if (!isLinkage && !effectiveProf) {
     warnings.push('未能确定主战者职业，跳过职业一致性校验');
   }
 
@@ -318,7 +328,7 @@ router.post('/', protect, [
   body('game').isIn(['rune', 'digimon', 'pokemon', 'shadowverse-evolve']).withMessage('游戏类型无效')
 ], async (req, res) => {
   try {
-    console.log('收到创建卡组请求，数据:', req.body);
+    console.log('收到创建卡组请求，卡组名:', req.body?.name || req.body?.deckName || '(未命名)');
     
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -543,7 +553,7 @@ router.get('/:id', protect, async (req, res) => {
 router.put('/:id', protect, abac({ resource: 'deck', actions: ['write'] }), async (req, res) => {
   try {
     console.log('收到更新卡组请求, ID:', req.params.id);
-    console.log('请求体:', JSON.stringify(req.body, null, 2));
+    console.log('更新卡组请求，字段:', Object.keys(req.body || {}).join(','));
 
     const { name, game, type, format, description, tags, isPublic, stats, cards, legend, mainDeck, sideDeck, battlefield, runes, tokens, deckProfession } = req.body;
 
@@ -689,6 +699,7 @@ router.delete('/:id', protect, abac({ resource: 'deck', actions: ['delete'] }), 
       throw deleteError;
     }
 
+    broadcast({ type: 'delete', resource: 'deck', id: req.params.id });
     res.json({
       success: true,
       message: '卡组已删除'
@@ -864,6 +875,9 @@ router.post('/:id/favorite', protect, async (req, res) => {
     if (!deck) {
       return res.status(404).json({ message: '卡组不存在' });
     }
+    if (!canAccessDeck(deck, req.user)) {
+      return res.status(403).json({ message: '无权访问此卡组' });
+    }
 
     deck.isFavorite = true;
     await deck.save();
@@ -887,6 +901,9 @@ router.post('/:id/like', protect, async (req, res) => {
     const deck = await Deck.findById(req.params.id);
     if (!deck) {
       return res.status(404).json({ message: '卡组不存在' });
+    }
+    if (!canAccessDeck(deck, req.user)) {
+      return res.status(403).json({ message: '无权访问此卡组' });
     }
 
     // 检查是否已点赞
@@ -917,6 +934,9 @@ router.delete('/:id/like', protect, async (req, res) => {
     const deck = await Deck.findById(req.params.id);
     if (!deck) {
       return res.status(404).json({ message: '卡组不存在' });
+    }
+    if (!canAccessDeck(deck, req.user)) {
+      return res.status(403).json({ message: '无权访问此卡组' });
     }
 
     deck.likes = deck.likes.filter(userId => userId.toString() !== req.user._id.toString());

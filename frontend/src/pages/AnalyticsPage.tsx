@@ -5,9 +5,10 @@ import {
   AreaChart, Area, PieChart, Pie, Cell, BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
-import { Download, Users, Activity, Award, BarChart3, UserCheck, RefreshCw, Store, MessageSquare, ShoppingCart, ArrowLeftRight, ScrollText, BookOpen, Layers } from 'lucide-react'
+import { Download, Users, Activity, Award, BarChart3, UserCheck, Store, MessageSquare, ShoppingCart, ArrowLeftRight, ScrollText, BookOpen, Layers } from 'lucide-react'
 import { analyticsService } from '@/services/api'
 import { toast } from 'sonner'
+import { AsyncState } from '@/components/common/AsyncState'
 
 const ROLE_LABELS: Record<string, string> = {
   user: '普通用户', admin: '管理员', superadmin: '超级管理员',
@@ -73,7 +74,13 @@ export function AnalyticsPage() {
     retry: 1,
   })
 
-  const { data: overviewData, isLoading: overviewLoading } = useQuery({
+  const {
+    data: overviewData,
+    isLoading: overviewLoading,
+    isError: overviewError,
+    error: overviewErrorValue,
+    refetch: refetchOverview,
+  } = useQuery({
     queryKey: ['analyticsPlatformOverview'],
     queryFn: () => analyticsService.getPlatformOverview(),
     retry: 1,
@@ -137,28 +144,6 @@ export function AnalyticsPage() {
     toast.success('报告已导出')
   }
 
-  if (isError) {
-    const status = (error as any)?.response?.status
-    const detail = status === 403
-      ? '权限不足，请使用管理员或超级管理员账号登录'
-      : status === 401
-        ? '登录状态已失效，请重新登录'
-        : status === 404
-          ? '接口不存在，请重启后端服务以加载新接口'
-          : ((error as any)?.message || '网络连接失败，请检查后端服务是否运行')
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
-        <div className="h-14 w-14 rounded-full bg-destructive/10 flex items-center justify-center">
-          <Activity className="h-6 w-6 text-destructive" />
-        </div>
-        <p className="text-muted-foreground">数据分析加载失败：{detail}</p>
-        <Button variant="outline" onClick={() => refetch()}>
-          <RefreshCw className="h-4 w-4 mr-2" />重试
-        </Button>
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-6">
       {/* 页头 */}
@@ -179,30 +164,39 @@ export function AnalyticsPage() {
             variant="secondary"
             size="sm"
             onClick={handleExport}
-            className="bg-white/20 hover:bg-white/30 text-white border-white/30 backdrop-blur"
+            disabled={isLoading}
+            className="bg-white/20 hover:bg-white/30 text-white border-white/30 backdrop-blur disabled:opacity-60"
           >
             <Download className="w-4 h-4 mr-2" />
-            导出报告
+            {isLoading ? '处理中…' : '导出报告'}
           </Button>
         </div>
       </div>
 
       {/* 概览卡片 */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {STAT_CARDS.map((card) => (
-          <StatCard
-            key={card.key}
-            label={card.label}
-            value={statValues[card.key].value}
-            sub={statValues[card.key].sub}
-            icon={card.icon}
-            gradient={card.gradient}
-            bg={card.bg}
-            text={card.text}
-            loading={isLoading}
-          />
-        ))}
-      </div>
+      <AsyncState
+        loading={isLoading}
+        error={isError ? error : undefined}
+        retry={() => refetch()}
+        loadingLabel="正在加载概览数据..."
+        skeletonRows={2}
+      >
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {STAT_CARDS.map((card) => (
+            <StatCard
+              key={card.key}
+              label={card.label}
+              value={statValues[card.key].value}
+              sub={statValues[card.key].sub}
+              icon={card.icon}
+              gradient={card.gradient}
+              bg={card.bg}
+              text={card.text}
+              loading={false}
+            />
+          ))}
+        </div>
+      </AsyncState>
 
       {/* 分布图表 */}
       <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
@@ -212,7 +206,14 @@ export function AnalyticsPage() {
             <CardDescription>近 6 个月每月新增用户</CardDescription>
           </CardHeader>
           <CardContent>
-            {registrationData.length > 0 ? (
+            <AsyncState
+              loading={isLoading}
+              error={isError ? error : undefined}
+              retry={() => refetch()}
+              empty={registrationData.length === 0}
+              emptyLabel="暂无数据"
+              skeletonRows={3}
+            >
               <ResponsiveContainer width="100%" height={170}>
                 <AreaChart data={registrationData} margin={{ top: 8, right: 8, left: -26, bottom: 0 }}>
                   <defs>
@@ -236,9 +237,7 @@ export function AnalyticsPage() {
                   />
                 </AreaChart>
               </ResponsiveContainer>
-            ) : (
-              <div className="h-[180px] flex items-center justify-center text-muted-foreground">暂无数据</div>
-            )}
+            </AsyncState>
           </CardContent>
         </Card>
         <Card className="border-0 shadow-sm">
@@ -247,7 +246,14 @@ export function AnalyticsPage() {
             <CardDescription>按账号角色统计</CardDescription>
           </CardHeader>
           <CardContent>
-            {roleData.length > 0 ? (
+            <AsyncState
+              loading={isLoading}
+              error={isError ? error : undefined}
+              retry={() => refetch()}
+              empty={roleData.length === 0}
+              emptyLabel="暂无数据"
+              skeletonRows={3}
+            >
               <>
                 <ResponsiveContainer width="100%" height={165}>
                   <PieChart>
@@ -268,9 +274,7 @@ export function AnalyticsPage() {
                   ))}
                 </div>
               </>
-            ) : (
-              <div className="h-[180px] flex items-center justify-center text-muted-foreground">暂无数据</div>
-            )}
+            </AsyncState>
           </CardContent>
         </Card>
 
@@ -280,7 +284,14 @@ export function AnalyticsPage() {
             <CardDescription>用户成长结构</CardDescription>
           </CardHeader>
           <CardContent>
-            {levelData.length > 0 ? (
+            <AsyncState
+              loading={isLoading}
+              error={isError ? error : undefined}
+              retry={() => refetch()}
+              empty={levelData.length === 0}
+              emptyLabel="暂无数据"
+              skeletonRows={3}
+            >
               <ResponsiveContainer width="100%" height={180}>
                 <BarChart data={levelData} margin={{ top: 8, right: 4, left: -22, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="4 4" stroke="hsl(var(--border))" vertical={false} />
@@ -294,9 +305,7 @@ export function AnalyticsPage() {
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
-            ) : (
-              <div className="h-[180px] flex items-center justify-center text-muted-foreground">暂无数据</div>
-            )}
+            </AsyncState>
           </CardContent>
         </Card>
 
@@ -306,7 +315,14 @@ export function AnalyticsPage() {
             <CardDescription>个人 / 战队 / 店铺账号</CardDescription>
           </CardHeader>
           <CardContent>
-            {typeData.length > 0 ? (
+            <AsyncState
+              loading={isLoading}
+              error={isError ? error : undefined}
+              retry={() => refetch()}
+              empty={typeData.length === 0}
+              emptyLabel="暂无数据"
+              skeletonRows={3}
+            >
               <>
                 <ResponsiveContainer width="100%" height={165}>
                   <PieChart>
@@ -327,9 +343,7 @@ export function AnalyticsPage() {
                   ))}
                 </div>
               </>
-            ) : (
-              <div className="h-[180px] flex items-center justify-center text-muted-foreground">暂无数据</div>
-            )}
+            </AsyncState>
           </CardContent>
         </Card>
       </div>
@@ -346,6 +360,13 @@ export function AnalyticsPage() {
           </div>
         </div>
 
+        <AsyncState
+          loading={overviewLoading}
+          error={overviewError ? overviewErrorValue : undefined}
+          retry={() => refetchOverview()}
+          loadingLabel="正在加载业务数据..."
+          skeletonRows={4}
+        >
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
             { label: '群聊总数', value: overview?.chats?.overall?.total ?? 0, sub: `${overview?.chats?.recent ?? 0} 个近30天新建 · ${overview?.chats?.overall?.totalMessages ?? 0} 条消息`, icon: MessageSquare, color: 'text-blue-600', bg: 'bg-blue-500/10', gradient: 'from-blue-500 to-indigo-500' },
@@ -381,7 +402,12 @@ export function AnalyticsPage() {
               <CardDescription>店铺订单各状态数量</CardDescription>
             </CardHeader>
             <CardContent>
-              {(overview?.orders?.byStatus || []).length > 0 ? (
+              <AsyncState
+                loading={overviewLoading}
+                empty={(overview?.orders?.byStatus || []).length === 0}
+                emptyLabel="暂无订单数据"
+                skeletonRows={3}
+              >
                 <ResponsiveContainer width="100%" height={200}>
                   <BarChart data={overview.orders.byStatus.map((s: any) => ({ name: STATUS_LABELS[s._id] || s._id, count: s.count }))} margin={{ top: 8, right: 4, left: -22, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="4 4" stroke="hsl(var(--border))" vertical={false} />
@@ -391,9 +417,7 @@ export function AnalyticsPage() {
                     <Bar dataKey="count" radius={[6, 6, 0, 0]} fill="#10b981" maxBarSize={40} />
                   </BarChart>
                 </ResponsiveContainer>
-              ) : (
-                <div className="h-[200px] flex items-center justify-center text-muted-foreground">暂无订单数据</div>
-              )}
+              </AsyncState>
             </CardContent>
           </Card>
 
@@ -403,7 +427,12 @@ export function AnalyticsPage() {
               <CardDescription>出售 / 求购 / 交换</CardDescription>
             </CardHeader>
             <CardContent>
-              {(overview?.trades?.byType || []).length > 0 ? (
+              <AsyncState
+                loading={overviewLoading}
+                empty={(overview?.trades?.byType || []).length === 0}
+                emptyLabel="暂无挂单数据"
+                skeletonRows={3}
+              >
                 <ResponsiveContainer width="100%" height={200}>
                   <BarChart data={overview.trades.byType.map((t: any) => ({ name: TRADE_LABELS[t._id] || t._id, count: t.count }))} margin={{ top: 8, right: 4, left: -22, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="4 4" stroke="hsl(var(--border))" vertical={false} />
@@ -413,9 +442,7 @@ export function AnalyticsPage() {
                     <Bar dataKey="count" radius={[6, 6, 0, 0]} fill="#f59e0b" maxBarSize={40} />
                   </BarChart>
                 </ResponsiveContainer>
-              ) : (
-                <div className="h-[200px] flex items-center justify-center text-muted-foreground">暂无挂单数据</div>
-              )}
+              </AsyncState>
             </CardContent>
           </Card>
         </div>
@@ -442,6 +469,7 @@ export function AnalyticsPage() {
             </div>
           </CardContent>
         </Card>
+        </AsyncState>
       </div>
     </div>
   )

@@ -5,6 +5,13 @@ const multer = require('multer');
 const xlsx = require('xlsx');
 const CardType = require('../models/CardType');
 const { protect, authorize } = require('../middleware/auth');
+const { broadcast } = require('../utils/eventBus');
+const { parsePagination } = require('../utils/pagination');
+const { hasPrototypePollutionKey } = require('../utils/security');
+
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -32,7 +39,7 @@ router.get('/', protect, async (req, res) => {
     
     // 使用正则匹配名称/描述，避免依赖全文索引（模型未定义 text index）
     if (search) {
-      const regex = { $regex: search, $options: 'i' };
+      const regex = { $regex: escapeRegex(search), $options: 'i' };
       query.$or = [{ name: regex }, { description: regex }];
     }
     
@@ -44,8 +51,9 @@ router.get('/', protect, async (req, res) => {
       query.cardProperty = cardProperty;
     }
     
-    const types = await CardType.find(query).sort({ createdAt: -1 });
-    
+    const { limit, skip } = parsePagination(req.query, 100, 500);
+    const types = await CardType.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean();
+
     res.json({
       success: true,
       count: types.length,
@@ -152,8 +160,8 @@ router.get('/export', protect, async (req, res) => {
       query.gameType = gameType;
     }
     
-    const types = await CardType.find(query).sort({ createdAt: -1 });
-    
+    const types = await CardType.find(query).sort({ createdAt: -1 }).limit(1000).lean();
+
     const gameTypeReverseMap = {
       'rune': '符文战场',
       'digimon': '数码宝贝',
@@ -335,7 +343,8 @@ router.delete('/:id',
       }
       
       await CardType.findByIdAndDelete(req.params.id);
-      
+
+      broadcast({ type: 'delete', resource: 'cardType', id: req.params.id });
       res.json({
         success: true,
         message: '卡牌类型已删除'
@@ -363,6 +372,10 @@ router.post('/import',
       const workbook = xlsx.read(req.file.buffer, { type: 'buffer' });
       const sheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[sheetName];
+      // SheetJS 旧版原型污染防护：拒绝危险表头
+      if (hasPrototypePollutionKey(worksheet)) {
+        return res.status(400).json({ message: 'Excel 含非法表头' });
+      }
       const jsonData = xlsx.utils.sheet_to_json(worksheet);
       
       if (jsonData.length === 0) {

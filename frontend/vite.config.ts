@@ -2,7 +2,50 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 
-export default defineConfig({
+/**
+ * 生产构建按依赖域拆包：
+ * - 框架/路由/查询内核独立成块，业务页面更新不会让框架缓存失效
+ * - recharts / tesseract / radix / lucide 等重依赖独立成块，避免撑大首屏入口
+ * 仅在 build 阶段启用，dev 保持 Vite 默认预构建行为。
+ */
+function manualChunks(id: string): string | undefined {
+  if (!id.includes('node_modules')) return undefined
+  // Windows 下 id 可能是反斜杠路径，统一成正斜杠再匹配
+  const p = id.replace(/\\/g, '/')
+
+  if (
+    p.includes('/node_modules/react/') ||
+    p.includes('/node_modules/react-dom/') ||
+    p.includes('/node_modules/scheduler/')
+  ) return 'vendor-react'
+
+  if (
+    p.includes('/node_modules/react-router/') ||
+    p.includes('/node_modules/react-router-dom/') ||
+    p.includes('/node_modules/@remix-run/router/')
+  ) return 'vendor-router'
+
+  if (p.includes('/node_modules/@tanstack/react-query/')) return 'vendor-query'
+
+  if (
+    p.includes('/node_modules/recharts/') ||
+    p.includes('/node_modules/victory-vendor/') ||
+    /\/node_modules\/d3-[^/]+\//.test(p)
+  ) return 'vendor-charts'
+
+  if (
+    p.includes('/node_modules/tesseract.js/') ||
+    p.includes('/node_modules/@tesseract.js-data/')
+  ) return 'vendor-ocr'
+
+  if (p.includes('/node_modules/@radix-ui/')) return 'vendor-radix'
+
+  if (p.includes('/node_modules/lucide-react/')) return 'vendor-icons'
+
+  return undefined
+}
+
+export default defineConfig(({ command }) => ({
   plugins: [react()],
   resolve: {
     alias: {
@@ -13,9 +56,21 @@ export default defineConfig({
     port: 3001,
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        // 固定 IPv4：Windows 下 localhost 会优先解析到 ::1，而后端只监听 0.0.0.0(IPv4)，
+        // 走 ::1 会导致代理连接超时，表现为页面接口长时间 pending。
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
     },
   },
-})
+  build: {
+    target: 'es2020',
+    cssCodeSplit: true,
+    sourcemap: false, // 生产不产出 sourcemap，减小产物体积并避免源码泄露
+    rollupOptions: {
+      output: {
+        manualChunks: command === 'build' ? manualChunks : undefined,
+      },
+    },
+  },
+}))

@@ -61,4 +61,12 @@ const platformStoreRedemptionSchema = new mongoose.Schema({
   }
 });
 
+// 索引：兑换记录按用户/战队列表 + 限购次数校验
+// server.js 的 ensureIndexes 会按相同 key 检测并跳过，不会重复创建 {userId, storeItem}
+// 独立的 {createdAt:-1} 仍由 server.js 补齐，此处不重复声明
+platformStoreRedemptionSchema.index({ userId: 1, createdAt: -1 });
+platformStoreRedemptionSchema.index({ teamId: 1, createdAt: -1 });
+platformStoreRedemptionSchema.index({ userId: 1, storeItem: 1 });
+platformStoreRedemptionSchema.index({ teamId: 1, storeItem: 1 });
+
 module.exports = mongoose.model('PlatformStoreRedemption', platformStoreRedemptionSchema);
