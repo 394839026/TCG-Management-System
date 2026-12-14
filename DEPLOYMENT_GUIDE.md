@@ -69,36 +69,7 @@ npm install --production
 added 150 packages in 10s
 ```
 
-### 步骤 2.3：安装前端依赖并构建
-
-```bash
-# 进入前端目录
-cd frontend
-
-# 安装前端依赖
-npm install
-
-# 构建生产版本
-npm run build
-
-# 返回项目根目录
-cd ..
-```
-
-**验证构建结果**：
-```bash
-ls -la frontend/dist/
-```
-
-**预期输出**：
-```
-total 128
-drwxr-xr-x  3 root root  4096 May  8 10:00 .
-drwxr-xr-x  2 root root  4096 May  8 10:00 assets
--rw-r--r--  1 root root 65536 May  8 10:00 index.html
-```
-
-### 步骤 2.4：配置环境变量（关键步骤）
+### 步骤 2.3：配置环境变量（关键步骤）
 
 **编辑后端环境配置文件：**
 
@@ -148,7 +119,50 @@ VITE_API_URL=http://your-server-ip:8000/api
 # VITE_API_URL=https://your-domain.com/api
 ```
 
-### 步骤 2.5：启动服务
+### 步骤 2.4：构建本地卡图库（重要，解决图片加载慢）
+
+卡图默认从第三方源站回源，冷图需 2-3.7 秒。部署时把全部卡图一次性下载到服务器本地并转为 WebP，之后前端直接读本地静态资源，零回源、可被 Nginx/CDN 长缓存。
+
+```bash
+# 回到项目根目录（.env 的 MONGODB_URI 需已配好，卡片 URL 从数据库导出）
+cd /var/www/TCG-Management-System
+
+# 构建图库（约 9200 张，首次需 20-30 分钟；产物约 680MB，不进 git）
+npm install                        # 确保 sharp 开发依赖已安装
+npm run build-card-library
+```
+
+**预期输出**：
+```
+完成：成功 9212，跳过 0，失败 0
+本地图库：.../frontend/public/card-library
+映射表：.../frontend/public/card-library-map.json（9212 条）
+```
+
+**说明**：
+- 产物在 `frontend/public/card-library/` 与 `frontend/public/card-library-map.json`，已在 `.gitignore` 中排除，不随 git 提交，需在**每台服务器**上单独构建一次。
+- 脚本可重复执行，自动跳过已存在的图；新增卡图后重跑一次即可增量本地化。
+- 数据库里有少量卡图 URL 存错（如 `ldⓢ01`、`cp03-004.png` 实际应为 `lds01`、`cp03-004re.png`）。这些对应关系维护在 `scripts/card-url-aliases.json`，构建脚本会自动用正确地址回源、并以错误 URL 的哈希命名，前端拿到错误 URL 也能命中本地图库。发现新的存错 URL 时往该表追加一条即可。
+- 构建后可用 `node scripts/verify-library.cjs` 核验覆盖率（输出"未命中 0"即全部本地化）。
+- 若某张图下载失败，会记录到 `output/card-library-failed.txt`，前端对该图自动回退到旧代理链路，不影响使用。
+- 图库必须先于前端构建执行，这样 Vite 才会把 `public/` 下的图库复制进 `frontend/dist/`。
+- **本地开发提示**：图库约 680MB，Vite 构建清空 `dist/` 时可能在部分桌面环境触发安全删除超时。如遇此问题，用 `npx vite build --emptyOutDir false` 跳过清空即可；服务器全新部署无此问题。
+
+### 步骤 2.5：安装前端依赖并构建
+
+```bash
+cd frontend
+npm install
+npm run build          # 会把 public/card-library 一并复制进 dist
+cd ..
+```
+
+**验证构建结果**：
+```bash
+ls -la frontend/dist/card-library/ | head
+```
+
+### 步骤 2.6：启动服务
 
 #### 方式一：直接启动（仅用于测试，不推荐生产环境）
 
@@ -222,7 +236,34 @@ server {
     listen 80;
     server_name your-domain.com;  # 替换为你的域名或服务器 IP
 
-    # 前端静态文件服务
+    # 允许最大 100MB 上传（与后端 multer 限制一致，默认 1MB 会拦截上传）
+    client_max_body_size 100m;
+
+    # 入口文件不缓存，避免部署新版后用户长期拿到旧 index.html
+    location = /index.html {
+        root /var/www/TCG-Management-System/frontend/dist;
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
+    }
+
+    # 本地卡图库（WebP）：由 npm run build-card-library 生成，零回源，可长期缓存
+    # 注意 root 指向 frontend/dist，构建脚本产物在 frontend/public，构建前端时会复制到 dist
+    location /card-library/ {
+        root /var/www/TCG-Management-System/frontend/dist;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+    # 映射表单独配置：必须返回 JSON，不能回退到 index.html，
+    # 否则前端 res.json() 解析失败会降级到慢代理链路。
+    location = /card-library-map.json {
+        root /var/www/TCG-Management-System/frontend/dist;
+        expires 1d;
+        add_header Cache-Control "public";
+        default_type application/json;
+        try_files $uri =404;
+    }
+
+    # 前端静态文件服务（带 hash 的资源可长期缓存）
     location / {
         root /var/www/TCG-Management-System/frontend/dist;
         try_files $uri $uri/ /index.html;
@@ -230,9 +271,9 @@ server {
         add_header Cache-Control "public, immutable";
     }
 
-    # API 请求代理到后端
+    # API 请求代理到后端（proxy_pass 末尾不要带 /，否则 /api 前缀会被丢弃导致所有接口 404）
     location /api/ {
-        proxy_pass http://localhost:8000/;
+        proxy_pass http://localhost:8000;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection 'upgrade';
@@ -427,6 +468,27 @@ cat /etc/nginx/sites-enabled/tcg-system | grep root
 ```bash
 chown -R www-data:www-data frontend/dist/
 ```
+
+### 问题 6：卡图加载慢或显示占位图
+
+**现象**：卡图转圈很久才出现，或部分卡图一直是占位图。
+
+**排查步骤**：
+
+1. 确认本地图库已构建且已随之重建前端
+```bash
+ls frontend/public/card-library/ | wc -l        # 应有约 9200 个 .webp
+curl -I http://your-domain/card-library-map.json  # 应返回 200
+```
+
+2. 检查 Nginx 是否正确缓存图库目录（见 3.1 配置的 `/card-library/` 段）
+
+3. 新增卡牌后做增量本地化（自动跳过已有图，只补新图）
+```bash
+npm run build-card-library && cd frontend && npm run build && cd ..
+```
+
+4. 个别卡图失败时查看 `output/card-library-failed.txt`。这些图会自动回退到后端代理，不影响其它卡图。
 
 ---
 
