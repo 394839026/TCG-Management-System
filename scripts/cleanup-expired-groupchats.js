@@ -2,7 +2,8 @@ const mongoose = require('mongoose');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
-const { GroupChat } = require('../models/GroupChat');
+const { Conversation } = require('../models/Conversation');
+const chatService = require('../services/chatService');
 
 // 连接数据库
 const MONGODB_URI = process.env.MONGODB_URI;
@@ -17,7 +18,8 @@ async function cleanupExpiredGroupChats() {
     const now = new Date();
     
     // 查找并删除所有已过期的群聊
-    const expiredGroupChats = await GroupChat.find({
+    const expiredGroupChats = await Conversation.find({
+      type: 'group',
       expiresAt: { $exists: true, $lte: now }
     });
 
@@ -25,7 +27,8 @@ async function cleanupExpiredGroupChats() {
 
     for (const groupChat of expiredGroupChats) {
       try {
-        await GroupChat.findByIdAndDelete(groupChat._id);
+        // 级联清理消息与已读状态，避免孤儿文档
+        await chatService.deleteConversation(groupChat._id);
         console.log(`已删除过期群聊: ${groupChat.name} (${groupChat._id})`);
       } catch (deleteError) {
         console.error(`删除群聊 ${groupChat._id} 失败:`, deleteError);

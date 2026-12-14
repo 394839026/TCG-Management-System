@@ -63,7 +63,7 @@ const orderSchema = new mongoose.Schema({
   },
   groupChat: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'GroupChat'
+    ref: 'Conversation'
   },
   cancelReason: {
     type: String,
@@ -95,6 +95,8 @@ const orderSchema = new mongoose.Schema({
 });
 
 orderSchema.index({ user: 1, createdAt: -1 });
+// GET /api/shops/:shopId/orders 按店铺过滤并按 createdAt 倒序（已有 {shop,status} 不覆盖该排序）
+orderSchema.index({ shop: 1, createdAt: -1 });
 orderSchema.index({ shop: 1, status: 1 });
 orderSchema.index({ status: 1 });
 

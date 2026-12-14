@@ -1,5 +1,6 @@
 const express = require('express');
 const { parsePagination } = require('../utils/pagination');
+const { escapeRegex } = require('../utils/regex');
 const router = express.Router();
 const { protect } = require('../middleware/auth');
 const abac = require('../middleware/abac');
@@ -9,7 +10,8 @@ const Shop = require('../models/Shop');
 const TeamJoinRequest = require('../models/TeamJoinRequest');
 const TeamInvite = require('../models/TeamInvite');
 const Notification = require('../models/Notification');
-const { GroupChat } = require('../models/GroupChat');
+const { Conversation } = require('../models/Conversation');
+const chatService = require('../services/chatService');
 const { body, validationResult } = require('express-validator');
 const path = require('path');
 const fs = require('fs');
@@ -53,32 +55,18 @@ router.post('/', protect, [
 
     await team.save();
 
-    // 创建战队群聊
-    const groupChat = new GroupChat({
+    // 创建战队群聊（新范式：Conversation + 独立 Message）
+    const groupChat = await chatService.createGroupConversation({
       name: `${name}战队群`,
       description: `这是「${name}」的专属战队群聊，所有战队成员都可以在这里交流讨论！`,
       creator: req.user._id,
-      members: [{
-        user: req.user._id,
-        role: 'owner'
-      }],
-      type: 'team',
+      participants: [{ user: req.user._id, role: 'owner' }],
+      groupType: 'team',
       level: 2,
       maxMembers: 200,
       isPublic: false,
       team: team._id
-    });
-
-    // 添加系统消息
-    const systemMessage = {
-      sender: req.user._id,
-      content: `「${name}」战队群聊已创建！欢迎所有战队成员在这里交流讨论！`,
-      readBy: [req.user._id]
-    };
-    groupChat.messages.push(systemMessage);
-    groupChat.lastMessage = systemMessage;
-
-    await groupChat.save();
+    }, `「${name}」战队群聊已创建！欢迎所有战队成员在这里交流讨论！`);
 
     // 将群聊关联到战队
     team.groupChat = groupChat._id;
@@ -159,10 +147,11 @@ router.get('/', async (req, res) => {
   try {
     const { page, limit, skip } = parsePagination(req.query, 20);
 
+    const safeSearch = escapeRegex(req.query.search);
     const searchQuery = req.query.search ? {
       $or: [
-        { name: { $regex: req.query.search, $options: 'i' } },
-        { description: { $regex: req.query.search, $options: 'i' } }
+        { name: { $regex: safeSearch, $options: 'i' } },
+        { description: { $regex: safeSearch, $options: 'i' } }
       ]
     } : {};
 
@@ -200,7 +189,7 @@ router.get('/', async (req, res) => {
 router.get('/:id', protect, async (req, res) => {
   try {
     const team = await Team.findById(req.params.id)
-      .populate('owner', 'username avatar email')
+      .populate('owner', 'username avatar')
       .populate('members.user', 'username avatar')
       .populate('sharedInventory.item')
       .populate('sharedDecks.deck');
@@ -210,13 +199,20 @@ router.get('/:id', protect, async (req, res) => {
     }
 
     // 检查访问权限
-    if (!team.settings.isPublic) {
-      const isMember = team.members.some(m => m.user._id.toString() === req.user._id.toString());
-      const isOwner = team.owner._id.toString() === req.user._id.toString();
-      
-      if (!isMember && !isOwner && req.user.role !== 'superadmin') {
-        return res.status(403).json({ message: '您不是该战队成员' });
-      }
+    const isMember = team.members.some(m => m.user && m.user._id.toString() === req.user._id.toString());
+    const isOwner = team.owner && team.owner._id.toString() === req.user._id.toString();
+    const isInsider = isMember || isOwner || req.user.role === 'superadmin';
+    if (!team.settings.isPublic && !isInsider) {
+      return res.status(403).json({ message: '您不是该战队成员' });
+    }
+
+    // 公开详情不暴露资金、赞助联系人等内部数据（列表接口同样未返回这些字段）
+    if (!isInsider) {
+      team.fundPool = undefined;
+      team.investmentRecords = undefined;
+      team.donationRecords = undefined;
+      team.sponsors = undefined;
+      if (team.owner) team.owner.email = undefined;
     }
 
     res.json({
@@ -279,10 +275,10 @@ router.delete('/:id', protect, abac({ resource: 'team', actions: ['delete'] }), 
       { $pull: { teams: team._id } }
     );
 
-    // 删除战队群聊
+    // 删除战队群聊（级联清理消息与已读状态）
     if (team.groupChat) {
       try {
-        await GroupChat.findByIdAndDelete(team.groupChat);
+        await chatService.deleteConversation(team.groupChat);
         console.log(`战队「${team.name}」的群聊已删除`);
       } catch (error) {
         console.error('删除战队群聊错误:', error);
@@ -433,6 +429,10 @@ router.put('/:id/members/requests/:requestId', protect, async (req, res) => {
     if (!request) {
       return res.status(404).json({ message: '申请不存在' });
     }
+    // 防止跨战队审批：申请必须属于当前操作的战队
+    if (request.team.toString() !== team._id.toString()) {
+      return res.status(403).json({ message: '该申请不属于此战队' });
+    }
 
     if (request.status !== 'pending') {
       return res.status(400).json({ message: '该申请已被处理' });
@@ -458,29 +458,12 @@ router.put('/:id/members/requests/:requestId', protect, async (req, res) => {
 
       // 将成员添加到战队群聊
       if (team.groupChat) {
-        const groupChat = await GroupChat.findById(team.groupChat);
-        if (groupChat) {
-          // 检查用户是否已经在群聊中
-          const alreadyInGroup = groupChat.members.some(m => m.user.toString() === request.user.toString());
-          if (!alreadyInGroup) {
-            groupChat.members.push({
-              user: request.user,
-              role: 'member'
-            });
-            
-            // 添加系统消息通知新成员加入
-            const user = await User.findById(request.user);
-            const systemMessage = {
-              sender: req.user._id,
-              content: `${user ? user.username : '新成员'}加入了群聊！`,
-              readBy: [req.user._id]
-            };
-            groupChat.messages.push(systemMessage);
-            groupChat.lastMessage = systemMessage;
-            
-            await groupChat.save();
-          }
-        }
+        const user = await User.findById(request.user);
+        await chatService.addParticipantWithSystemMessage(
+          team.groupChat, request.user,
+          `${user ? user.username : '新成员'}加入了群聊！`,
+          req.user._id, 'member'
+        );
       }
 
       // 发送通知给申请人
@@ -695,28 +678,11 @@ router.put('/invites/:inviteId/accept', protect, async (req, res) => {
 
     // 将成员添加到战队群聊
     if (team.groupChat) {
-      const groupChat = await GroupChat.findById(team.groupChat);
-      if (groupChat) {
-        // 检查用户是否已经在群聊中
-        const alreadyInGroup = groupChat.members.some(m => m.user.toString() === req.user._id.toString());
-        if (!alreadyInGroup) {
-          groupChat.members.push({
-            user: req.user._id,
-            role: 'member'
-          });
-          
-          // 添加系统消息通知新成员加入
-          const systemMessage = {
-            sender: req.user._id,
-            content: `${req.user.username}加入了群聊！`,
-            readBy: [req.user._id]
-          };
-          groupChat.messages.push(systemMessage);
-          groupChat.lastMessage = systemMessage;
-          
-          await groupChat.save();
-        }
-      }
+      await chatService.addParticipantWithSystemMessage(
+        team.groupChat, req.user._id,
+        `${req.user.username}加入了群聊！`,
+        req.user._id, 'member'
+      );
     }
 
     // 更新邀请状态
@@ -914,22 +880,11 @@ router.delete('/:id/members/me', protect, async (req, res) => {
 
     // 从战队群聊中移除该成员
     if (team.groupChat) {
-      const groupChat = await GroupChat.findById(team.groupChat);
-      if (groupChat) {
-        const originalLength = groupChat.members.length;
-        groupChat.members = groupChat.members.filter(m => m.user.toString() !== req.user._id.toString());
-        if (groupChat.members.length !== originalLength) {
-          // 添加系统消息通知成员离开
-          const systemMessage = {
-            sender: req.user._id,
-            content: `${req.user.username}退出了群聊！`,
-            readBy: [req.user._id]
-          };
-          groupChat.messages.push(systemMessage);
-          groupChat.lastMessage = systemMessage;
-          await groupChat.save();
-        }
-      }
+      await chatService.removeParticipantWithSystemMessage(
+        team.groupChat, req.user._id,
+        `${req.user.username}退出了群聊！`,
+        req.user._id
+      );
     }
 
     // 删除该用户的加入申请记录
@@ -982,26 +937,15 @@ router.delete('/:id/members/:userId', protect, async (req, res) => {
       $pull: { teams: team._id }
     });
 
-    // 从战队群聊中移除该成员
-    if (team.groupChat) {
-      const groupChat = await GroupChat.findById(team.groupChat);
-      if (groupChat) {
-        const originalLength = groupChat.members.length;
-        groupChat.members = groupChat.members.filter(m => m.user.toString() !== req.params.userId.toString());
-        if (groupChat.members.length !== originalLength) {
-          // 添加系统消息通知成员被移除
-          const user = await User.findById(req.params.userId);
-          const systemMessage = {
-            sender: req.user._id,
-            content: `${user ? user.username : '成员'}被移出了群聊！`,
-            readBy: [req.user._id]
-          };
-          groupChat.messages.push(systemMessage);
-          groupChat.lastMessage = systemMessage;
-          await groupChat.save();
-        }
+      // 从战队群聊中移除该成员
+      if (team.groupChat) {
+        const user = await User.findById(req.params.userId);
+        await chatService.removeParticipantWithSystemMessage(
+          team.groupChat, req.params.userId,
+          `${user ? user.username : '成员'}被移出了群聊！`,
+          req.user._id
+        );
       }
-    }
 
     // 删除该用户的加入申请记录
     await TeamJoinRequest.deleteMany({
@@ -1438,37 +1382,22 @@ router.post('/:id/create-group-chat', protect, abac({ resource: 'team', actions:
       return res.status(400).json({ message: '该战队已有群聊' });
     }
 
-    // 创建战队群聊
-    const groupChat = new GroupChat({
+    // 创建战队群聊（新范式：Conversation + 独立 Message）
+    const participants = team.members.map(member => ({
+      user: member.user,
+      role: member.role === 'owner' ? 'owner' : 'member'
+    }));
+    const groupChat = await chatService.createGroupConversation({
       name: `${team.name}战队群`,
       description: `这是「${team.name}」的专属战队群聊，所有战队成员都可以在这里交流讨论！`,
       creator: req.user._id,
-      members: [],
-      type: 'team',
+      participants,
+      groupType: 'team',
       level: 2,
       maxMembers: 200,
       isPublic: false,
       team: team._id
-    });
-
-    // 添加所有战队成员到群聊
-    for (const member of team.members) {
-      groupChat.members.push({
-        user: member.user,
-        role: member.role === 'owner' ? 'owner' : 'member'
-      });
-    }
-
-    // 添加系统消息
-    const systemMessage = {
-      sender: req.user._id,
-      content: `「${team.name}」战队群聊已创建！欢迎所有战队成员在这里交流讨论！`,
-      readBy: [req.user._id]
-    };
-    groupChat.messages.push(systemMessage);
-    groupChat.lastMessage = systemMessage;
-
-    await groupChat.save();
+    }, `「${team.name}」战队群聊已创建！欢迎所有战队成员在这里交流讨论！`);
 
     // 将群聊关联到战队
     team.groupChat = groupChat._id;
@@ -1620,10 +1549,10 @@ router.get('/:id/signing/players', protect, async (req, res) => {
     const enrichedSignedPlayers = await Promise.all(
       (team.signedPlayers || []).map(async (signedPlayer) => {
         try {
-          const playerUser = await User.findById(signedPlayer.player).select('username avatar email');
+          const playerUser = await User.findById(signedPlayer.player).select('username avatar');
           return {
             ...signedPlayer.toObject(),
-            playerInfo: playerUser ? { _id: playerUser._id, username: playerUser.username, avatar: playerUser.avatar, email: playerUser.email } : null
+            playerInfo: playerUser ? { _id: playerUser._id, username: playerUser.username, avatar: playerUser.avatar } : null
           };
         } catch (err) {
           return signedPlayer;
@@ -2241,9 +2170,13 @@ router.get('/:id/contracts/:shopId/download', protect, async (req, res) => {
       return res.status(404).json({ message: '合约文件不存在' });
     }
 
-    // 构建文件路径
-    const filePath = path.join(__dirname, '../public', signedTeam.contractDocument);
-    
+    // 构建文件路径：新格式为 private:文件名（public 之外）；兼容旧的 /uploads/ 路径。
+    // 强制取 basename，防止数据库脏数据造成路径穿越。
+    const doc = signedTeam.contractDocument;
+    const filePath = doc.startsWith('private:')
+      ? path.join(__dirname, '../private-uploads/contracts', path.basename(doc.slice(8)))
+      : path.join(__dirname, '../public', path.basename(doc));
+
     // 检查文件是否存在
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ message: '合约文件不存在' });

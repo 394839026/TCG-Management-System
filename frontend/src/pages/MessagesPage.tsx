@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent } from '@/components/ui/card'
@@ -37,8 +37,72 @@ import {
 } from '@/services/api'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
+import { useRealtimeStatus } from '@/hooks/useRealtimeSync'
 
 type ActiveTab = 'friend-messages' | 'group-chats' | 'system-notifications' | 'friend-requests'
+
+const LOADING_TEXT = '加载中...'
+const ERROR_TEXT = '加载失败，请稍后重试'
+
+/** 搜索输入防抖，避免每敲一个字符都触发查询 */
+function useDebouncedValue<T>(value: T, delay = 300): T {
+  const [debounced, setDebounced] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delay)
+    return () => clearTimeout(timer)
+  }, [value, delay])
+  return debounced
+}
+
+/**
+ * 消息列表滚动行为：用户贴近底部时自动跟随；向上翻历史时保持位置并提示新消息。
+ * key 变化（切换会话）时重置并滚到底部。
+ */
+function useMessageAutoScroll(count: number, key?: string) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [hasNewMessage, setHasNewMessage] = useState(false)
+  const prevRef = useRef<{ key?: string; count: number }>({ key: undefined, count: 0 })
+
+  const isNearBottom = () => {
+    const el = containerRef.current
+    if (!el) return true
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 80
+  }
+
+  useEffect(() => {
+    const prev = prevRef.current
+    const keyChanged = prev.key !== key
+    const grew = !keyChanged && count > prev.count
+    prevRef.current = { key, count }
+
+    if (keyChanged || !containerRef.current) {
+      setHasNewMessage(false)
+      if (containerRef.current) {
+        containerRef.current.scrollTop = containerRef.current.scrollHeight
+      }
+      return
+    }
+    if (count === prev.count) return
+    if (isNearBottom()) {
+      setHasNewMessage(false)
+      containerRef.current.scrollTop = containerRef.current.scrollHeight
+    } else if (grew) {
+      setHasNewMessage(true)
+    }
+  }, [count, key])
+
+  const onScroll = () => {
+    if (isNearBottom()) setHasNewMessage(false)
+  }
+
+  const jumpToBottom = () => {
+    const el = containerRef.current
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+    setHasNewMessage(false)
+  }
+
+  return { containerRef, hasNewMessage, onScroll, jumpToBottom }
+}
 
 export function MessagesPage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('friend-messages')
@@ -49,13 +113,15 @@ export function MessagesPage() {
   const [showInviteDialog, setShowInviteDialog] = useState(false)
   const [userSearchQuery, setUserSearchQuery] = useState('')
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([])
+  const [conversationSearch, setConversationSearch] = useState('')
+  const realtimeStatus = useRealtimeStatus()
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const friendId = searchParams.get('friendId')
 
-  const { data: conversationsData, isLoading: conversationsLoading } = useQuery({
+  const { data: conversationsData, isLoading: conversationsLoading, isError: conversationsError } = useQuery({
     queryKey: ['conversations'],
     queryFn: () => messageService.getConversations(),
   })
@@ -66,30 +132,30 @@ export function MessagesPage() {
     enabled: !!friendId, // 只有在有friendId时才加载
   })
 
-  const { data: messagesData, isLoading: messagesLoading } = useQuery({
+  const { data: messagesData, isLoading: messagesLoading, isError: messagesError } = useQuery({
     queryKey: ['messages', selectedConversation?._id],
     queryFn: () => selectedConversation ? messageService.getMessages(selectedConversation._id) : null,
     enabled: !!selectedConversation,
   })
 
-  const { data: groupChatsData, isLoading: groupChatsLoading } = useQuery({
+  const { data: groupChatsData, isLoading: groupChatsLoading, isError: groupChatsError } = useQuery({
     queryKey: ['myGroups'],
     queryFn: () => groupChatService.getMyGroups(),
   })
 
-  const { data: groupMessagesData, isLoading: groupMessagesLoading } = useQuery({
+  const { data: groupMessagesData, isLoading: groupMessagesLoading, isError: groupMessagesError } = useQuery({
     queryKey: ['groupMessages', selectedGroupChat?._id],
     queryFn: () => selectedGroupChat ? groupChatService.getMessages(selectedGroupChat._id) : null,
     enabled: !!selectedGroupChat,
     staleTime: 2000,
   })
 
-  const { data: friendRequestsData, isLoading: friendRequestsLoading } = useQuery({
+  const { data: friendRequestsData, isLoading: friendRequestsLoading, isError: friendRequestsError } = useQuery({
     queryKey: ['friendRequests'],
     queryFn: () => friendService.getRequests(),
   })
 
-  const { data: notificationsData, isLoading: notificationsLoading } = useQuery({
+  const { data: notificationsData, isLoading: notificationsLoading, isError: notificationsError } = useQuery({
     queryKey: ['notifications'],
     queryFn: () => notificationService.getNotifications(),
   })
@@ -99,17 +165,19 @@ export function MessagesPage() {
     queryFn: () => notificationService.getUnreadCount(),
   })
 
-  // 自动刷新好友消息（每2秒）
+  // 消息刷新改由 SSE 推送驱动（useRealtimeSync 收到 message 事件后精准失效）。
+  // 这里仅保留「窗口重新聚焦」时的兜底刷新，应对 SSE 短暂断线重连窗口。
   useEffect(() => {
-    if (selectedConversation) {
-      const interval = setInterval(() => {
-        queryClient.invalidateQueries({ queryKey: ['messages', selectedConversation._id] })
-        queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      }, 2000)
-      return () => clearInterval(interval)
+    const onFocus = () => {
+      queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.invalidateQueries({ queryKey: ['messages'] })
+      queryClient.invalidateQueries({ queryKey: ['groupMessages'] })
     }
-  }, [selectedConversation, queryClient])
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [queryClient])
 
+  // SSE 连接状态来自全局唯一的 useRealtimeSync 连接，避免每个消息页再开一条长连接。
   const conversations = conversationsData?.data || []
   const friends = friendsData?.data || []
   const messages = messagesData?.data || []
@@ -119,21 +187,31 @@ export function MessagesPage() {
   const notifications = notificationsData?.data || []
   const unreadNotificationsCount = unreadNotificationsData?.count || 0
 
+  const debouncedConversationSearch = useDebouncedValue(conversationSearch, 300)
+  const debouncedUserSearchQuery = useDebouncedValue(userSearchQuery, 300)
+  const privateScroll = useMessageAutoScroll(messages.length, selectedConversation?._id)
+  const groupScroll = useMessageAutoScroll(groupMessages.length, selectedGroupChat?._id)
+
+  const normalizedConversationSearch = debouncedConversationSearch.trim().toLowerCase()
+  const filteredConversations = normalizedConversationSearch
+    ? conversations.filter((c: Conversation) => {
+        const other = c.participants?.find((p: any) => p._id !== user?._id) || c.participants?.[0]
+        return [other?.username, c.lastMessage?.content]
+          .some(value => String(value || '').toLowerCase().includes(normalizedConversationSearch))
+      })
+    : conversations
+
+  const realtimeStatusText = realtimeStatus === 'connected'
+    ? '已连接'
+    : realtimeStatus === 'connecting' ? '连接中'
+    : realtimeStatus === 'offline' ? '未连接' : '重连中'
+
   useEffect(() => {
-    console.log('=== 聊天界面调试 ===')
-    console.log('friendId:', friendId)
-    console.log('conversations:', conversations)
-    console.log('friends:', friends)
-    console.log('userId:', user?._id)
-    
     if (friendId) {
       const conversation = conversations.find((c: Conversation) => {
         const other = c.participants.find((p: any) => p._id !== user?._id)
-        console.log('检查对话:', c._id, 'other:', other?._id, 'friendId:', friendId, '匹配:', other?._id === friendId)
         return other?._id === friendId
       })
-      
-      console.log('找到的对话:', conversation)
       
       if (conversation) {
         setSelectedConversation(conversation)
@@ -224,8 +302,9 @@ export function MessagesPage() {
   const sendMessageMutation = useMutation({
     mutationFn: ({ conversationId, content }: { conversationId: string; content: string }) => 
       messageService.sendMessage(conversationId, content),
-    onSuccess: () => {
-      setMessageInput('')
+    onSuccess: (_data, variables) => {
+      // 仅当输入框仍是本次发送的内容时清空，避免覆盖发送期间的新草稿
+      setMessageInput(prev => (prev === variables.content ? '' : prev))
       queryClient.invalidateQueries({ queryKey: ['messages', selectedConversation?._id] })
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       toast.success('消息已发送')
@@ -234,19 +313,25 @@ export function MessagesPage() {
         queryClient.invalidateQueries({ queryKey: ['conversations'] })
       }, 500)
     },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || '消息发送失败，草稿已保留')
+    },
   })
 
   const sendGroupMessageMutation = useMutation({
     mutationFn: ({ groupId, content }: { groupId: string; content: string }) => 
       groupChatService.sendMessage(groupId, content),
-    onSuccess: () => {
-      setGroupMessageInput('')
+    onSuccess: (_data, variables) => {
+      setGroupMessageInput(prev => (prev === variables.content ? '' : prev))
       queryClient.invalidateQueries({ queryKey: ['groupMessages', selectedGroupChat?._id] })
       queryClient.invalidateQueries({ queryKey: ['myGroups'] })
       toast.success('消息已发送')
       setTimeout(() => {
         queryClient.invalidateQueries({ queryKey: ['myGroups'] })
       }, 500)
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || '消息发送失败，草稿已保留')
     },
   })
 
@@ -300,11 +385,11 @@ export function MessagesPage() {
     },
   })
 
-  // 搜索用户
+  // 搜索用户（300ms 防抖后才发请求）
   const { data: searchUsersData } = useQuery({
-    queryKey: ['searchUsers', userSearchQuery],
-    queryFn: () => friendService.searchUsers(userSearchQuery),
-    enabled: userSearchQuery.length >= 2,
+    queryKey: ['searchUsers', debouncedUserSearchQuery],
+    queryFn: () => friendService.searchUsers(debouncedUserSearchQuery),
+    enabled: debouncedUserSearchQuery.trim().length >= 2,
   })
 
   // 添加成员到群聊
@@ -373,7 +458,7 @@ export function MessagesPage() {
   }
 
   const handleSendMessage = () => {
-    if (!messageInput.trim() || !selectedConversation) return
+    if (!messageInput.trim() || !selectedConversation || sendMessageMutation.isPending) return
     sendMessageMutation.mutate({ 
       conversationId: selectedConversation._id, 
       content: messageInput 
@@ -381,7 +466,7 @@ export function MessagesPage() {
   }
 
   const handleSendGroupMessage = () => {
-    if (!groupMessageInput.trim() || !selectedGroupChat) return
+    if (!groupMessageInput.trim() || !selectedGroupChat || sendGroupMessageMutation.isPending) return
     sendGroupMessageMutation.mutate({ 
       groupId: selectedGroupChat._id, 
       content: groupMessageInput 
@@ -410,7 +495,10 @@ export function MessagesPage() {
   return (
     <div className="h-[calc(100vh-8rem)]">
       <div className="mb-6">
-        <h1 className="text-3xl font-bold">消息中心</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-3xl font-bold">消息中心</h1>
+          <Badge variant="outline" className="text-xs">SSE {realtimeStatusText}</Badge>
+        </div>
         <p className="text-muted-foreground mt-1">管理您的所有消息</p>
       </div>
 
@@ -474,6 +562,15 @@ export function MessagesPage() {
           <div className="space-y-4">
             {activeTab === 'friend-messages' && (
               <>
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                  <Input
+                    placeholder="搜索会话..."
+                    className="pl-10"
+                    value={conversationSearch}
+                    onChange={(e) => setConversationSearch(e.target.value)}
+                  />
+                </div>
                 {conversations.reduce((sum: number, c: Conversation) => sum + c.unreadCount, 0) > 0 && (
                   <div className="flex justify-end">
                     <Button
@@ -487,21 +584,31 @@ export function MessagesPage() {
                     </Button>
                   </div>
                 )}
-                {conversationsLoading ? (
+                {conversationsError ? (
+                  <Card>
+                    <CardContent className="py-12 text-center">
+                      <AlertCircle className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+                      <p className="text-muted-foreground">{ERROR_TEXT}</p>
+                    </CardContent>
+                  </Card>
+                ) : conversationsLoading ? (
                   <Card>
                     <CardContent className="py-12 text-center">
                       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto" />
+                      <p className="text-muted-foreground mt-2">{LOADING_TEXT}</p>
                     </CardContent>
                   </Card>
-                ) : conversations.length === 0 ? (
+                ) : filteredConversations.length === 0 ? (
                   <Card>
                     <CardContent className="py-12 text-center">
                       <MessageCircle className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
-                      <p className="text-muted-foreground">暂无好友消息</p>
+                      <p className="text-muted-foreground">
+                        {normalizedConversationSearch ? '未找到匹配的会话' : '暂无好友消息'}
+                      </p>
                     </CardContent>
                   </Card>
                 ) : (
-                  conversations.map((conversation: Conversation) => {
+                  filteredConversations.map((conversation: Conversation) => {
                     const other = getOtherParticipant(conversation)
                     return (
                       <Card
@@ -513,7 +620,7 @@ export function MessagesPage() {
                           <div className="flex items-center gap-4">
                             <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
                               {other.avatar ? (
-                                <img src={other.avatar} alt={other.username} className="w-full h-full rounded-full object-cover" />
+                                <img src={other.avatar} alt={other.username} className="w-full h-full rounded-full object-cover" loading="lazy" decoding="async" />
                               ) : (
                                 <User className="w-6 h-6 text-primary" />
                               )}
@@ -556,10 +663,18 @@ export function MessagesPage() {
                     全部标记为已读
                   </Button>
                 </div>
-                {groupChatsLoading ? (
+                {groupChatsError ? (
+                  <Card>
+                    <CardContent className="py-12 text-center">
+                      <AlertCircle className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+                      <p className="text-muted-foreground">{ERROR_TEXT}</p>
+                    </CardContent>
+                  </Card>
+                ) : groupChatsLoading ? (
                   <Card>
                     <CardContent className="py-12 text-center">
                       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto" />
+                      <p className="text-muted-foreground mt-2">{LOADING_TEXT}</p>
                     </CardContent>
                   </Card>
                 ) : groupChats.length === 0 ? (
@@ -624,10 +739,18 @@ export function MessagesPage() {
                     </Button>
                   </div>
                 )}
-                {notificationsLoading ? (
+                {notificationsError ? (
+                  <Card>
+                    <CardContent className="py-12 text-center">
+                      <AlertCircle className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+                      <p className="text-muted-foreground">{ERROR_TEXT}</p>
+                    </CardContent>
+                  </Card>
+                ) : notificationsLoading ? (
                   <Card>
                     <CardContent className="py-12 text-center">
                       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto" />
+                      <p className="text-muted-foreground mt-2">{LOADING_TEXT}</p>
                     </CardContent>
                   </Card>
                 ) : notifications.length === 0 ? (
@@ -707,10 +830,18 @@ export function MessagesPage() {
             )}
 
             {activeTab === 'friend-requests' && (
-              friendRequestsLoading ? (
+              friendRequestsError ? (
+                <Card>
+                  <CardContent className="py-12 text-center">
+                    <AlertCircle className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+                    <p className="text-muted-foreground">{ERROR_TEXT}</p>
+                  </CardContent>
+                </Card>
+              ) : friendRequestsLoading ? (
                 <Card>
                   <CardContent className="py-12 text-center">
                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto" />
+                    <p className="text-muted-foreground mt-2">{LOADING_TEXT}</p>
                   </CardContent>
                 </Card>
               ) : friendRequests.length === 0 ? (
@@ -735,7 +866,7 @@ export function MessagesPage() {
                         <div className="flex items-center gap-4">
                           <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
                             {request.from?.avatar ? (
-                              <img src={request.from.avatar} alt={request.from.username} className="w-full h-full rounded-full object-cover" />
+                              <img src={request.from.avatar} alt={request.from.username} className="w-full h-full rounded-full object-cover" loading="lazy" decoding="async" />
                             ) : (
                               <User className="w-6 h-6 text-primary" />
                             )}
@@ -790,7 +921,7 @@ export function MessagesPage() {
                   {(() => {
                     const other = getOtherParticipant(selectedConversation)
                     return other.avatar ? (
-                      <img src={other.avatar} alt={other.username} className="w-full h-full rounded-full object-cover" />
+                      <img src={other.avatar} alt={other.username} className="w-full h-full rounded-full object-cover" loading="lazy" decoding="async" />
                     ) : (
                       <User className="w-5 h-5 text-primary" />
                     )
@@ -803,10 +934,20 @@ export function MessagesPage() {
               </div>
 
               <Card className="flex-1 flex flex-col overflow-hidden">
-                <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                  {messagesLoading ? (
-                    <div className="flex items-center justify-center h-full">
+                <div
+                  ref={privateScroll.containerRef}
+                  onScroll={privateScroll.onScroll}
+                  className="flex-1 overflow-y-auto p-4 space-y-4"
+                >
+                  {messagesError ? (
+                    <div className="flex flex-col items-center justify-center h-full text-center">
+                      <AlertCircle className="w-12 h-12 mb-4 text-muted-foreground" />
+                      <p className="text-muted-foreground">{ERROR_TEXT}</p>
+                    </div>
+                  ) : messagesLoading ? (
+                    <div className="flex flex-col items-center justify-center h-full">
                       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+                      <p className="text-muted-foreground mt-2">{LOADING_TEXT}</p>
                     </div>
                   ) : messages.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-full text-center">
@@ -833,6 +974,14 @@ export function MessagesPage() {
                   )}
                 </div>
 
+                {privateScroll.hasNewMessage && (
+                  <div className="px-4 py-2 text-center border-t">
+                    <Button variant="outline" size="sm" onClick={privateScroll.jumpToBottom}>
+                      有新消息
+                    </Button>
+                  </div>
+                )}
+
                 <div className="p-4 border-t">
                   <div className="flex gap-3">
                     <EmojiPicker onEmojiSelect={(emoji) => setMessageInput(prev => prev + emoji)} />
@@ -851,7 +1000,7 @@ export function MessagesPage() {
                       onClick={handleSendMessage}
                       disabled={!messageInput.trim() || sendMessageMutation.isPending}
                     >
-                      发送
+                      {sendMessageMutation.isPending ? '发送中...' : '发送'}
                     </Button>
                   </div>
                 </div>
@@ -886,10 +1035,20 @@ export function MessagesPage() {
               </div>
 
               <Card className="flex-1 flex flex-col overflow-hidden">
-                <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                  {groupMessagesLoading ? (
-                    <div className="flex items-center justify-center h-full">
+                <div
+                  ref={groupScroll.containerRef}
+                  onScroll={groupScroll.onScroll}
+                  className="flex-1 overflow-y-auto p-4 space-y-4"
+                >
+                  {groupMessagesError ? (
+                    <div className="flex flex-col items-center justify-center h-full text-center">
+                      <AlertCircle className="w-12 h-12 mb-4 text-muted-foreground" />
+                      <p className="text-muted-foreground">{ERROR_TEXT}</p>
+                    </div>
+                  ) : groupMessagesLoading ? (
+                    <div className="flex flex-col items-center justify-center h-full">
                       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+                      <p className="text-muted-foreground mt-2">{LOADING_TEXT}</p>
                     </div>
                   ) : groupMessages.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-full text-center">
@@ -905,7 +1064,7 @@ export function MessagesPage() {
                           {!isOwn && (
                             <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
                               {msg.sender.avatar ? (
-                                <img src={msg.sender.avatar} alt={msg.sender.username} className="w-full h-full rounded-full object-cover" />
+                                <img src={msg.sender.avatar} alt={msg.sender.username} className="w-full h-full rounded-full object-cover" loading="lazy" decoding="async" />
                               ) : (
                                 <User className="w-4 h-4 text-primary" />
                               )}
@@ -928,6 +1087,14 @@ export function MessagesPage() {
                   )}
                 </div>
 
+                {groupScroll.hasNewMessage && (
+                  <div className="px-4 py-2 text-center border-t">
+                    <Button variant="outline" size="sm" onClick={groupScroll.jumpToBottom}>
+                      有新消息
+                    </Button>
+                  </div>
+                )}
+
                 <div className="p-4 border-t">
                   <div className="flex gap-3">
                     <EmojiPicker onEmojiSelect={(emoji) => setGroupMessageInput(prev => prev + emoji)} />
@@ -946,7 +1113,7 @@ export function MessagesPage() {
                       onClick={handleSendGroupMessage}
                       disabled={!groupMessageInput.trim() || sendGroupMessageMutation.isPending}
                     >
-                      发送
+                      {sendGroupMessageMutation.isPending ? '发送中...' : '发送'}
                     </Button>
                   </div>
                 </div>
@@ -1027,8 +1194,11 @@ export function MessagesPage() {
               </div>
             )}
 
-            {/* 搜索提示 */}
-            {userSearchQuery.length > 0 && !searchUsersData?.data?.length && (
+            {/* 搜索提示（与防抖后的查询保持一致） */}
+            {debouncedUserSearchQuery.trim().length >= 2 && !searchUsersData && (
+              <div className="text-center py-4 text-muted-foreground">{LOADING_TEXT}</div>
+            )}
+            {debouncedUserSearchQuery.trim().length > 0 && searchUsersData?.data?.length === 0 && (
               <div className="text-center py-4 text-muted-foreground">
                 未找到匹配的用户
               </div>

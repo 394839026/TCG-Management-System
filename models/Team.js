@@ -527,7 +527,7 @@ const teamSchema = new mongoose.Schema({
   // 关联的战队群聊
   groupChat: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'GroupChat'
+    ref: 'Conversation'
   },
   createdAt: { 
     type: Date, 

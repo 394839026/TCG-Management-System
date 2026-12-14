@@ -1,4 +1,5 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router({ mergeParams: true });
 const { protect } = require('../middleware/auth');
 const abac = require('../middleware/abac');
@@ -8,7 +9,7 @@ const ShopInventoryItem = require('../models/ShopInventoryItem');
 const InventoryItem = require('../models/Inventory');
 const UserInventory = require('../models/UserInventory');
 const User = require('../models/User');
-const { GroupChat } = require('../models/GroupChat');
+const chatService = require('../services/chatService');
 const Notification = require('../models/Notification');
 const { body, validationResult } = require('express-validator');
 const { withLock } = require('../middleware/concurrencyControl');
@@ -40,11 +41,15 @@ router.post('/', protect, [
       return res.status(400).json({ errors: errors.array() });
     }
 
-    const shopId = req.params.shopId;
+    // 支持两种挂载前缀：/api/shops/:shopId/orders（路径参数）与 /api/orders（body 传 shopId）
+    const shopId = req.params.shopId || req.body.shopId;
     const { items, notes } = req.body;
-    
+
     if (!shopId) {
       return res.status(400).json({ message: '店铺ID是必填项' });
+    }
+    if (!mongoose.isValidObjectId(shopId)) {
+      return res.status(400).json({ message: '店铺ID格式不正确' });
     }
 
     const shop = await Shop.findById(shopId);
@@ -142,11 +147,7 @@ router.post('/', protect, [
 
       try {
         const groupMembers = [];
-        
-        console.log('开始创建群聊...');
-        console.log('订单号:', orderNumber);
-        console.log('创建者:', req.user._id);
-        
+
         groupMembers.push({
           user: req.user._id,
           role: 'member',
@@ -168,15 +169,14 @@ router.post('/', protect, [
             });
           }
         }
-        
-        console.log('群聊成员:', groupMembers);
 
-        const groupChat = await GroupChat.create({
-          name: `${orderNumber} - ${shopWithEmployees.name}`,
+        const groupName = `${orderNumber} - ${shopWithEmployees.name}`;
+        const groupChat = await chatService.createGroupConversation({
+          name: groupName,
           description: `订单群聊：${orderNumber}`,
           creator: req.user._id,
-          members: groupMembers,
-          type: 'custom',
+          participants: groupMembers,
+          groupType: 'custom',
           level: 1,
           isPublic: false,
           maxMembers: 50,
@@ -186,29 +186,10 @@ router.post('/', protect, [
             allowAnonymous: false,
             allowNicknameChange: true
           }
-        });
-
-        console.log('群聊创建成功, ID:', groupChat._id);
-
-        const systemMessage = {
-          sender: req.user._id,
-          content: `群聊 ${groupChat.name} 创建成功！`,
-          readBy: [req.user._id],
-          createdAt: new Date()
-        };
-        groupChat.messages.push(systemMessage);
-        groupChat.lastMessage = {
-          sender: req.user._id,
-          content: systemMessage.content,
-          readBy: [req.user._id],
-          createdAt: new Date()
-        };
-        await groupChat.save();
-        console.log('系统消息已发送');
+        }, `群聊 ${groupName} 创建成功！`);
 
         order.groupChat = groupChat._id;
         await order.save();
-        console.log('订单已更新群聊ID');
       } catch (groupError) {
         console.error('创建群聊失败 (订单仍成功):', groupError.message);
       }
@@ -240,30 +221,26 @@ router.get('/', protect, async (req, res) => {
       .populate('user', 'username email')
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(parseInt(limit));
+      .limit(limit);
 
-    // 手动populate店铺员工的user信息
+    // 一次性批量取所有订单涉及的店铺员工 user 信息，避免逐订单查询（N+1）
+    const allEmployeeIds = new Set();
     for (const order of orders) {
-      if (order.shop && order.shop.employees && order.shop.employees.length > 0) {
-        // 收集所有员工的用户ID
-        const userIds = order.shop.employees.map(e => e.user).filter(Boolean);
-        if (userIds.length > 0) {
-          // 批量查询用户信息
-          const users = await User.find({ _id: { $in: userIds } }).select('_id username email');
-          const userMap = {};
-          users.forEach(u => {
-            userMap[u._id.toString()] = { _id: u._id, username: u.username, email: u.email };
-          });
-
-          // 填充员工的用户信息
-          order.shop.employees = order.shop.employees.map(e => {
-            const userIdStr = e.user?.toString ? e.user.toString() : String(e.user);
-            return {
-              ...e,
-              user: userMap[userIdStr] || e.user
-            };
-          });
-        }
+      if (order.shop?.employees?.length) {
+        order.shop.employees.forEach(e => { if (e.user) allEmployeeIds.add(String(e.user)); });
+      }
+    }
+    const userMap = {};
+    if (allEmployeeIds.size) {
+      const users = await User.find({ _id: { $in: [...allEmployeeIds] } }).select('_id username email').lean();
+      users.forEach(u => { userMap[u._id.toString()] = { _id: u._id, username: u.username, email: u.email }; });
+    }
+    for (const order of orders) {
+      if (order.shop?.employees?.length) {
+        order.shop.employees = order.shop.employees.map(e => {
+          const userIdStr = e.user?.toString ? e.user.toString() : String(e.user);
+          return { ...e, user: userMap[userIdStr] || e.user };
+        });
       }
     }
 
@@ -275,8 +252,8 @@ router.get('/', protect, async (req, res) => {
       pagination: {
         total,
         pages: Math.ceil(total / limit),
-        currentPage: parseInt(page),
-        limit: parseInt(limit)
+        currentPage: page,
+        limit
       }
     });
   } catch (error) {
@@ -317,28 +294,20 @@ router.get('/:orderId', protect, async (req, res) => {
 const setGroupChatExpiration = async (order, senderUserId, days = 3) => {
   if (order.groupChat) {
     try {
-      const groupChat = await GroupChat.findById(order.groupChat);
+      const Conversation = require('../models/Conversation').Conversation;
+      const groupChat = await Conversation.findById(order.groupChat);
       if (groupChat) {
         // 设置过期时间为N天后
         const expirationDate = new Date();
         expirationDate.setDate(expirationDate.getDate() + days);
         groupChat.expiresAt = expirationDate;
-        
-        // 在群聊中发送系统消息通知
-        const systemMessage = {
-          sender: senderUserId,
-          content: `订单 ${order.orderNumber} 已完成！本群聊将在 ${days} 天后自动解散。如有需要，请保存重要内容。`,
-          readBy: [senderUserId],
-          createdAt: new Date()
-        };
-        groupChat.messages.push(systemMessage);
-        groupChat.lastMessage = {
-          sender: senderUserId,
-          content: systemMessage.content,
-          readBy: [senderUserId],
-          createdAt: new Date()
-        };
         await groupChat.save();
+        // 系统消息走 chatService（独立 Message 文档 + lastMessage 摘要）
+        await chatService.sendMessage(
+          order.groupChat, senderUserId,
+          `订单 ${order.orderNumber} 已完成！本群聊将在 ${days} 天后自动解散。如有需要，请保存重要内容。`,
+          'system'
+        );
         console.log(`订单 ${order.orderNumber} 群聊 ${order.groupChat} 已设置为 ${days} 天后过期`);
       }
     } catch (groupError) {
@@ -375,23 +344,17 @@ router.put('/:orderId/cancel', protect, async (req, res) => {
 
     await order.save();
 
-    // 如果订单有关联的群聊，则解散群聊
+    // 如果订单有关联的群聊，则解散群聊（级联清理消息与已读状态）
     if (order.groupChat) {
       try {
-        const groupChat = await GroupChat.findById(order.groupChat);
+        const Conversation = require('../models/Conversation').Conversation;
+        const groupChat = await Conversation.findById(order.groupChat);
         if (groupChat) {
-          // 在群聊中发送系统消息
-          const systemMessage = {
-            sender: req.user._id,
-            content: `由于订单 ${order.orderNumber} 已取消，群聊即将解散`,
-            readBy: [req.user._id],
-            createdAt: new Date()
-          };
-          groupChat.messages.push(systemMessage);
-          await groupChat.save();
-
-          // 删除群聊
-          await GroupChat.findByIdAndDelete(order.groupChat);
+          await chatService.sendMessage(
+            order.groupChat, req.user._id,
+            `由于订单 ${order.orderNumber} 已取消，群聊即将解散`, 'system'
+          );
+          await chatService.deleteConversation(order.groupChat);
           console.log(`订单 ${order.orderNumber} 已取消，群聊 ${order.groupChat} 已解散`);
         }
       } catch (groupError) {
@@ -432,6 +395,16 @@ router.put('/:orderId/cancel', protect, async (req, res) => {
 });
 
 // 校验订单所属店铺与 URL 中的 shopId 一致，防止跨店铺越权操作
+// 兼容 /api/orders/:orderId/* 挂载点：ABAC 依赖 shopId，这里从订单反查并注入
+const injectShopIdFromOrder = async (req, res, next) => {
+  if (req.params.shopId || !req.params.orderId) return next();
+  try {
+    const order = await Order.findById(req.params.orderId).select('shop').lean();
+    if (order?.shop) req.params.shopId = order.shop.toString();
+  } catch { /* 交给后续路由处理 */ }
+  next();
+};
+
 const assertOrderShop = (order, req, res) => {
   if (req.params.shopId && order.shop && order.shop.toString() !== req.params.shopId) {
     res.status(403).json({ message: '订单不属于当前店铺' });
@@ -440,7 +413,7 @@ const assertOrderShop = (order, req, res) => {
   return true;
 };
 
-router.put('/:orderId/confirm', protect, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
+router.put('/:orderId/confirm', protect, injectShopIdFromOrder, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
   try {
     const order = await Order.findById(req.params.orderId);
 
@@ -491,7 +464,7 @@ router.put('/:orderId/confirm', protect, abac({ resource: 'shop', actions: ['wri
   }
 });
 
-router.put('/:orderId/complete', protect, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
+router.put('/:orderId/complete', protect, injectShopIdFromOrder, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
   try {
     const orderId = req.params.orderId;
     // 在锁外先做跨店铺越权校验（ABAC 只校验 URL 中的 shopId）
@@ -609,7 +582,7 @@ router.put('/:orderId/complete', protect, abac({ resource: 'shop', actions: ['wr
   }
 });
 
-router.get('/shop/list', protect, abac({ resource: 'shop', actions: ['read'] }), async (req, res) => {
+router.get('/shop/list', protect, abac({ resource: 'shop', actions: ['readReports'] }), async (req, res) => {
   try {
     const shopId = req.params.shopId;
     const { status } = req.query;
@@ -624,7 +597,7 @@ router.get('/shop/list', protect, abac({ resource: 'shop', actions: ['read'] }),
       .populate('user', 'username email')
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(parseInt(limit));
+      .limit(limit);
 
     const total = await Order.countDocuments(filter);
 
@@ -634,8 +607,8 @@ router.get('/shop/list', protect, abac({ resource: 'shop', actions: ['read'] }),
       pagination: {
         total,
         pages: Math.ceil(total / limit),
-        currentPage: parseInt(page),
-        limit: parseInt(limit)
+        currentPage: page,
+        limit
       }
     });
   } catch (error) {
