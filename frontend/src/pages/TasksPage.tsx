@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { Calendar, Trophy, Target, Zap, Coins, CheckCircle2, Clock, Star, Award } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -11,7 +12,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { authService } from '@/services/auth'
 import { toast } from 'sonner'
 
-const TaskCard = ({ task, onClaim }: { task: Task; onClaim: (task: Task) => void }) => {
+const TaskCard = ({ task, onClaim, highlighted }: { task: Task; onClaim: (task: Task) => void; highlighted?: boolean }) => {
   const progress = task.userProgress?.progress || 0
   const target = task.target.value
   const percentage = Math.min((progress / target) * 100, 100)
@@ -38,7 +39,10 @@ const TaskCard = ({ task, onClaim }: { task: Task; onClaim: (task: Task) => void
   }
 
   return (
-    <Card className="transition-all duration-300 hover:shadow-lg border border-gray-200">
+    <Card
+      id={`task-${task._id}`}
+      className={`transition-all duration-300 hover:shadow-lg border ${highlighted ? 'border-yellow-400 bg-yellow-50/60 ring-2 ring-yellow-300 shadow-lg' : 'border-gray-200'}`}
+    >
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-3">
@@ -112,8 +116,11 @@ const TaskCard = ({ task, onClaim }: { task: Task; onClaim: (task: Task) => void
 export function TasksPage() {
   const { user, setUser } = useAuth()
   const queryClient = useQueryClient()
+  const [searchParams] = useSearchParams()
+  const targetTaskId = searchParams.get('taskId')
   const [showSuccessModal, setShowSuccessModal] = useState(false)
   const [claimedTask, setClaimedTask] = useState<Task | null>(null)
+  const [activeTab, setActiveTab] = useState('daily')
 
   const { data: tasksData, isLoading } = useQuery({
     queryKey: ['tasks'],
@@ -133,6 +140,19 @@ export function TasksPage() {
   const dailyTasks = tasks.filter((t: Task) => t.type === 'daily' && t.isActive)
   const weeklyTasks = tasks.filter((t: Task) => t.type === 'weekly' && t.isActive)
   const achievementTasks = tasks.filter((t: Task) => t.type === 'achievement' && t.isActive)
+
+  // 从通知跳转进来时，根据 taskId 定位到对应任务：切换标签页并高亮滚动到卡片
+  useEffect(() => {
+    if (!targetTaskId || isLoading) return
+    const target = tasks.find((t: Task) => t._id === targetTaskId)
+    if (!target) return
+    setActiveTab(target.type === 'weekly' ? 'weekly' : target.type === 'achievement' ? 'achievement' : 'daily')
+    const timer = setTimeout(() => {
+      const el = document.getElementById(`task-${targetTaskId}`)
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [targetTaskId, isLoading, tasks.length])
 
   // 领取奖励的 mutation
   const claimRewardMutation = useMutation({
@@ -194,7 +214,7 @@ export function TasksPage() {
           <p className="mt-4 text-gray-500">加载中...</p>
         </div>
       ) : (
-        <Tabs defaultValue="daily" className="space-y-6">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="daily" className="text-base">
               每日任务
@@ -219,7 +239,7 @@ export function TasksPage() {
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {dailyTasks.map((task: Task) => (
-                  <TaskCard key={task._id} task={task} onClaim={handleClaim} />
+                  <TaskCard key={task._id} task={task} onClaim={handleClaim} highlighted={task._id === targetTaskId} />
                 ))}
               </div>
             )}
@@ -237,7 +257,7 @@ export function TasksPage() {
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {weeklyTasks.map((task: Task) => (
-                  <TaskCard key={task._id} task={task} onClaim={handleClaim} />
+                  <TaskCard key={task._id} task={task} onClaim={handleClaim} highlighted={task._id === targetTaskId} />
                 ))}
               </div>
             )}
@@ -255,7 +275,7 @@ export function TasksPage() {
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {achievementTasks.map((task: Task) => (
-                  <TaskCard key={task._id} task={task} onClaim={handleClaim} />
+                  <TaskCard key={task._id} task={task} onClaim={handleClaim} highlighted={task._id === targetTaskId} />
                 ))}
               </div>
             )}

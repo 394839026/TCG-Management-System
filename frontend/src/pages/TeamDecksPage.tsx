@@ -13,17 +13,15 @@ import { teamService, Team } from '@/services/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { toast } from 'sonner'
 import { Search, Plus, Trash2, ArrowLeft, Layers, CheckCircle2, XCircle, Clock, User, Check, X, Key, BookOpen } from 'lucide-react'
-
-const GAME_TYPES: Record<string, string> = {
-  'rune': '符文战场',
-  'shadowverse-evolve': '影之诗进化对决',
-};
-
-const FORMAT_TYPES: Record<string, string> = {
-  'casual': '休闲',
-  'competitive': '竞技',
-  'creative': '脑洞',
-};
+import { ProxiedCardImage } from '@/components/ProxiedCardImage'
+import { inventoryService } from '@/services/inventory'
+import {
+  DECK_GAME_TYPES as GAME_TYPES,
+  DECK_FORMAT_TYPES as FORMAT_TYPES,
+  isInventoryDeck,
+  countDeckCards,
+  findDeckLegendImage,
+} from '@/lib/deck-display'
 
 export function TeamDecksPage() {
   const { id: teamId } = useParams<{ id: string }>()
@@ -68,6 +66,21 @@ export function TeamDecksPage() {
     queryFn: () => teamDeckService.getDeckBorrowRecords(teamId!),
     enabled: !!teamId
   })
+
+  // 封面卡图：与卡组页一样，符文战场取传奇卡、影之诗取主战者卡图
+  const { data: coverRunePool } = useQuery({
+    queryKey: ['deckCoverRunePool'],
+    queryFn: () => inventoryService.getCardPool({ gameType: 'rune' }),
+  })
+  const { data: coverSvePool } = useQuery({
+    queryKey: ['deckCoverSvePool'],
+    queryFn: () => inventoryService.getCardPool({ gameType: 'shadowverse-evolve' }),
+  })
+  const findCoverImage = (deck: Deck): string =>
+    findDeckLegendImage(deck, {
+      rune: coverRunePool?.data || [],
+      sve: coverSvePool?.data || [],
+    })
 
   const addDeckMutation = useMutation({
     mutationFn: (deckId: string) => teamDeckService.addDeckToTeam(teamId!, deckId),
@@ -243,108 +256,138 @@ export function TeamDecksPage() {
     }
     
     return (
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {filteredDecks.map((deck) => (
-          <Card key={deck._id} className="overflow-hidden">
-            <CardHeader className="pb-2 relative">
-              <div className="absolute top-2 right-2">
-                {deck.isAvailable ? (
-                  <Badge className="bg-green-500/20 text-green-600 text-xs">
-                    <CheckCircle2 className="w-3 h-3 mr-1" />
-                    可借用
-                  </Badge>
-                ) : (
-                  <Badge className="bg-yellow-500/20 text-yellow-600 text-xs">
-                    <Clock className="w-3 h-3 mr-1" />
-                    已借出
-                  </Badge>
-                )}
-              </div>
-              <div className="flex items-start gap-3 pr-16">
-                <div className="w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold bg-gradient-to-br from-purple-500 to-blue-500">
-                  D
+          <Card key={deck._id} className="card-hover">
+            <CardHeader className="pb-3">
+              <div className="flex items-start justify-between">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 mb-1 flex-wrap">
+                    <CardTitle className="text-base truncate">{deck.name}</CardTitle>
+                    <Badge variant="default" className={isInventoryDeck(deck) ? 'bg-blue-600' : 'bg-purple-600'}>
+                      {isInventoryDeck(deck) ? '卡组' : '构筑'}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {GAME_TYPES[deck.game] || deck.game}
+                    {deck.format && ` · ${FORMAT_TYPES[deck.format] || deck.format}`}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-[11px] text-muted-foreground">
+                    <span>创建者：{(deck.owner as any)?.username || '未知'}</span>
+                    <span>更新：{deck.updatedAt ? new Date(deck.updatedAt).toLocaleDateString('zh-CN') : '-'}</span>
+                  </div>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <CardTitle className="text-lg truncate">{deck.name}</CardTitle>
-                  <p className="text-xs text-muted-foreground">{GAME_TYPES[deck.game] || deck.game}</p>
+                <div className="flex-shrink-0">
+                  {deck.isAvailable ? (
+                    <Badge className="bg-green-500/20 text-green-600 text-xs">
+                      <CheckCircle2 className="w-3 h-3 mr-1" />
+                      可借用
+                    </Badge>
+                  ) : (
+                    <Badge className="bg-yellow-500/20 text-yellow-600 text-xs">
+                      <Clock className="w-3 h-3 mr-1" />
+                      已借出
+                    </Badge>
+                  )}
                 </div>
               </div>
             </CardHeader>
 
-            <CardContent className="space-y-3">
-              <div className="flex items-center gap-2 flex-wrap">
-                <Badge variant="outline" className="text-xs">
-                  {deck.type === 'building' ? '预组' : '构筑'}
-                </Badge>
-                {deck.format && (
-                  <Badge variant="outline" className="text-xs">
-                    {FORMAT_TYPES[deck.format] || deck.format}
-                  </Badge>
-                )}
-              </div>
-
-              {deck.description && (
-                <p className="text-sm text-muted-foreground truncate">
-                  {deck.description}
-                </p>
-              )}
-
-              {deck.sharedAt && (
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>添加时间</span>
-                  <span>{new Date(deck.sharedAt).toLocaleDateString()}</span>
+            <CardContent>
+              <div className="space-y-3">
+                <div className="flex justify-center">
+                  <div className={`inline-flex rounded-lg p-1.5 items-center justify-center ${
+                    isInventoryDeck(deck)
+                      ? 'bg-gradient-to-br from-blue-500/10 to-green-500/10'
+                      : 'bg-gradient-to-br from-purple-500/10 to-blue-500/10'
+                  }`}>
+                    {(deck.game === 'rune' || deck.game === 'shadowverse-evolve') && findCoverImage(deck) ? (
+                      <ProxiedCardImage
+                        src={findCoverImage(deck)}
+                        alt={`${deck.name} ${deck.game === 'shadowverse-evolve' ? '主战者' : '传奇卡'}`}
+                        wrapperClassName="h-40 w-auto max-w-full"
+                        className="h-40 w-auto max-w-full rounded-md"
+                      />
+                    ) : (
+                      <div className={`aspect-video w-full flex items-center justify-center ${
+                        isInventoryDeck(deck)
+                          ? 'bg-gradient-to-br from-blue-500/10 to-green-500/10'
+                          : 'bg-gradient-to-br from-purple-500/10 to-blue-500/10'
+                      }`}>
+                        <BookOpen className={`w-10 h-10 ${isInventoryDeck(deck) ? 'text-blue-500/40' : 'text-purple-500/40'}`} />
+                      </div>
+                    )}
+                  </div>
                 </div>
-              )}
 
-              <div className="flex gap-2 pt-2">
-                {deck.isAvailable ? (
-                  <Button
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => {
-                      setSelectedBorrowDeck(deck)
-                      setBorrowNote('')
-                      setBorrowReturnDate('')
-                      setShowBorrowDialog(true)
-                    }}
-                    disabled={createBorrowRequestMutation.isPending}
-                  >
-                    <Key className="w-4 h-4 mr-1" />
-                    申请借用
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="flex-1"
-                    onClick={() => {
-                      const record = borrowRecords.find(
-                        r => r.deck?._id === deck._id && r.status === 'borrowed'
-                      )
-                      if (record && confirm('确定要归还这个构筑吗？')) {
-                        returnDeckMutation.mutate(record._id)
-                      }
-                    }}
-                    disabled={returnDeckMutation.isPending}
-                  >
-                    <Check className="w-4 h-4 mr-1" />
-                    归还
-                  </Button>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">卡牌数量</span>
+                  <span className="font-medium">{countDeckCards(deck)} 张</span>
+                </div>
+
+                {deck.description && (
+                  <p className="text-sm text-muted-foreground truncate" title={deck.description}>
+                    {deck.description}
+                  </p>
                 )}
-                {canManage && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-destructive hover:text-destructive"
-                    onClick={() => {
-                      if (window.confirm('确定要从战队共享移除此构筑吗？此操作不可撤销。')) {
-                        removeDeckMutation.mutate(deck._id)
-                      }
-                    }}
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+
+                {deck.sharedAt && (
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>添加时间</span>
+                    <span>{new Date(deck.sharedAt).toLocaleDateString()}</span>
+                  </div>
                 )}
+
+                <div className="flex gap-2 pt-2 flex-wrap">
+                  {deck.isAvailable ? (
+                    <Button
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => {
+                        setSelectedBorrowDeck(deck)
+                        setBorrowNote('')
+                        setBorrowReturnDate('')
+                        setShowBorrowDialog(true)
+                      }}
+                      disabled={createBorrowRequestMutation.isPending}
+                    >
+                      <Key className="w-4 h-4 mr-1" />
+                      申请借用
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => {
+                        const record = borrowRecords.find(
+                          r => r.deck?._id === deck._id && r.status === 'borrowed'
+                        )
+                        if (record && confirm('确定要归还这个构筑吗？')) {
+                          returnDeckMutation.mutate(record._id)
+                        }
+                      }}
+                      disabled={returnDeckMutation.isPending}
+                    >
+                      <Check className="w-4 h-4 mr-1" />
+                      归还
+                    </Button>
+                  )}
+                  {canManage && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => {
+                        if (window.confirm('确定要从战队共享移除此构筑吗？此操作不可撤销。')) {
+                          removeDeckMutation.mutate(deck._id)
+                        }
+                      }}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  )}
+                </div>
               </div>
             </CardContent>
           </Card>

@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
-import { Store, Plus, DollarSign, ShoppingCart, Search, MapPin, Users2, Edit, Trash2, Settings, Globe, Zap } from 'lucide-react'
+import { Store, Plus, DollarSign, ShoppingCart, Search, MapPin, Users2, Edit, Trash2, Settings, Globe, Zap, BookOpen } from 'lucide-react'
 import { shopService, Shop, ShopType } from '@/services/api'
 import { ShopFormDialog } from '@/components/shops/ShopFormDialog'
 import { formatCurrency } from '@/lib/utils'
@@ -325,12 +325,21 @@ export function ShopsPage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="w-full"
+                        className="flex-1"
                         onClick={() => navigate(`/shops/${shop._id}/dashboard`)}
                       >
                         查看详情
                       </Button>
                     )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => navigate(`/shops/${shop._id}/decks`)}
+                    >
+                      <BookOpen className="w-4 h-4 mr-2" />
+                      共享卡组
+                    </Button>
                   </div>
                 </div>
               </CardContent>

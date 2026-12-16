@@ -1,4 +1,4 @@
-const { TRADE_TYPES, SIGNING_STATES, SPONSORSHIP_TYPES } = require('../utils/constants');
+const { TRADE_TYPES, SIGNING_STATES, SPONSORSHIP_TYPES, APPROVAL_STATES } = require('../utils/constants');
 const mongoose = require('mongoose');
 
 const shopSchema = new mongoose.Schema({
@@ -143,6 +143,10 @@ const shopSchema = new mongoose.Schema({
       default: 0,
       min: [0, '月收入不能为负数']
     },
+    monthlyRevenueMonth: {
+      type: String,
+      default: ''
+    },
     lastUpdated: { 
       type: Date, 
       default: Date.now 
@@ -188,6 +192,96 @@ const shopSchema = new mongoose.Schema({
     updatedAt: {
       type: Date,
       default: Date.now
+    }
+  }],
+  // 店铺共享卡组：店主/管理员员工把卡组共享出来供玩家借用
+  sharedDecks: [{
+    deck: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Deck'
+    },
+    addedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    },
+    addedAt: {
+      type: Date,
+      default: Date.now
+    },
+    isAvailable: {
+      type: Boolean,
+      default: true
+    },
+    borrowedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    },
+    borrowedAt: Date,
+    returnDate: Date
+  }],
+  // 卡组借用申请
+  deckBorrowRequests: [{
+    deck: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Deck',
+      required: true
+    },
+    deckName: {
+      type: String
+    },
+    requestedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true
+    },
+    requestDate: {
+      type: Date,
+      default: Date.now
+    },
+    status: {
+      type: String,
+      enum: APPROVAL_STATES,
+      default: 'pending'
+    },
+    handledBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    },
+    handledDate: Date,
+    returnDate: Date,
+    note: {
+      type: String,
+      default: ''
+    }
+  }],
+  // 卡组借用记录
+  deckBorrowRecords: [{
+    deck: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Deck'
+    },
+    deckName: {
+      type: String
+    },
+    borrowedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true
+    },
+    borrowedAt: {
+      type: Date,
+      default: Date.now
+    },
+    returnedAt: Date,
+    returnDate: Date,
+    status: {
+      type: String,
+      enum: ['borrowed', 'returned'],
+      default: 'borrowed'
+    },
+    note: {
+      type: String,
+      default: ''
     }
   }],
   settings: {

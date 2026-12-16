@@ -16,13 +16,14 @@ import { DeckFormatToggle } from '@/components/decks/DeckFormatToggle'
 import { useAuth } from '@/contexts/AuthContext'
 import { ProxiedCardImage } from '@/components/ProxiedCardImage'
 import { AsyncState, PaginationInfo } from '@/components/common/AsyncState'
+import {
+  DECK_GAME_TYPES as GAME_TYPES,
+  DECK_FORMAT_TYPES as FORMAT_TYPES,
+  isInventoryDeck,
+  countDeckCards as countCards,
+  findDeckLegendImage,
+} from '@/lib/deck-display'
 
-const GAME_TYPES: Record<string, string> = {
-  'rune': '符文战场',
-  'shadowverse-evolve': '影之诗进化对决',
-  'digimon': '数码宝贝',
-  'pokemon': '宝可梦',
-}
 
 // 当前支持构筑的 IP（其余 IP 显示但不可选）
 const BUILDABLE_GAMES = ['rune', 'shadowverse-evolve']
@@ -34,35 +35,8 @@ const IP_OPTIONS = [
   { id: 'pokemon', name: '宝可梦', desc: '即将支持构筑', available: false },
 ]
 
-const FORMAT_TYPES: Record<string, string> = {
-  'casual': '休闲',
-  'competitive': '竞技',
-  'creative': '脑洞',
-  'top-deck': '上位构筑',
-}
-
 type DeckTab = 'my' | 'public' | 'favorites'
 type FormMode = 'building' | 'collection'
-
-const SLOT_KEYS = ['legend', 'mainDeck', 'sideDeck', 'battlefield', 'runes', 'tokens'] as const
-
-// 标记规则：使用电子卡册库存构筑的=「卡组」，不使用库存的=「构筑」。
-// 兼容旧数据：没有 builtFromInventory 字段时回退按 type 判断（building=构筑，其余=卡组）。
-function isInventoryDeck(deck: Deck): boolean {
-  const flag = (deck as any).builtFromInventory
-  if (typeof flag === 'boolean') return flag
-  return deck.type !== 'building'
-}
-
-// 兼容旧格式（cards）与分区格式，统计卡组张数
-function countCards(deck: Deck): number {
-  const fromSlots = SLOT_KEYS.reduce((sum, key) => {
-    const entries = (deck as any)[key] || []
-    return sum + entries.reduce((n: number, e: any) => n + (e.quantity || 0), 0)
-  }, 0)
-  if (fromSlots > 0) return fromSlots
-  return (deck.cards || []).reduce((sum, card) => sum + (card.quantity || 0), 0)
-}
 
 export function DeckCollectionPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -116,22 +90,8 @@ export function DeckCollectionPage() {
   })
   const runePool = runePoolData?.data || []
   const svePool = svePoolData?.data || []
-  const findLegendImage = (deck: Deck): string => {
-    const legend = (deck as any).legend?.[0]
-    if (!legend) return ''
-    // 按卡组游戏类型选择对应卡池，避免跨 IP 用错卡图
-    const pool = deck.game === 'shadowverse-evolve' ? svePool : runePool
-    const cardRef = legend.card
-    let card: any
-    if (cardRef && typeof cardRef === 'object') {
-      card = pool.find(c => c.itemName === (cardRef.itemName || cardRef.name))
-    } else {
-      const id = String(cardRef ?? '')
-      card = pool.find(c => String(c.id) === id)
-        || pool.find(c => c.itemName === (deck as any).legend?.[0]?.itemName)
-    }
-    return card?.images?.[0] || ''
-  }
+  const findLegendImage = (deck: Deck): string =>
+    findDeckLegendImage(deck, { rune: runePool, sve: svePool })
 
   const likeMutation = useMutation({
     mutationFn: ({ id, liked }: { id: string; liked: boolean }) =>
@@ -212,7 +172,7 @@ export function DeckCollectionPage() {
     openWizard(null, game)
   }
 
-  const currentUserId = user?._id || user?.id
+  const currentUserId = user?._id || (user as any)?.id
   const isLiked = (deck: Deck) => (deck.likes || []).some((like: any) => {
     const likeId = typeof like === 'string' ? like : (like?._id || like?.id)
     return likeId && String(likeId) === String(currentUserId)

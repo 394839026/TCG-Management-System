@@ -13,6 +13,11 @@ dotenv.config();
 const SveGachaCard = require('../models/SveGachaCard');
 
 const DATA_FILE = path.join(__dirname, '..', 'frontend', 'public', 'sve-gacha', 'data.js');
+const NAME_MAP_FILE = path.join(__dirname, 'sve-name-cn-map.json');
+// 卡表缺中文名时用于补译（BP21 等批次官方未给中文名）
+const NAME_CN_MAP = fs.existsSync(NAME_MAP_FILE)
+  ? Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(NAME_MAP_FILE, 'utf8'))).filter(([k]) => !k.startsWith('_')))
+  : {};
 
 function loadCards() {
   const source = fs.readFileSync(DATA_FILE, 'utf8');
@@ -33,14 +38,19 @@ async function main() {
   console.log('已连接 MongoDB:', safeUri);
   console.log('待导入卡片:', cards.length);
 
-  const bulk = cards.map(card => ({
+  const bulk = cards.map(card => {
+    const rawName = card.name || '';
+    // 若卡名含假名（日文），用补译映射表换成中文，日文原名存入 jp
+    const hasKana = /[ぁ-んァ-ヶ]/.test(rawName);
+    const cnName = NAME_CN_MAP[rawName] || (hasKana ? (NAME_CN_MAP[card.jp] || rawName) : rawName);
+    return {
     updateOne: {
       filter: { cardId: card.id },
       update: {
         $set: {
           cardId: card.id,
-          name: card.name || '',
-          jp: card.jp || '',
+          name: cnName,
+          jp: card.jp || (hasKana ? rawName : ''),
           set: card.set || '',
           craft: card.craft || '',
           type: card.type || '',
@@ -57,7 +67,8 @@ async function main() {
       },
       upsert: true,
     },
-  }));
+    };
+  });
 
   const result = await SveGachaCard.bulkWrite(bulk, { ordered: false });
   const total = await SveGachaCard.countDocuments({});

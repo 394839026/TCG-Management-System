@@ -119,6 +119,13 @@ export function DashboardPage() {
       }
       
       queryClient.invalidateQueries({ queryKey: ['inventoryStats'] });
+      // 签到会推进「每日签到 / 活跃玩家 / 初来乍到」等任务进度，
+      // 必须让任务缓存失效，否则切到任务中心时会读到 staleTime 内的旧数据，
+      // 显示成「进行中」而不是「已完成 / 可领取」。
+      queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      // 任务完成通知也会进消息列表，顺带刷新列表与未读数
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['unreadNotificationsCount'] });
     },
     onError: (error: any) => {
       console.error('❌ 签到失败:', error);

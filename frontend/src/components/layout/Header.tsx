@@ -44,7 +44,14 @@ export function Header({ title, onMenuToggle }: HeaderProps) {
   const totalNotifications = friendRequestsCount + unreadMessagesCount + unreadNotificationsCount
 
   const handleMessageClick = () => {
-    navigate('/messages')
+    // 角标汇总了系统通知/好友请求/消息，点击时直达有未读的标签页
+    if (unreadNotificationsCount > 0) {
+      navigate('/messages?tab=system-notifications')
+    } else if (friendRequestsCount > 0) {
+      navigate('/messages?tab=friend-requests')
+    } else {
+      navigate('/messages')
+    }
   }
 
   const handleLogout = () => {

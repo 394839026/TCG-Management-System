@@ -39,6 +39,7 @@ import {
   Backpack,
   ScrollText,
   X,
+  CalendarDays,
 } from 'lucide-react'
 
 const navigationGroups = [
@@ -77,6 +78,7 @@ const navigationGroups = [
     items: [
       { name: '公告中心', href: '/announcements', icon: Bell },
       { name: '个人中心', href: '/dashboard', icon: LayoutDashboard },
+      { name: '产品发售日历', href: '/product-releases', icon: CalendarDays },
     ],
   },
 ]

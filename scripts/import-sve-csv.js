@@ -4,9 +4,11 @@
  * 默认路径：F:/瑶光的房间/卡表/sve-cn.csv
  */
 const fs = require('fs');
+const path = require('path');
 const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 const InventoryItem = require('../models/Inventory');
+const NAME_MAP_PATH = path.join(__dirname, 'sve-name-cn-map.json');
 
 dotenv.config();
 
@@ -19,6 +21,8 @@ const RARITY_MAP = {
   SR: 'rare',
   SL: 'super_rare',
   LG: 'ultra_rare',
+  // CP05 碧蓝幻想联动的独立稀有度（与 LG 同档），代号直接保留为 GBF
+  GBF: 'GBF',
   UR: 'secret_rare',
   SP: 'AA',
   PR: 'AA_SIGN',
@@ -31,7 +35,7 @@ const TYPE_MAP = {
   随从: '单位', FollowerEvo: '单位', FollowerToken: '单位', FollowerAdv: '单位',
   法术: '法术', SpellToken: '法术', SpellEvo: '法术', SpellAdv: '法术',
   护符: '战场', AmuletToken: '战场', AmuletEvo: '战场',
-  Leader: '英雄', Other: '',
+  Leader: '英雄', Other: '', EP: '指示物', SEP: '指示物',
 };
 
 // 展示用卡牌类型标签：CSV 原始英文类型转中文，未列出的类型保留原值
@@ -46,6 +50,7 @@ const ITEM_TYPE_LABELS = {
   SpellEvo: '进化点',
   SpellAdv: '法术·上级',
   AmuletEvo: '护符·进化',
+  EP: '进化点', SEP: '特殊进化点',
 };
 
 function parseCSV(text) {
@@ -90,6 +95,11 @@ function extractKeywords(desc) {
   return [...found];
 }
 
+// 卡表缺中文名时，用补译映射表兜底（BP21 等批次官方未给中文名）
+const NAME_CN_MAP = fs.existsSync(NAME_MAP_PATH)
+  ? Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(NAME_MAP_PATH, 'utf8'))).filter(([k]) => !k.startsWith('_')))
+  : {};
+
 function toStandardCard(row) {
   const rawRarity = (row.rarity || '').trim();
   const baseRarity = rawRarity.replace(/_P$/, '');
@@ -102,10 +112,12 @@ function toStandardCard(row) {
   const tags = [row.craft, row.race].filter(Boolean);
   const profession = String(row.craft || '').trim();
 
+  const jpName = String(row.name_jp || '').trim();
+  const cnName = String(row.name_cn || '').trim() || NAME_CN_MAP[jpName] || jpName;
   return {
-    itemName: row.name_cn || row.name_jp,
+    itemName: cnName,
     itemNo: row.cardno,
-    itemCode: row.name_jp || '',
+    itemCode: jpName,
     rarity,
     originalRarity: rawRarity,
     gameType: ['shadowverse-evolve'],
@@ -123,6 +135,8 @@ function toStandardCard(row) {
     language: '简中',
     isTemplate: true,
     userId: null,
+    quantity: 0,
+    value: 0,
   };
 }
 
@@ -142,19 +156,25 @@ function toStandardCard(row) {
   // 导入前做 schema 校验，避免 bulkWrite 绕过 validators 写入非法枚举
   const validCards = [];
   let invalidCount = 0;
+  let firstError = null;
   for (const card of cards) {
-    if (new InventoryItem(card).validateSync()) invalidCount++;
-    else validCards.push(card);
+    const error = new InventoryItem(card).validateSync();
+    if (error) {
+      invalidCount++;
+      if (!firstError) {
+        firstError = {
+          itemNo: card.itemNo,
+          errors: Object.entries(error.errors).map(([field, detail]) => `${field}: ${detail.message}`),
+        };
+      }
+    } else validCards.push(card);
   }
-  if (invalidCount > 0) console.warn(`跳过 ${invalidCount} 张校验未通过的卡牌`);
+  if (invalidCount > 0) console.warn(`跳过 ${invalidCount} 张校验未通过的卡牌`, JSON.stringify(firstError));
 
   const ops = validCards.map(card => ({
     updateOne: {
       filter: { itemNo: card.itemNo, isTemplate: true },
-      update: {
-        $set: card,
-        $setOnInsert: { quantity: 0, value: 0 },
-      },
+      update: { $set: card },
       upsert: true,
       runValidators: true,
     },
@@ -162,6 +182,9 @@ function toStandardCard(row) {
 
   const result = await InventoryItem.bulkWrite(ops, { ordered: false });
   console.log(`导入完成：新增 ${result.upsertedCount} 张，更新 ${result.modifiedCount} 张`);
+  if (result.writeErrors?.length) {
+    console.warn(`写入失败 ${result.writeErrors.length} 张，首条：`, JSON.stringify(result.writeErrors[0]));
+  }
 
   const total = await InventoryItem.countDocuments({ isTemplate: true, gameType: 'shadowverse-evolve' });
   console.log(`卡牌库现有影之诗进化对决模板：${total} 张`);

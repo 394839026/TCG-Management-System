@@ -130,6 +130,7 @@ app.use('/api/user-inventory', require('./routes/userInventory'));
 app.use('/api/teams', require('./routes/team'));
 app.use('/api/team-inventory', require('./routes/teamInventory'));
 app.use('/api/team-decks', require('./routes/teamDeck'));
+app.use('/api/shop-decks', require('./routes/shopDeck'));
 app.use('/api/shops', require('./routes/shop'));
 app.use('/api/shops', require('./routes/shopInventory'));
 app.use('/api/orders', require('./routes/order'));
@@ -146,6 +147,7 @@ app.use('/api/card-types', require('./routes/cardTypes'));
 app.use('/api/shop-messages', require('./routes/shopMessages'));
 app.use('/api/group-chats', require('./routes/groupChats'));
 app.use('/api/announcements', require('./routes/announcements'));
+app.use('/api/product-releases', require('./routes/productReleases'));
 app.use('/api/tasks', require('./routes/tasks'));
 app.use('/api/bounties', require('./routes/bounties'));
 app.use('/api/platform-store', require('./routes/platformStore'));
@@ -324,10 +326,23 @@ function startGroupChatCleanup() {
   // 立即执行一次
   cleanupExpiredGroupChats();
   cleanupExpiredTradeListings();
+  sendProductReleaseReminders();
 
   // 设置定时器，每小时执行一次 (3600000 毫秒 = 1 小时)
   setInterval(cleanupExpiredGroupChats, 3600000);
   setInterval(cleanupExpiredTradeListings, 3600000);
+  setInterval(sendProductReleaseReminders, 3600000);
+}
+
+// 产品发售提醒：关注者在发售前3天内/当天各收到一次站内通知（remindersSent 去重）
+async function sendProductReleaseReminders() {
+  try {
+    const { sendReleaseReminders } = require('./services/productReleaseReminder');
+    const result = await sendReleaseReminders();
+    if (result.sent > 0) console.log(`[定时任务] 发售提醒已发送 ${result.sent} 条（扫描 ${result.scanned} 条关注）`);
+  } catch (error) {
+    console.error('[定时任务] 发售提醒失败:', error);
+  }
 }
 
 // 清理过期星网挂单并退回占用的卡牌

@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown } from 'lucide-react'
 import { deckService } from '@/services/api'
 import { toast } from 'sonner'
 import {
@@ -81,12 +80,11 @@ export function DeckFormatToggle({ deckId, format, editable, className = '' }: D
       disabled={mutation.isPending}
     >
       <SelectTrigger
-        className={`inline-flex h-auto w-auto gap-1 rounded-full border px-2 py-0.5 text-xs ${className}`}
+        className={`inline-flex h-auto w-auto gap-1 rounded-full border px-2 py-0.5 text-xs [&_svg]:h-3 [&_svg]:w-3 ${className}`}
         title="点击切换卡组定位"
         onClick={(e) => e.stopPropagation()}
       >
         <SelectValue>{getFormatLabel(format)}</SelectValue>
-        <ChevronDown className="h-3 w-3 opacity-60" />
       </SelectTrigger>
       <SelectContent onClick={(e) => e.stopPropagation()}>
         <SelectItem value={NONE}>无定位</SelectItem>

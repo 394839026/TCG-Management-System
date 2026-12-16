@@ -95,10 +95,11 @@ router.get('/', async (req, res) => {
       ]
     } : {};
 
+    // 公开列表默认只展示公开店铺，避免私有店铺信息外泄；显式传 isPublic=false 需认证后才放行由上层接口负责
     const filter = req.query.isPublic !== undefined ? {
       ...searchQuery,
       'settings.isPublic': req.query.isPublic === 'true'
-    } : searchQuery;
+    } : { ...searchQuery, 'settings.isPublic': true };
 
     const shops = await Shop.find(filter)
       .populate('owner', 'username avatar')
@@ -165,7 +166,7 @@ router.get('/:id', protect, async (req, res) => {
 // @route   PUT /api/shops/:id
 // @desc    更新店铺信息
 // @access  Private (owner/manager with ABAC)
-router.put('/:id', protect, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
+router.put('/:id', protect, abac({ resource: 'shop', actions: ['manage'] }), async (req, res) => {
   try {
     const { name, description, logo, coverImage, location, contactInfo, businessHours, settings, type } = req.body;
 
@@ -333,8 +334,8 @@ router.delete('/:id/employees/:employeeId', protect, abac({ resource: 'shop', ac
 
     const removedEmployee = shop.employees[employeeIndex];
 
-    // 不能移除店主
-    if (removedEmployee.role === 'owner' && shop.owner.toString() === removedEmployee.user.toString()) {
+    // 不能移除店主：直接按 shop.owner 比对，避免店主 employee 条目 role 被改成 operator 后绕过守卫
+    if (shop.owner && shop.owner.toString() === removedEmployee.user.toString()) {
       return res.status(400).json({ message: '不能移除店主' });
     }
 
@@ -363,6 +364,10 @@ router.delete('/:id/employees/:employeeId', protect, abac({ resource: 'shop', ac
 router.put('/:id/employees/:employeeId/role', protect, abac({ resource: 'shop', actions: ['manage'] }), async (req, res) => {
   try {
     const { role } = req.body;
+    // 角色必须在白名单内，且 owner 不可通过员工接口授予（店主身份只由 shop.owner 决定，防自我提权）
+    if (!['operator', 'staff'].includes(role)) {
+      return res.status(400).json({ message: '无效的员工角色' });
+    }
     const shop = await Shop.findById(req.params.id);
     
     if (!shop) {
@@ -374,10 +379,14 @@ router.put('/:id/employees/:employeeId/role', protect, abac({ resource: 'shop', 
     if (!employee) {
       return res.status(404).json({ message: '未找到该员工' });
     }
+    // 禁止修改店主本人的员工条目
+    if (shop.owner && shop.owner.toString() === employee.user.toString()) {
+      return res.status(400).json({ message: '不能修改店主身份' });
+    }
 
     employee.role = role;
-    // 根据角色更新权限
-    employee.permissions = role === 'owner' ? {
+    // 根据角色更新权限：operator 拥有完整管理权，staff 默认仅可记录销售
+    employee.permissions = role === 'operator' ? {
       canManageInventory: true,
       canRecordSales: true,
       canViewReports: true,
@@ -405,7 +414,7 @@ router.put('/:id/employees/:employeeId/role', protect, abac({ resource: 'shop', 
 // @route   POST /api/shops/:id/sales
 // @desc    记录销售/收购
 // @access  Private (员工with permission)
-router.post('/:id/sales', protect, abac({ resource: 'shop', actions: ['write'] }), [
+router.post('/:id/sales', protect, abac({ resource: 'shop', actions: ['recordSales'] }), [
   body('quantity').isInt({ min: 1 }).withMessage('数量至少为1'),
   body('unitPrice').isFloat({ min: 0 }).withMessage('单价不能为负数'),
   body('saleType').isIn(['sell', 'buy', 'trade']).withMessage('交易类型无效')
@@ -425,32 +434,46 @@ router.post('/:id/sales', protect, abac({ resource: 'shop', actions: ['write'] }
 
     const totalPrice = quantity * unitPrice;
 
-    shop.salesRecords.push({
-      item,
-      quantity,
-      unitPrice,
-      totalPrice,
-      saleType,
-      customerName,
-      soldBy: req.user._id,
-      notes
-    });
-
-    // 更新财务统计
+    // 原子记账：用 $push + $inc 替代整文档读改写成，避免并发销售时记录丢失、营收少算。
+    const update = {
+      $push: {
+        salesRecords: {
+          item,
+          quantity,
+          unitPrice,
+          totalPrice,
+          saleType,
+          customerName,
+          soldBy: req.user._id,
+          notes
+        }
+      }
+    };
+    // 跨月时先把月收入归零再累加，避免 monthlyRevenue 长期只增不减
+    const monthKey = new Date().toISOString().slice(0, 7);
+    const monthChanged = shop.financialStats?.monthlyRevenueMonth !== monthKey;
+    update.$set = {
+      'financialStats.lastUpdated': Date.now(),
+      'financialStats.monthlyRevenueMonth': monthKey
+    };
     if (saleType === 'sell') {
-      shop.financialStats.totalRevenue += totalPrice;
-      shop.financialStats.monthlyRevenue += totalPrice;
+      // 同一字段不能同时出现在 $set 与 $inc：跨月时直接设为本月首笔，否则累加
+      update.$inc = { 'financialStats.totalRevenue': totalPrice };
+      if (monthChanged) {
+        update.$set['financialStats.monthlyRevenue'] = totalPrice;
+      } else {
+        update.$inc['financialStats.monthlyRevenue'] = totalPrice;
+      }
     } else if (saleType === 'buy') {
-      shop.financialStats.totalExpenses += totalPrice;
+      update.$inc = { 'financialStats.totalExpenses': totalPrice };
     }
-    shop.financialStats.lastUpdated = Date.now();
 
-    await shop.save();
+    const updatedShop = await Shop.findByIdAndUpdate(req.params.id, update, { new: true });
 
     res.status(201).json({
       success: true,
       message: '销售记录已添加',
-      data: shop
+      data: updatedShop
     });
   } catch (error) {
     console.error('添加销售记录错误:', error);
@@ -822,10 +845,11 @@ router.post('/:id/shelves/:shelfId/items', protect, abac({ resource: 'shop', act
       return res.status(404).json({ message: '货架不存在' });
     }
 
-    const shopInventoryItem = await ShopInventoryItem.findById(inventoryItemId);
+    // 必须校验库存归属本店，防止把其他店铺的库存挂到本店货架并泄露其模板信息
+    const shopInventoryItem = await ShopInventoryItem.findOne({ _id: inventoryItemId, shop: shopId });
     console.log('店铺库存物品:', shopInventoryItem ? '找到' : '未找到');
     if (!shopInventoryItem) {
-      return res.status(404).json({ message: '库存物品不存在' });
+      return res.status(404).json({ message: '库存物品不存在或不属于该店铺' });
     }
 
     // 计算已上架总数
@@ -897,8 +921,12 @@ router.post('/:id/shelves/:shelfId/items', protect, abac({ resource: 'shop', act
 // @route   PUT /api/shops/:id/shelves/:shelfId/items/:itemId
 // @desc    更新货架上的物品
 // @access  Private (owner/manager)
-router.put('/:id/shelves/:shelfId/items/:itemId', protect, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
+router.put('/:id/shelves/:shelfId/items/:itemId', protect, abac({ resource: 'shop', actions: ['write'] }), [
+  body('quantity').optional().isInt({ min: 1 }).toInt().withMessage('数量至少为1')
+], async (req, res) => {
   try {
+    const validationErrors = validationResult(req);
+    if (!validationErrors.isEmpty()) return res.status(400).json({ errors: validationErrors.array() });
     const { quantity } = req.body;
     const shop = await Shop.findById(req.params.id);
     
@@ -1029,7 +1057,8 @@ router.delete('/:id/shelves/:shelfId/items/:itemId', protect, abac({ resource: '
 // @desc    签约赞助商
 // @access  Private (owner/operator)
 router.post('/:id/signing/sponsor', protect, abac({ resource: 'shop', actions: ['write'] }), [
-  body('name').notEmpty().withMessage('赞助商名称是必填项')
+  body('name').notEmpty().withMessage('赞助商名称是必填项'),
+  body('sponsorshipAmount').optional().isFloat({ min: 0 }).toFloat().withMessage('赞助金额必须是非负数')
 ], async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -1114,7 +1143,7 @@ router.post('/:id/signing/sponsor', protect, abac({ resource: 'shop', actions: [
 // @route   GET /api/shops/:id/signing/sponsors
 // @desc    获取赞助商列表
 // @access  Private (店员)
-router.get('/:id/signing/sponsors', protect, async (req, res) => {
+router.get('/:id/signing/sponsors', protect, abac({ resource: 'shop', actions: ['readReports'] }), async (req, res) => {
   try {
     const shop = await Shop.findById(req.params.id);
     if (!shop) {
@@ -1142,8 +1171,12 @@ router.get('/:id/signing/sponsors', protect, async (req, res) => {
 // @route   PUT /api/shops/:id/signing/sponsors/:sponsorId
 // @desc    更新赞助商信息
 // @access  Private (owner/operator)
-router.put('/:id/signing/sponsors/:sponsorId', protect, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
+router.put('/:id/signing/sponsors/:sponsorId', protect, abac({ resource: 'shop', actions: ['write'] }), [
+  body('sponsorshipAmount').optional().isFloat({ min: 0 }).toFloat().withMessage('赞助金额必须是非负数')
+], async (req, res) => {
   try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
     const { name, logo, contactPerson, contactPhone, contactEmail, sponsorshipAmount, sponsorshipType, contractStart, contractEnd, status, benefits, notes } = req.body;
 
     const shop = await Shop.findById(req.params.id);
@@ -1280,7 +1313,7 @@ router.delete('/:id/signing/sponsors/:sponsorId', protect, abac({ resource: 'sho
 // @access  Private (owner/operator)
 router.post('/:id/signing/team', protect, abac({ resource: 'shop', actions: ['write'] }), [
   body('teamId').notEmpty().withMessage('战队ID是必填项'),
-  body('sponsorshipAmount').optional().isInt({ min: 0 }).withMessage('赞助金额必须是正数')
+  body('sponsorshipAmount').optional().isInt({ min: 0 }).toInt().withMessage('赞助金额必须是正数')
 ], async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -1384,7 +1417,7 @@ router.post('/:id/signing/team', protect, abac({ resource: 'shop', actions: ['wr
 // @route   GET /api/shops/:id/signing/teams
 // @desc    获取签约战队列表
 // @access  Private (店员)
-router.get('/:id/signing/teams', protect, async (req, res) => {
+router.get('/:id/signing/teams', protect, abac({ resource: 'shop', actions: ['readReports'] }), async (req, res) => {
   try {
     const shop = await Shop.findById(req.params.id);
     if (!shop) {
@@ -1432,8 +1465,12 @@ router.get('/:id/signing/teams', protect, async (req, res) => {
 // @route   PUT /api/shops/:id/signing/teams/:teamId
 // @desc    更新签约战队信息
 // @access  Private (owner/operator)
-router.put('/:id/signing/teams/:teamId', protect, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
+router.put('/:id/signing/teams/:teamId', protect, abac({ resource: 'shop', actions: ['write'] }), [
+  body('sponsorshipAmount').optional().isFloat({ min: 0 }).toFloat().withMessage('赞助金额必须是非负数')
+], async (req, res) => {
   try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
     const { sponsorshipAmount, sponsorshipType, contractStart, contractEnd, status, benefits, notes } = req.body;
 
     const shop = await Shop.findById(req.params.id);
@@ -1572,7 +1609,7 @@ router.delete('/:id/signing/teams/:teamId', protect, abac({ resource: 'shop', ac
 // @route   GET /api/shops/:id/signing/records
 // @desc    获取签约记录
 // @access  Private (owner/operator)
-router.get('/:id/signing/records', protect, async (req, res) => {
+router.get('/:id/signing/records', protect, abac({ resource: 'shop', actions: ['readReports'] }), async (req, res) => {
   try {
     const shop = await Shop.findById(req.params.id);
     if (!shop) {
@@ -1620,7 +1657,7 @@ router.get('/:id/signing/records', protect, async (req, res) => {
 // @route   GET /api/shops/:id/signing/stats
 // @desc    获取签约统计
 // @access  Private (owner/operator)
-router.get('/:id/signing/stats', protect, async (req, res) => {
+router.get('/:id/signing/stats', protect, abac({ resource: 'shop', actions: ['readReports'] }), async (req, res) => {
   try {
     const shop = await Shop.findById(req.params.id);
     if (!shop) {

@@ -22,6 +22,12 @@ const userInventorySchema = new mongoose.Schema({
     min: [0, '价值不能为负数'],
     default: 0
   },
+  // 从战队借入的数量（与自有数量分开记录，便于归还时精确扣回）
+  borrowedQuantity: {
+    type: Number,
+    min: [0, '借用数量不能为负数'],
+    default: 0
+  },
   isFavorite: {
     type: Boolean,
     default: false

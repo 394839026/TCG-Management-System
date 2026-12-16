@@ -13,7 +13,9 @@ const CARD_PROPERTIES = ['传奇', '英雄', '专属', '单位', '装备', '法�
 // 稀有度：符文系 + 通用系（Inventory 同时使用两套）
 const RARITIES = [
   'N', 'N_FOIL', 'U', 'U_FOIL', 'R', 'E', 'AA', 'AA_SIGN', 'AA_ULTIMATE',
-  'common', 'uncommon', 'rare', 'super_rare', 'ultra_rare', 'secret_rare', 'other'
+  'common', 'uncommon', 'rare', 'super_rare', 'ultra_rare', 'secret_rare', 'other',
+  // 影之诗 CP05 碧蓝幻想联动稀有度（与 LG 同档，独立代号）
+  'GBF'
 ];
 const RARITIES_COMMON = ['common', 'uncommon', 'rare', 'super_rare', 'ultra_rare', 'secret_rare', 'other'];
 
@@ -57,6 +59,7 @@ const SVE_LINKAGE_IP_SETS = {
   '偶像大师': ['CP02', 'CSD02a', 'CSD02b', 'CSD02c', 'ECP02'],
   '卡片战斗先导者': ['CP03', 'CSD03a', 'CSD03b'],
   '公主连结': ['CP04'],
+  '碧蓝幻想': ['CP05'],
 };
 
 // 联动 IP 同时作为卡组职业选项；选择后由卡盒集合约束，不按基础职业过滤

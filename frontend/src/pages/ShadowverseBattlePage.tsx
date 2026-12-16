@@ -39,7 +39,7 @@ type NumField = 'hp' | 'maxPp' | 'pp' | 'ep'
 
 /** 与卡册职业筛选保持同一套命名：基础职业 + 联动 IP 专属职业 */
 const SVE_BASE_PROFESSIONS = ['龙族', '皇家', '妖精', '巫师', '梦魇', '主教', '中立'] as const
-const SVE_LINKAGE_PROFESSIONS = ['赛马娘', '偶像大师', '卡片战斗先导者', '公主连结'] as const
+const SVE_LINKAGE_PROFESSIONS = ['赛马娘', '偶像大师', '卡片战斗先导者', '公主连结', '碧蓝幻想'] as const
 const SVE_PROFESSIONS = [...SVE_BASE_PROFESSIONS, ...SVE_LINKAGE_PROFESSIONS]
 
 interface SvePlayerState {
