@@ -6,9 +6,11 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Search, Plus, CheckCircle2, Package } from 'lucide-react'
+import { ProxiedCardImage } from '@/components/ProxiedCardImage'
 import { inventoryService, InventoryItem } from '@/services/inventory'
 import { toast } from 'sonner'
 import { formatCurrency } from '@/lib/utils'
+import { GAME_TYPE_MAP, ITEM_TYPE_MAP, getGameTypes, getRarityDisplay } from '@/lib/inventory-display'
 
 interface Props {
   open: boolean
@@ -23,11 +25,16 @@ export function AddTeamInventoryDialog({ open, onOpenChange, onAddItem }: Omit<P
   const [selectedQuantity, setSelectedQuantity] = useState(1)
 
   const { data: inventoryData } = useQuery({
-    queryKey: ['inventory', searchTerm],
-    queryFn: () => inventoryService.getAll({ search: searchTerm })
+    queryKey: ['donateInventory', searchTerm],
+    // 只拉取当前用户真实持有的卡（userQuantity > 0），否则后端默认返回全卡表，
+    // 用户自己的卡几乎不会出现在第一页，导致捐赠对话框看起来“识别不到库存”。
+    queryFn: () => inventoryService.getAll({ search: searchTerm, showZeroQuantity: 'false' })
   })
 
   const items: InventoryItem[] = inventoryData?.data || []
+
+  // 后端只返回 _id，兼容历史 id 字段，统一成字符串作为选中标识
+  const getItemId = (item: InventoryItem) => String(item._id ?? item.id)
 
   const filteredItems = items.filter(item => {
     // 只显示数量大于0的
@@ -42,22 +49,10 @@ export function AddTeamInventoryDialog({ open, onOpenChange, onAddItem }: Omit<P
   })
 
   // 获取当前选中的物品
-  const currentSelectedItem = filteredItems.find(item => item.id === selectedItem)
+  const currentSelectedItem = filteredItems.find(item => getItemId(item) === selectedItem)
   const maxQuantity = currentSelectedItem 
     ? (currentSelectedItem.userQuantity ?? currentSelectedItem.quantity ?? 1)
     : 1
-
-  const getRarityColor = (rarity: string) => {
-    switch (rarity) {
-      case 'common': return 'bg-gray-500'
-      case 'uncommon': return 'bg-green-500'
-      case 'rare': return 'bg-blue-500'
-      case 'super_rare': return 'bg-purple-500'
-      case 'ultra_rare': return 'bg-red-500'
-      case 'secret_rare': return 'bg-yellow-500'
-      default: return 'bg-gray-500'
-    }
-  }
 
   const handleAdd = () => {
     if (!selectedItem) {
@@ -87,7 +82,7 @@ export function AddTeamInventoryDialog({ open, onOpenChange, onAddItem }: Omit<P
       <DialogContent className="max-w-3xl">
         <DialogHeader>
           <DialogTitle>添加物品到战队库存</DialogTitle>
-          <DialogDescription>从您的电子卡册中选择要添加到战队共享库存的物品</DialogDescription>
+          <DialogDescription>从您的电子卡册中选择要添加到战队共享库存的物品；已在库存中的卡牌可以继续捐赠，审批通过后会累加数量</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -147,54 +142,71 @@ export function AddTeamInventoryDialog({ open, onOpenChange, onAddItem }: Omit<P
                 <p>没有找到匹配的库存物品</p>
               </div>
             ) : (
-              filteredItems.map((item) => (
-                <Card
-                  key={item.id}
-                  className={`cursor-pointer transition-all border-2 ${
-                    selectedItem === String(item.id)
-                      ? 'border-primary bg-primary/5'
-                      : 'border-transparent hover:border-primary/30'
-                  }`}
-                  onClick={() => setSelectedItem(String(item.id))}
-                >
-                  <CardContent className="p-4">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex items-start gap-3 flex-1">
-                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold flex-shrink-0 ${getRarityColor(item.rarity)}`}>
-                        {item.itemType === 'card' ? 'C' : item.itemType === 'booster' ? 'B' : 'P'}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <h4 className="font-medium truncate">{item.itemName}</h4>
-                        <div className="flex items-center gap-2 mt-1 flex-wrap">
+              filteredItems.map((item) => {
+                const gameTypes = getGameTypes(item.gameType)
+                const displayGames = gameTypes.map(t => GAME_TYPE_MAP[t]).filter(Boolean)
+                const rarityDisplay = getRarityDisplay(item)
+                const isSelected = selectedItem === getItemId(item)
+
+                return (
+                  <Card
+                    key={getItemId(item)}
+                    className={`cursor-pointer transition-all border-2 ${
+                      isSelected ? 'border-primary bg-primary/5' : 'border-transparent hover:border-primary/30'
+                    }`}
+                    onClick={() => setSelectedItem(getItemId(item))}
+                  >
+                    <CardContent className="p-3">
+                      <div className="flex items-center gap-3">
+                        {/* 卡图缩略图 */}
+                        <div className="w-12 h-16 rounded border bg-muted/30 flex-shrink-0 overflow-hidden">
+                          {item.images && item.images.length > 0 ? (
+                            <ProxiedCardImage
+                              src={item.images[0]}
+                              alt={item.itemName}
+                              className="h-full w-full"
+                              wrapperClassName="w-full h-full"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center">
+                              <span className="text-3xl opacity-30">🎴</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* 名称 + IP + 稀有度 + 类型 */}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <h4 className="font-medium truncate">{item.itemName || item.name}</h4>
+                            {isSelected && <CheckCircle2 className="w-4 h-4 text-primary flex-shrink-0" />}
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                            {displayGames.map((game, idx) => (
+                              <Badge key={idx} className={`${game.color} text-white text-xs`}>
+                                {game.name}
+                              </Badge>
+                            ))}
+                            {rarityDisplay && (
+                              <Badge variant="secondary" className="text-xs">{rarityDisplay}</Badge>
+                            )}
                             <Badge variant="outline" className="text-xs">
-                              {item.itemType === 'card' ? '卡牌' : item.itemType === 'booster' ? '补充包' : '周边'}
-                            </Badge>
-                            <Badge className={`text-xs text-white ${getRarityColor(item.rarity)}`}>
-                              {item.rarity === 'common' ? '普通' :
-                               item.rarity === 'uncommon' ? '非普通' :
-                               item.rarity === 'rare' ? '稀有' :
-                               item.rarity === 'super_rare' ? '超稀有' :
-                               item.rarity === 'ultra_rare' ? '极稀有' :
-                               item.rarity === 'secret_rare' ? '秘密稀有' : item.rarity}
+                              {ITEM_TYPE_MAP[item.itemType] || item.itemType || '卡牌'}
                             </Badge>
                           </div>
                         </div>
-                      </div>
-                      <div className="text-right flex-shrink-0">
-                        <p className="text-sm text-muted-foreground">数量</p>
-                        <p className="font-semibold">{item.userQuantity ?? item.quantity}</p>
-                        <p className="text-sm text-muted-foreground mt-1">价值</p>
-                        <p className="font-semibold">{formatCurrency(item.userValue ?? item.value)}</p>
-                      </div>
-                      {selectedItem === item.id && (
-                        <div className="flex-shrink-0">
-                          <CheckCircle2 className="w-6 h-6 text-primary" />
+
+                        {/* 数量 / 价值 */}
+                        <div className="text-right flex-shrink-0">
+                          <p className="text-xs text-muted-foreground">数量</p>
+                          <p className="font-semibold">{item.userQuantity ?? item.quantity}</p>
+                          <p className="text-xs text-muted-foreground mt-1">价值</p>
+                          <p className="font-semibold">{formatCurrency(item.userValue ?? item.value)}</p>
                         </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))
+                      </div>
+                    </CardContent>
+                  </Card>
+                )
+              })
             )}
           </div>
 

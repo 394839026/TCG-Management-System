@@ -38,9 +38,6 @@ export function SveGachaSimulatorPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">抽卡模拟器</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            影之诗 Evolve · 6351 张卡 · 抽卡 / 图鉴 / 成就 / 商店 / 记录 · 进度按账号保存到数据库
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <Button

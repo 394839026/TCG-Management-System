@@ -7,6 +7,7 @@ export interface CardMatch {
   itemName: string
   itemNo: string
   gameType: string
+  image?: string
 }
 
 interface Props {
@@ -89,7 +90,12 @@ export function CardNameAutocomplete({
               key={`${card.id}-${i}`}
               className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm ${i === highlight ? 'bg-accent' : 'hover:bg-muted'}`}
               onMouseEnter={() => setHighlight(i)}
-              onClick={() => choose({ itemName: card.itemName, itemNo: card.itemNo || '', gameType: (card.gameType || [])[0] || '' })}
+              onClick={() => choose({
+                itemName: card.itemName,
+                itemNo: card.itemNo || '',
+                gameType: (card.gameType || [])[0] || '',
+                image: card.images?.[0] || '',
+              })}
             >
               {card.images?.[0] && (
                 <img src={card.images[0]} alt="" className="h-10 w-7 rounded object-contain" loading="lazy" />

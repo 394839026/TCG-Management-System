@@ -106,8 +106,10 @@ router.post('/', protect, [
     const year = date.getFullYear().toString().slice(-2);
     const month = (date.getMonth() + 1).toString().padStart(2, '0');
     const day = date.getDate().toString().padStart(2, '0');
+    // 毫秒时间戳 + 4 位随机，碰撞空间约 8.64e7×1e4，避免高并发下同日订单号撞唯一键
+    const ms = String(date.getMilliseconds()).padStart(3, '0');
     const random = Math.floor(Math.random() * 10000).toString().padStart(4, '0');
-    const orderNumber = `ORD${year}${month}${day}${random}`;
+    const orderNumber = `ORD${year}${month}${day}${ms}${random}`;
 
     const order = new Order({
       orderNumber,
@@ -331,18 +333,36 @@ router.put('/:orderId/cancel', protect, async (req, res) => {
 
     const isOrderUser = order.user.toString() === req.user._id.toString();
     const shop = await Shop.findById(order.shop);
-    const isShopEmployee = shop && shop.employees.some(e => e.user.toString() === req.user._id.toString());
+    // 店铺方取消订单属于写操作：仅店主/operator 或具备库存/销售管理权限的员工可执行，
+    // 与 confirm/complete 的 abac write 权限保持一致，避免低权 staff 越权取消。
+    const shopEmployee = shop?.employees.find(e => e.user.toString() === req.user._id.toString());
+    const canShopCancel = !!shopEmployee && (
+      ['owner', 'operator'].includes(shopEmployee.role) ||
+      shopEmployee.permissions?.canManageInventory === true ||
+      shopEmployee.permissions?.canRecordSales === true
+    );
 
-    if (!isOrderUser && !isShopEmployee && req.user.role !== 'superadmin') {
+    if (!isOrderUser && !canShopCancel && req.user.role !== 'superadmin') {
       return res.status(403).json({ message: '无权取消此订单' });
     }
 
+    // 原子抢占状态：与 confirm 并发时只有一个成功
+    const cancelledOrder = await Order.findOneAndUpdate(
+      { _id: order._id, status: 'pending' },
+      {
+        $set: {
+          status: 'cancelled',
+          cancelReason: reason || '',
+          cancelledBy: req.user._id,
+          cancelledAt: new Date()
+        }
+      },
+      { new: true }
+    );
+    if (!cancelledOrder) {
+      return res.status(400).json({ message: '订单状态已变化，请刷新后重试' });
+    }
     order.status = 'cancelled';
-    order.cancelReason = reason || '';
-    order.cancelledBy = req.user._id;
-    order.cancelledAt = new Date();
-
-    await order.save();
 
     // 如果订单有关联的群聊，则解散群聊（级联清理消息与已读状态）
     if (order.groupChat) {
@@ -439,11 +459,16 @@ router.put('/:orderId/confirm', protect, injectShopIdFromOrder, abac({ resource:
       }
     }
 
+    // 原子抢占状态：并发确认/取消时只有一个成功，避免"读 status→save"互相覆盖
+    const confirmedOrder = await Order.findOneAndUpdate(
+      { _id: order._id, status: 'pending' },
+      { $set: { status: 'confirmed', confirmedBy: req.user._id, confirmedAt: new Date() } },
+      { new: true }
+    );
+    if (!confirmedOrder) {
+      return res.status(400).json({ message: '订单状态已变化，请刷新后重试' });
+    }
     order.status = 'confirmed';
-    order.confirmedBy = req.user._id;
-    order.confirmedAt = new Date();
-
-    await order.save();
 
     await createNotification(
       order.user,
@@ -543,14 +568,8 @@ router.put('/:orderId/complete', protect, injectShopIdFromOrder, abac({ resource
         return { error: `入账失败：${creditError.message}` };
       }
 
-      // 店铺营收原子累加，避免并发丢失更新
-      await Shop.findByIdAndUpdate(claimed.shop, {
-        $inc: {
-          'financialStats.totalRevenue': claimed.totalAmount,
-          'financialStats.monthlyRevenue': claimed.totalAmount
-        },
-        $set: { 'financialStats.lastUpdated': new Date() }
-      });
+      // 店铺订单为线下结算：系统不代收星币，因此不累加店铺营收（避免"零付款却虚增营收"）。
+      // 线上支付走平台商店 platformStore，营收由那边的扣款链路记账。
 
       await createNotification(
         claimed.user,

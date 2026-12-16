@@ -27,6 +27,7 @@ export interface InventoryItem {
   runeCardInfo?: RuneCardInfo
   cardProperty?: string
   userQuantity?: number
+  userBorrowedQuantity?: number
   userValue?: number
   userIsFavorite?: boolean
   userNotes?: string
@@ -40,6 +41,11 @@ export interface InventoryItem {
   version?: string
   manaCost?: number
   keywords?: string[]
+  itemNo?: string
+  setName?: string
+  language?: string
+  storageLocation?: string
+  tags?: string[]
 }
 
 // 全局卡牌库条目（构筑选卡用）

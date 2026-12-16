@@ -13,7 +13,18 @@ import { useAuth } from '@/contexts/AuthContext'
 import { toast } from 'sonner'
 import { Package, Search, Trash2, ArrowLeft, Boxes, CheckCircle2, Clock, Heart, Check, X, Key } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
+import { ProxiedCardImage } from '@/components/ProxiedCardImage'
+import {
+  GAME_TYPE_MAP,
+  COLOR_IDENTITY_MAP,
+  getGameTypes,
+  getRarityDisplay,
+  getRarityColor,
+  getItemTypeDisplay,
+  getBackgroundGradient,
+} from '@/lib/inventory-display'
 import { AddTeamInventoryDialog } from '@/components/inventory/AddTeamInventoryDialog'
+import { isRiftbound, hasMightToken, renderCardDescription } from '@/components/inventory/CardDescription'
 
 // 扩展类型定义
 interface InventoryData {
@@ -46,6 +57,7 @@ export function TeamInventoryPage() {
   const [borrowQuantity, setBorrowQuantity] = useState('1')
   const [borrowNote, setBorrowNote] = useState('')
   const [borrowReturnDate, setBorrowReturnDate] = useState('')
+  const [detailItem, setDetailItem] = useState<TeamInventoryItem | null>(null)
   const queryClient = useQueryClient()
 
   const { data: teamData } = useQuery({
@@ -168,7 +180,11 @@ export function TeamInventoryPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['teamInventory', teamId] })
       queryClient.invalidateQueries({ queryKey: ['team', teamId] })
-      toast.success('物品已归还')
+      queryClient.invalidateQueries({ queryKey: ['borrowRecords', teamId] })
+      // 归还后借用数量从卡册扣回，刷新卡册缓存
+      queryClient.invalidateQueries({ queryKey: ['inventory'], exact: false })
+      queryClient.invalidateQueries({ queryKey: ['inventoryStats'] })
+      toast.success('物品已归还，借用数量已从卡册扣回')
     },
     onError: (error: any) => {
       toast.error(error?.response?.data?.message || '归还失败')
@@ -208,7 +224,12 @@ export function TeamInventoryPage() {
       queryClient.invalidateQueries({ queryKey: ['teamInventory', teamId] })
       queryClient.invalidateQueries({ queryKey: ['borrowRequests', teamId] })
       queryClient.invalidateQueries({ queryKey: ['borrowRecords', teamId] })
-      toast.success(action === 'approve' ? '借用已批准，物品已借出' : '借用已拒绝')
+      // 批准后借用的卡会进入借用人卡册，刷新卡册缓存
+      if (action === 'approve') {
+        queryClient.invalidateQueries({ queryKey: ['inventory'], exact: false })
+        queryClient.invalidateQueries({ queryKey: ['inventoryStats'] })
+      }
+      toast.success(action === 'approve' ? '借用已批准，物品已借出并加入借用人卡册' : '借用已拒绝')
     },
     onError: (error: any) => {
       toast.error(error?.response?.data?.message || '操作失败')
@@ -220,7 +241,10 @@ export function TeamInventoryPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['teamInventory', teamId] })
       queryClient.invalidateQueries({ queryKey: ['borrowRecords', teamId] })
-      toast.success('物品已归还')
+      // 归还后借用数量从卡册扣回，刷新卡册缓存
+      queryClient.invalidateQueries({ queryKey: ['inventory'], exact: false })
+      queryClient.invalidateQueries({ queryKey: ['inventoryStats'] })
+      toast.success('物品已归还，借用数量已从卡册扣回')
     },
     onError: (error: any) => {
       toast.error(error?.response?.data?.message || '归还失败')
@@ -268,18 +292,6 @@ export function TeamInventoryPage() {
     item.itemName.toLowerCase().includes(searchTerm.toLowerCase()) ||
     item.itemCode?.toLowerCase().includes(searchTerm.toLowerCase())
   )
-
-  const getRarityColor = (rarity: string) => {
-    switch (rarity) {
-      case 'common': return 'bg-gray-500'
-      case 'uncommon': return 'bg-green-500'
-      case 'rare': return 'bg-blue-500'
-      case 'super_rare': return 'bg-purple-500'
-      case 'ultra_rare': return 'bg-red-500'
-      case 'secret_rare': return 'bg-yellow-500'
-      default: return 'bg-gray-500'
-    }
-  }
 
   const handleAddItem = (itemId: string, quantity: number) => {
     addMutation.mutate({ itemId, quantity })
@@ -330,120 +342,171 @@ export function TeamInventoryPage() {
     }
     
     return (
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {filteredItems.map((item) => (
-          <Card key={item._id} className="overflow-hidden">
-            <CardHeader className="pb-2 relative">
-              <div className="absolute top-2 right-2">
-                {item.isAvailable ? (
-                  <Badge className="bg-green-500/20 text-green-600 text-xs">
-                    <CheckCircle2 className="w-3 h-3 mr-1" />
-                    可借用
-                  </Badge>
+      <div
+        className="grid gap-4"
+        style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}
+      >
+        {filteredItems.map((item) => {
+          const gameTypes = getGameTypes(item.gameType)
+          const displayGames = gameTypes.map(t => GAME_TYPE_MAP[t]).filter(Boolean)
+          const rarityDisplay = getRarityDisplay(item)
+          // 与卡册页一致：角标样式按原始稀有度码判定（UR 实心 / SR 次要 / 其余描边）
+          const rarityVariant = item.rarity === 'UR' ? 'default' : item.rarity === 'SR' ? 'secondary' : 'outline'
+
+          return (
+            <Card key={item._id} className="overflow-hidden card-hover group">
+              {/* 卡图区域：与卡册页一致的 3:4 展示，点击可看详情 */}
+              <div className={`aspect-[3/4] bg-gradient-to-br ${getBackgroundGradient(item.gameType)} relative overflow-hidden`}>
+                {item.images && item.images.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setDetailItem(item)}
+                    className="block w-full h-full cursor-pointer"
+                    title="查看卡牌详情"
+                  >
+                    <ProxiedCardImage
+                      src={item.images[0]}
+                      alt={item.itemName}
+                      className="object-contain"
+                    />
+                  </button>
                 ) : (
-                  <Badge className="bg-yellow-500/20 text-yellow-600 text-xs">
-                    <Clock className="w-3 h-3 mr-1" />
-                    已借出
-                  </Badge>
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <span className="text-6xl opacity-20">🎴</span>
+                  </div>
                 )}
-              </div>
-              <div className="flex items-start gap-3 pr-16">
-                <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold ${getRarityColor(item.rarity)}`}>
-                  {item.itemType === 'card' ? 'C' : item.itemType === 'booster' ? 'B' : 'P'}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <CardTitle className="text-lg truncate">{item.itemName}</CardTitle>
-                  {item.itemCode && (
-                    <p className="text-xs text-muted-foreground">{item.itemCode}</p>
+
+                {/* 右上角：稀有度（与卡册一致） */}
+                {item.rarity && (
+                  <div className="absolute top-2 right-2">
+                    <Badge variant={rarityVariant}>{rarityDisplay}</Badge>
+                  </div>
+                )}
+
+                {/* 左上角：可借用状态（战队特有，保留） */}
+                <div className="absolute top-2 left-2">
+                  {item.isAvailable ? (
+                    <Badge className="bg-green-500/20 text-green-600 text-xs">
+                      <CheckCircle2 className="w-3 h-3 mr-1" />
+                      可借用
+                    </Badge>
+                  ) : (
+                    <Badge className="bg-yellow-500/20 text-yellow-600 text-xs">
+                      <Clock className="w-3 h-3 mr-1" />
+                      已借出
+                    </Badge>
                   )}
                 </div>
-              </div>
-            </CardHeader>
 
-            <CardContent className="space-y-3">
-              <div className="flex items-center gap-2 flex-wrap">
-                <Badge variant="outline" className="text-xs">
-                  {item.itemType === 'card' ? '卡牌' : item.itemType === 'booster' ? '补充包' : '周边'}
-                </Badge>
-                <Badge className={`text-xs text-white ${getRarityColor(item.rarity)}`}>
-                  {item.rarity === 'common' ? '普通' :
-                   item.rarity === 'uncommon' ? '非普通' :
-                   item.rarity === 'rare' ? '稀有' :
-                   item.rarity === 'super_rare' ? '超稀有' :
-                   item.rarity === 'ultra_rare' ? '极稀有' :
-                   item.rarity === 'secret_rare' ? '秘密稀有' : item.rarity}
-                </Badge>
+                {/* 左下角：IP */}
+                {displayGames.length > 0 && (
+                  <div className="absolute bottom-2 left-2 flex gap-1 flex-wrap">
+                    {displayGames.map((game, idx) => (
+                      <Badge key={idx} className={`${game.color} text-white text-xs`}>
+                        {game.name}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">数量</span>
-                <span className="font-semibold">{item.quantity}</span>
-              </div>
+              <CardContent className="p-4 space-y-2">
+                <h3 className="font-semibold truncate">{item.itemName}</h3>
+                {gameTypes.includes('rune') && item.runeCardInfo?.cardNumber && (
+                  <div className="text-xs text-muted-foreground">编号: {item.runeCardInfo.cardNumber}</div>
+                )}
+                {item.itemCode && (
+                  <div className="text-xs text-muted-foreground">{item.itemCode}</div>
+                )}
+                {gameTypes.includes('rune') && item.cardProperty && item.cardProperty !== '无' && (
+                  <div className="text-xs text-muted-foreground">属性: {item.cardProperty}</div>
+                )}
+                {item.colorIdentity && item.colorIdentity.length > 0 && (
+                  <div className="flex gap-1 flex-wrap">
+                    {item.colorIdentity.map((colorId, idx) => {
+                      const colorInfo = COLOR_IDENTITY_MAP[colorId]
+                      return colorInfo ? (
+                        <Badge key={idx} className={`${colorInfo.color} text-white text-xs`}>
+                          {colorInfo.name}
+                        </Badge>
+                      ) : null
+                    })}
+                  </div>
+                )}
+                {item.profession && (
+                  <Badge variant="secondary" className="text-xs">{item.profession}</Badge>
+                )}
 
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">价值</span>
-                <span className="font-semibold">{formatCurrency(item.value)}</span>
-              </div>
-
-              {item.sharedAt && (
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>添加时间</span>
-                  <span>{new Date(item.sharedAt).toLocaleDateString()}</span>
+                <div className="flex items-center justify-between text-sm text-muted-foreground pt-1">
+                  <span>{getItemTypeDisplay(item.itemType)}</span>
+                  <span>数量 x{item.quantity}</span>
                 </div>
-              )}
 
-              <div className="flex gap-2 pt-2">
-                {item.isAvailable ? (
-                  <Button
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => {
-                      setSelectedBorrowItem(item)
-                      setBorrowQuantity('1')
-                      setBorrowNote('')
-                      setBorrowReturnDate('')
-                      setShowBorrowDialog(true)
-                    }}
-                    disabled={createBorrowRequestMutation.isPending}
-                  >
-                    <Key className="w-4 h-4 mr-1" />
-                    申请借用
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="flex-1"
-                    onClick={() => {
-                      const recordId = (item as TeamInventoryItemExt).borrowRecordId || item._id
-                      if (confirm('确定要归还这个物品吗？')) {
-                        returnItemMutation.mutate(recordId)
-                      }
-                    }}
-                    disabled={returnItemMutation.isPending}
-                  >
-                    <Check className="w-4 h-4 mr-1" />
-                    归还
-                  </Button>
+                {item.sharedAt && (
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>添加时间</span>
+                    <span>{new Date(item.sharedAt).toLocaleDateString()}</span>
+                  </div>
                 )}
-                {canManage && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-destructive hover:text-destructive"
-                    onClick={() => {
-                      if (window.confirm('确定要从战队库存移除此物品吗？此操作不可撤销。')) {
-                        removeMutation.mutate(item._id)
-                      }
-                    }}
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+
+                <div className="flex items-center justify-end">
+                  <span className="font-bold text-primary">{formatCurrency(item.value)}</span>
+                </div>
+
+                {/* 战队操作按钮：沿用原有设计 */}
+                <div className="flex gap-2 pt-2">
+                  {item.isAvailable ? (
+                    <Button
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => {
+                        setSelectedBorrowItem(item)
+                        setBorrowQuantity('1')
+                        setBorrowNote('')
+                        setBorrowReturnDate('')
+                        setShowBorrowDialog(true)
+                      }}
+                      disabled={createBorrowRequestMutation.isPending}
+                    >
+                      <Key className="w-4 h-4 mr-1" />
+                      申请借用
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => {
+                        const recordId = (item as TeamInventoryItemExt).borrowRecordId || item._id
+                        if (confirm('确定要归还这个物品吗？')) {
+                          returnItemMutation.mutate(recordId)
+                        }
+                      }}
+                      disabled={returnItemMutation.isPending}
+                    >
+                      <Check className="w-4 h-4 mr-1" />
+                      归还
+                    </Button>
+                  )}
+                  {canManage && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => {
+                        if (window.confirm('确定要从战队库存移除此物品吗？此操作不可撤销。')) {
+                          removeMutation.mutate(item._id)
+                        }
+                      }}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          )
+        })}
       </div>
     )
   }
@@ -940,6 +1003,93 @@ export function TeamInventoryPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* 卡牌详情：与卡册页一致的展示（去掉卡册专有的上架操作） */}
+      {detailItem && (
+        <Dialog open onOpenChange={(open) => { if (!open) setDetailItem(null) }}>
+          <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 flex-wrap">
+                {detailItem.itemName || '未命名卡牌'}
+                {detailItem.runeCardInfo?.cardNumber && (
+                  <Badge variant="outline">{detailItem.runeCardInfo.cardNumber}</Badge>
+                )}
+              </DialogTitle>
+            </DialogHeader>
+
+            <div className="grid gap-6 md:grid-cols-[260px_1fr]">
+              <div className="flex items-start justify-center rounded-lg bg-muted/40 p-3">
+                {detailItem.images?.[0] ? (
+                  <div className="max-h-[60vh] w-full">
+                    <ProxiedCardImage
+                      src={detailItem.images[0]}
+                      alt={detailItem.itemName}
+                      className="object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex h-80 w-full items-center justify-center text-6xl opacity-20">🎴</div>
+                )}
+              </div>
+
+              <div className="space-y-4">
+                <div className="flex flex-wrap gap-2">
+                  <Badge variant="secondary">{getRarityDisplay(detailItem)}</Badge>
+                  <Badge variant="outline">{getItemTypeDisplay(detailItem.itemType)}</Badge>
+                  {detailItem.cardProperty && <Badge>{detailItem.cardProperty}</Badge>}
+                  {detailItem.profession && <Badge>{detailItem.profession}</Badge>}
+                  <Badge variant="outline">费用 {detailItem.manaCost ?? 0}</Badge>
+                  {detailItem.colorIdentity?.map(color => (
+                    <Badge key={color} className={COLOR_IDENTITY_MAP[color]?.color || ''}>
+                      {COLOR_IDENTITY_MAP[color]?.name || color}
+                    </Badge>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+                  <div><span className="text-muted-foreground">编号：</span>{detailItem.itemNo || detailItem.itemCode || '-'}</div>
+                  <div><span className="text-muted-foreground">所属 IP：</span>{getGameTypes(detailItem.gameType).map(t => GAME_TYPE_MAP[t]?.name || t).join('、') || '-'}</div>
+                  <div><span className="text-muted-foreground">系列：</span>{detailItem.setName || '-'}</div>
+                  {(isRiftbound(detailItem.gameType) || detailItem.version) && (
+                    <div><span className="text-muted-foreground">版本：</span>{detailItem.version || detailItem.runeCardInfo?.version || '-'}</div>
+                  )}
+                  <div><span className="text-muted-foreground">语言：</span>{detailItem.language || '-'}</div>
+                  <div><span className="text-muted-foreground">库存数量：</span>x{detailItem.quantity}</div>
+                  <div><span className="text-muted-foreground">价值：</span>{formatCurrency(detailItem.value)}</div>
+                  <div><span className="text-muted-foreground">存放位置：</span>{detailItem.storageLocation || '-'}</div>
+                  <div><span className="text-muted-foreground">获取来源：</span>{detailItem.acquisitionSource || '-'}</div>
+                </div>
+
+                {detailItem.keywords && detailItem.keywords.length > 0 && (
+                  <div className="text-sm">
+                    <span className="text-muted-foreground">关键词：</span>
+                    {detailItem.keywords.join('、')}
+                  </div>
+                )}
+
+                {detailItem.tags && detailItem.tags.length > 0 && (
+                  <div className="text-sm">
+                    <span className="text-muted-foreground">标签：</span>
+                    {detailItem.tags.join('、')}
+                  </div>
+                )}
+
+                <div>
+                  <h4 className="mb-2 text-sm font-semibold">卡牌效果 / 描述</h4>
+                  <div className="whitespace-pre-wrap rounded-lg border bg-muted/30 p-4 text-sm leading-relaxed">
+                    {detailItem.description
+                      ? renderCardDescription(detailItem.description, detailItem.gameType)
+                      : '暂无效果描述'}
+                  </div>
+                  {isRiftbound(detailItem.gameType) && hasMightToken(detailItem.description) && (
+                    <p className="mt-2 text-xs text-muted-foreground">图标 ⚔ 表示战力（Might）</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   )
 }

@@ -299,6 +299,14 @@ export function MessagesPage() {
     }
   }, [groupChats, searchParams, selectedGroupChat])
 
+  // 支持从顶部通知铃铛通过 ?tab= 直达指定标签页（system-notifications / friend-requests 等）
+  useEffect(() => {
+    const tab = searchParams.get('tab') as ActiveTab | null
+    if (tab && ['friend-messages', 'group-chats', 'system-notifications', 'friend-requests'].includes(tab)) {
+      setActiveTab(tab)
+    }
+  }, [searchParams])
+
   const sendMessageMutation = useMutation({
     mutationFn: ({ conversationId, content }: { conversationId: string; content: string }) => 
       messageService.sendMessage(conversationId, content),
@@ -452,6 +460,8 @@ export function MessagesPage() {
         return <CheckCircle className="w-6 h-6 text-green-500" />
       case 'inventory_view_rejected':
         return <AlertCircle className="w-6 h-6 text-red-500" />
+      case 'task_reward':
+        return <Gift className="w-6 h-6 text-yellow-500" />
       default:
         return <Bell className="w-6 h-6 text-gray-500" />
     }
@@ -770,7 +780,7 @@ export function MessagesPage() {
                       markNotificationAsReadMutation.mutate(notification._id)
                     }
                     // 战队邀请通知跳转到邀请管理页面
-                    if ((notification.type as any) === 'team_invite' || notification.title === '战队邀请') {
+                    if (notification.type === 'team_invite' || notification.title === '战队邀请') {
                       navigate('/team-invites')
                     }
                     // 订单相关通知跳转到订单详情
@@ -783,6 +793,11 @@ export function MessagesPage() {
                     // 库存查看申请相关通知跳转到库存页面并打开申请管理
                     if (notification.type === 'inventory_view_request' || notification.type === 'inventory_view_accepted' || notification.type === 'inventory_view_rejected') {
                       navigate('/inventory?showViewRequests=true')
+                    }
+                    // 任务完成通知跳转到任务中心并定位到对应任务，方便领取奖励
+                    if (notification.type === 'task_reward') {
+                      const taskId = (notification.data as any)?.taskId
+                      navigate(taskId ? `/tasks?taskId=${taskId}` : '/tasks')
                     }
                   }}
                     >

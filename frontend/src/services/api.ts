@@ -304,7 +304,22 @@ export interface TeamInventoryItem {
   value: number
   condition?: string
   description?: string
-  gameType?: string
+  gameType?: string | string[]
+  originalRarity?: string
+  images?: string[]
+  colorIdentity?: string[]
+  profession?: string
+  cardProperty?: string
+  runeCardInfo?: { cardNumber?: string; version?: string }
+  itemNo?: string
+  setName?: string
+  language?: string
+  manaCost?: number
+  keywords?: string[]
+  tags?: string[]
+  version?: string
+  storageLocation?: string
+  acquisitionSource?: string
   sharedAt?: string
   isAvailable?: boolean
   borrowedBy?: string
@@ -792,6 +807,109 @@ export const deckService = {
   },
 }
 
+// ===== 店铺共享卡组 =====
+export interface ShopSharedDeck extends Deck {
+  sharedAt?: string
+  isAvailable?: boolean
+  borrowedBy?: { _id: string; username: string } | string
+  borrowedAt?: string
+  returnDate?: string
+  addedBy?: { _id: string; username: string } | string
+  // my-borrows 接口返回：当前用户未归还的借用记录 ID，供借用者自行归还
+  borrowRecordId?: string | null
+}
+
+export interface ShopDeckStats {
+  totalDecks: number
+  availableDecks: number
+  borrowedDecks: number
+}
+
+export interface ShopDeckBorrowRequest {
+  _id: string
+  deck: string
+  deckName: string
+  requestedBy: { _id: string; username: string } | string
+  requestDate: string
+  status: 'pending' | 'approved' | 'rejected'
+  handledBy?: { _id: string; username: string } | string
+  handledDate?: string
+  returnDate?: string
+  note?: string
+}
+
+export interface ShopDeckBorrowRecord {
+  _id: string
+  deck: string
+  deckName: string
+  borrowedBy: { _id: string; username: string } | string
+  borrowedAt: string
+  returnedAt?: string
+  returnDate?: string
+  status: 'borrowed' | 'returned'
+  note?: string
+}
+
+export const shopDeckService = {
+  // 查看店铺共享卡组（玩家可读）
+  getShopDecks: async (shopId: string) => {
+    const response = await apiClient.get(`/shop-decks/${shopId}/decks`)
+    return response.data as { success: boolean; data: ShopSharedDeck[]; stats: ShopDeckStats }
+  },
+
+  // 添加卡组到店铺共享（店主/管理员工）
+  addDeckToShop: async (shopId: string, deckId: string) => {
+    const response = await apiClient.post(`/shop-decks/${shopId}/decks`, { deckId })
+    return response.data
+  },
+
+  // 从店铺共享移除卡组
+  removeDeckFromShop: async (shopId: string, deckId: string) => {
+    const response = await apiClient.delete(`/shop-decks/${shopId}/decks/${deckId}`)
+    return response.data
+  },
+
+  // 创建借用申请（玩家）
+  createBorrowRequest: async (shopId: string, data: { deckId: string; note?: string; returnDate?: string }) => {
+    const response = await apiClient.post(`/shop-decks/${shopId}/deck-borrow-requests`, data)
+    return response.data
+  },
+
+  // 借用申请列表（店主/管理员工）
+  getBorrowRequests: async (shopId: string, status?: string) => {
+    const response = await apiClient.get(`/shop-decks/${shopId}/deck-borrow-requests`, {
+      params: status ? { status } : undefined
+    })
+    return response.data as { success: boolean; data: ShopDeckBorrowRequest[] }
+  },
+
+  // 处理借用申请
+  handleBorrowRequest: async (shopId: string, requestId: string, action: 'approve' | 'reject') => {
+    const response = await apiClient.post(`/shop-decks/${shopId}/deck-borrow-requests/${requestId}/handle`, { action })
+    return response.data
+  },
+
+  // 借用记录（店主/管理员工）
+  getBorrowRecords: async (shopId: string, status?: string) => {
+    const response = await apiClient.get(`/shop-decks/${shopId}/deck-borrow-records`, {
+      params: status ? { status } : undefined
+    })
+    return response.data as { success: boolean; data: ShopDeckBorrowRecord[] }
+  },
+
+  // 归还卡组
+  returnDeck: async (shopId: string, recordId: string) => {
+    const response = await apiClient.post(`/shop-decks/${shopId}/deck-borrow-records/${recordId}/return`)
+    return response.data
+  },
+
+  // 我借用的店铺卡组
+  getMyBorrows: async (shopId: string) => {
+    const response = await apiClient.get(`/shop-decks/${shopId}/decks/my-borrows`)
+    return response.data as { success: boolean; data: Deck[] }
+  },
+}
+
 export interface TradeListing {
   _id: string
   orderNumber: string
@@ -1108,7 +1226,7 @@ export const analyticsService = {
 export interface Notification {
   _id: string
   recipient: string
-  type: 'welcome' | 'friend_request' | 'friend_accepted' | 'system' | 'trade' | 'order_created' | 'order_cancelled' | 'order_confirmed' | 'order_completed' | 'group_invite' | 'inventory_view_request' | 'inventory_view_accepted' | 'inventory_view_rejected'
+  type: 'welcome' | 'friend_request' | 'friend_accepted' | 'system' | 'trade' | 'order_created' | 'order_cancelled' | 'order_confirmed' | 'order_completed' | 'group_invite' | 'team_invite' | 'inventory_view_request' | 'inventory_view_accepted' | 'inventory_view_rejected' | 'level_up' | 'check_in' | 'task_reward' | 'points_change' | 'bounty_reward' | 'trade_review_received' | 'product_release_reminder'
   title: string
   content: string
   isRead: boolean
@@ -1227,6 +1345,86 @@ export const favoriteService = {
 
   checkFavorite: async (listingId: string) => {
     const response = await apiClient.get(`/favorites/check/${listingId}`)
+    return response.data
+  },
+}
+
+// ===== 产品发售日历 =====
+export interface ProductRelease {
+  _id: string
+  name: string
+  releaseDate: string
+  type: 'booster' | 'box' | 'starter' | 'collab' | 'promo' | 'other'
+  series?: string
+  imageUrl?: string
+  description?: string
+  purchaseUrl?: string
+  tags?: string[]
+  status: 'planned' | 'released' | 'cancelled'
+  createdBy?: string | { _id: string; username: string }
+  isFollowed?: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export const productReleaseService = {
+  getReleases: async (params?: { month?: string; type?: string; status?: string }) => {
+    const response = await apiClient.get('/product-releases', { params })
+    return response.data
+  },
+
+  getRelease: async (id: string) => {
+    const response = await apiClient.get(`/product-releases/${id}`)
+    return response.data
+  },
+
+  getMyFollows: async () => {
+    const response = await apiClient.get('/product-releases/my-follows')
+    return response.data
+  },
+
+  createRelease: async (data: {
+    name: string
+    releaseDate: string
+    type?: string
+    series?: string
+    imageUrl?: string
+    description?: string
+    purchaseUrl?: string
+    tags?: string[]
+    status?: string
+  }) => {
+    const response = await apiClient.post('/product-releases', data)
+    return response.data
+  },
+
+  updateRelease: async (id: string, data: Partial<{
+    name: string
+    releaseDate: string
+    type: string
+    series: string
+    imageUrl: string
+    description: string
+    purchaseUrl: string
+    tags: string[]
+    status: string
+  }>) => {
+    const response = await apiClient.put(`/product-releases/${id}`, data)
+    return response.data
+  },
+
+  deleteRelease: async (id: string) => {
+    const response = await apiClient.delete(`/product-releases/${id}`)
+    return response.data
+  },
+
+  follow: async (id: string) => {
+    const response = await apiClient.post(`/product-releases/${id}/follow`)
+    return response.data
+  },
+
+  unfollow: async (id: string) => {
+    const response = await apiClient.delete(`/product-releases/${id}/follow`)
     return response.data
   },
 }
@@ -1639,15 +1837,16 @@ export const taskService = {
 // ==================== 悬赏令 ====================
 export interface Bounty {
   _id: string
-  type?: 'task' | 'buyout' | 'batch'
-  buyout?: { cardName?: string; cardNo?: string; gameType?: string; condition?: string; quantity?: number; note?: string }
+  type?: 'task' | 'buyout' | 'batch' | 'consign'
+  buyout?: { cardName?: string; cardNo?: string; gameType?: string; condition?: string; quantity?: number; note?: string; image?: string }
+  consign?: { itemName?: string; itemType?: string; quantity?: number; note?: string; image?: string; rewardPerPerson?: number }
   items?: Array<{
-    cardName?: string; cardNo?: string; gameType?: string; condition?: string; note?: string
+    cardName?: string; cardNo?: string; gameType?: string; condition?: string; note?: string; image?: string
     quantity: number; unitReward: number
   }>
   shareStats?: Array<{
     index: number; quantity: number; unitReward: number; taken: number; completed: number; remaining: number
-    cardName?: string; cardNo?: string; gameType?: string; condition?: string
+    cardName?: string; cardNo?: string; gameType?: string; condition?: string; image?: string
   }>
   escrow?: { currency: 'points' | 'coins'; amount: number; deductedAt?: string; refundedAmount?: number; refundedAt?: string }
   title: string
@@ -1659,6 +1858,7 @@ export interface Bounty {
     maxLevel: number
     requiredRoles?: string[]
     requiredTeams?: string[]
+    allowedUsers?: string[]
     excludeUsers?: string[]
     maxParticipants: number
     onePerUser: boolean
@@ -1740,6 +1940,11 @@ export const bountyService = {
   },
   publishBounty: async (data: any) => {
     const response = await apiClient.post('/bounties', data)
+    return response.data
+  },
+  // 发布代售任务（仅超级管理员）
+  publishConsignBounty: async (data: any) => {
+    const response = await apiClient.post('/bounties/consign', data)
     return response.data
   },
   getPublishedBounties: async () => {

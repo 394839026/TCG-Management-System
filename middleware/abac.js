@@ -134,7 +134,20 @@ async function checkShopPermission(user, shopId, actions) {
     return true;
   }
   if (actions.includes('readReports')) {
-    return perms.canViewReports === true;
+    return employee.role === 'owner' || employee.role === 'operator' || perms.canViewReports === true;
+  }
+
+  // 销售记账专用：仅显式授权 canRecordSales 的员工或店主/operator 可执行，
+  // 避免只被授予库存管理权的 staff 越权记账。
+  if (actions.includes('recordSales')) {
+    return employee.role === 'owner' || employee.role === 'operator' || perms.canRecordSales === true;
+  }
+
+  // 设置/店铺信息修改：仅店主、operator 或显式授权管理员工的角色可执行
+  if (actions.includes('manage')) {
+    return employee.role === 'owner' || 
+           employee.role === 'operator' || 
+           perms.canManageEmployees === true;
   }
 
   if (actions.includes('write')) {
@@ -144,14 +157,9 @@ async function checkShopPermission(user, shopId, actions) {
            perms.canRecordSales === true;
   }
   
+  // 关闭店铺属于最高危操作，仅店主本人（shop.owner）可执行，operator 不可。
   if (actions.includes('delete')) {
-    return employee.role === 'owner' || employee.role === 'operator';
-  }
-  
-  if (actions.includes('manage')) {
-    return employee.role === 'owner' || 
-           employee.role === 'operator' || 
-           perms.canManageEmployees === true;
+    return shop.owner && shop.owner.toString() === user._id.toString();
   }
   
   return false;

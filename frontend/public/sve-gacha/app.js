@@ -48,7 +48,7 @@
   const DRAW_COINS_PER_PULL = 100;
   const TICKET_DUST_COST = { 1: 200, 10: 2000 };
 
-  const RARITY_ORDER = ['BR', 'BR_P', 'SR', 'SR_P', 'GR', 'GR_P', 'LG', 'PR', 'SL', 'UR', 'SP', 'SSP'];
+  const RARITY_ORDER = ['BR', 'BR_P', 'SR', 'SR_P', 'GR', 'GR_P', 'LG', 'GBF', 'PR', 'SL', 'UR', 'SP', 'SSP'];
   const RARITY = {
     BR:   { label: '铜 BR',       rank: 0,  color: '#A97142', dust: 10,   factor: 1 },
     BR_P: { label: '铜闪 BR_P',   rank: 1,  color: '#B8865B', dust: 30,   factor: 0.1 },
@@ -57,6 +57,7 @@
     GR:   { label: '金 GR',       rank: 4,  color: '#BA7517', dust: 250,  factor: 0.18 },
     GR_P: { label: '金闪 GR_P',   rank: 5,  color: '#D49A2B', dust: 600,  factor: 0.04 },
     LG:   { label: '虹 LG',       rank: 6,  color: '#7F77DD', dust: 1000, factor: 0.05 },
+    GBF:  { label: '联动 GBF',    rank: 6,  color: '#1E9BD7', dust: 1000, factor: 0.05 },
     PR:   { label: '宣传 PR',     rank: 7,  color: '#378ADD', dust: 100,  factor: 0 },
     SL:   { label: '闪虹 SL',     rank: 8,  color: '#1D9E75', dust: 2500, factor: 0.02 },
     UR:   { label: '异画 UR',     rank: 9,  color: '#D85A30', dust: 2500, factor: 0.012 },

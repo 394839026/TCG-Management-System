@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const RARITY_ORDER = ['BR', 'BR_P', 'SR', 'SR_P', 'GR', 'GR_P', 'LG', 'PR', 'SL', 'UR', 'SP', 'SSP'];
+const RARITY_ORDER = ['BR', 'BR_P', 'SR', 'SR_P', 'GR', 'GR_P', 'LG', 'GBF', 'PR', 'SL', 'UR', 'SP', 'SSP'];
 
 const RARITY = {
   BR:   { label: '铜 BR',       rank: 0,  dust: 10,   factor: 1 },
@@ -14,6 +14,7 @@ const RARITY = {
   GR:   { label: '金 GR',       rank: 4,  dust: 250,  factor: 0.18 },
   GR_P: { label: '金闪 GR_P',   rank: 5,  dust: 600,  factor: 0.04 },
   LG:   { label: '虹 LG',       rank: 6,  dust: 1000, factor: 0.05 },
+  GBF:  { label: '联动 GBF',    rank: 6,  dust: 1000, factor: 0.05 },
   PR:   { label: '宣传 PR',     rank: 7,  dust: 100,  factor: 0 },
   SL:   { label: '闪虹 SL',     rank: 8,  dust: 2500, factor: 0.02 },
   UR:   { label: '异画 UR',     rank: 9,  dust: 2500, factor: 0.012 },

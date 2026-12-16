@@ -56,6 +56,7 @@ const SVE_LINKAGE_IP_SETS: Record<string, string[]> = {
   '偶像大师': ['CP02', 'CSD02a', 'CSD02b', 'CSD02c', 'ECP02'],
   '卡片战斗先导者': ['CP03', 'CSD03a', 'CSD03b'],
   '公主连结': ['CP04'],
+  '碧蓝幻想': ['CP05'],
 }
 // 联动 IP 也可作为卡组职业选项（与卡册筛选、对战工具保持同一套命名）
 const SVE_LINKAGE_PROFESSIONS = Object.keys(SVE_LINKAGE_IP_SETS)

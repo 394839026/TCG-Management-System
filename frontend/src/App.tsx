@@ -42,6 +42,7 @@ const TeamDecksPage = lazy(() => import('./pages/TeamDecksPage').then(m => ({ de
 const ShopsPage = lazy(() => import('./pages/ShopsPage').then(m => ({ default: m.ShopsPage })))
 const ShopDashboardPage = lazy(() => import('./pages/ShopDashboardPage').then(m => ({ default: m.ShopDashboardPage })))
 const ShopManagementPage = lazy(() => import('./pages/ShopManagementPage').then(m => ({ default: m.ShopManagementPage })))
+const ShopDecksPage = lazy(() => import('./pages/ShopDecksPage').then(m => ({ default: m.ShopDecksPage })))
 const DeckCollectionPage = lazy(loadDeckCollectionPage)
 const DeckDetailPage = lazy(() => import('./pages/DeckDetailPage').then(m => ({ default: m.DeckDetailPage })))
 const MarketplacePage = lazy(loadMarketplacePage)
@@ -54,6 +55,7 @@ const PermissionManagementPage = lazy(() => import('./pages/PermissionManagement
 const SveGachaSimulatorPage = lazy(() => import('./pages/SveGachaSimulatorPage').then(m => ({ default: m.SveGachaSimulatorPage })))
 const InventoryDataManagementPage = lazy(() => import('./pages/InventoryDataManagementPage').then(m => ({ default: m.InventoryDataManagementPage })))
 const OrdersAndFavoritesPage = lazy(() => import('./pages/OrdersAndFavoritesPage').then(m => ({ default: m.OrdersAndFavoritesPage })))
+const ProductReleasesPage = lazy(() => import('./pages/ProductReleasesPage').then(m => ({ default: m.ProductReleasesPage })))
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then(m => ({ default: m.AnalyticsPage })))
 const GroupChatManagementPage = lazy(() => import('./pages/GroupChatManagementPage').then(m => ({ default: m.GroupChatManagementPage })))
 const TasksPage = lazy(() => import('./pages/TasksPage').then(m => ({ default: m.TasksPage })))
@@ -207,6 +209,8 @@ function App() {
               <Route path="shops/:id/dashboard" element={<ShopDashboardPage />} />
               {/* 商店管理页面 */}
               <Route path="shops/:id/management" element={<ShopManagementPage />} />
+              {/* 店铺共享卡组页面（玩家可查看借用） */}
+              <Route path="shops/:id/decks" element={<ShopDecksPage />} />
               {/* 旧卡组构筑入口重定向到合并后的卡组页 */}
               <Route path="deck-building" element={<Navigate to="/decks" replace />} />
               {/* 卡组页面：构筑 / 我的卡组 / 公共 / 收藏 */}
@@ -232,6 +236,8 @@ function App() {
               <Route path="user-inventory/:userId" element={<UserInventoryViewPage />} />
               {/* 团队邀请页面 */}
               <Route path="team-invites" element={<TeamInvitesPage />} />
+              {/* 产品发售日历 */}
+              <Route path="product-releases" element={<ProductReleasesPage />} />
               {/* 收藏页面 */}
               <Route path="favorites" element={<OrdersAndFavoritesPage />} />
               {/* 订单页面 */}

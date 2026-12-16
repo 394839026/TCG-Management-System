@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, TrendingUp, ShoppingCart, Package, Users, Calendar, BarChart, TrendingDown, Store, Globe, Zap, LayoutDashboard, Plus, Minus } from 'lucide-react';
+import { ArrowLeft, TrendingUp, ShoppingCart, Package, Users, Calendar, BarChart, TrendingDown, Store, Globe, Zap, LayoutDashboard, Plus, Minus, BookOpen } from 'lucide-react';
 import { shopService, Shop, ShopType } from '@/services/api';
 import { formatCurrency } from '@/lib/utils';
 import { BarChart as ReBarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
@@ -182,6 +182,10 @@ export function ShopDashboardPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => navigate(`/shops/${id}/decks`)}>
+            <BookOpen className="w-4 h-4 mr-2" />
+            共享卡组
+          </Button>
           <Badge className="px-3 py-1" style={{ background: 'hsl(35 90% 55% / 0.2)', color: 'hsl(35 90% 70%)' }}>
             营业中
           </Badge>

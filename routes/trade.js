@@ -275,7 +275,7 @@ router.post('/listings', protect, [], async (req, res) => {
       type,
       items: normalizedItems,
       requestedItems: normalizeRequestedItems(requestedItems),
-      price: price || 0,
+      price: Math.max(0, Number(price) || 0),
       expiresAt: expiresAt || undefined,
       status: 'active'
     });
@@ -646,43 +646,53 @@ router.put('/messages/read/:userId', protect, async (req, res) => {
 // @access  Private
 router.put('/listings/:id', protect, async (req, res) => {
   try {
-    const listing = await TradeListing.findById(req.params.id);
-    if (!listing) return res.status(404).json({ message: '交易挂单不存在' });
-    if (listing.seller.toString() !== req.user._id.toString()) {
+    const initial = await TradeListing.findById(req.params.id);
+    if (!initial) return res.status(404).json({ message: '交易挂单不存在' });
+    if (initial.seller.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: '只能编辑自己的挂单' });
-    }
-    if (listing.status !== 'active') {
-      return res.status(400).json({ message: '只能编辑招募中的挂单' });
     }
 
     const { type, items, requestedItems, price, expiresAt } = req.body;
-    const newType = type !== undefined ? type : listing.type;
-    const normalizedItems = (Array.isArray(items) && items.length > 0)
-      ? normalizeTradeItems(items, newType)
-      : listing.items;
-    const oldTotals = totalsByItem(listing.items);
-    const newTotals = totalsByItem(normalizedItems);
 
-    let applied = [];
-    try {
-      applied = await applyTradeInventoryChange(listing.seller, oldTotals, newTotals);
-    } catch (error) {
-      return respondInventoryError(res, error);
-    }
+    // 全程持卖家用户锁：与 cancel/delete 串行，锁内重读状态并一次性完成
+    // 「状态校验 → 库存调整 → 保存」，避免编辑覆盖已被取消/删除的挂单导致卡重复退回。
+    const result = await executeWithUserLock(initial.seller, async () => {
+      const listing = await TradeListing.findById(req.params.id);
+      if (!listing) return { status: 404, message: '交易挂单不存在' };
+      if (listing.status !== 'active') return { status: 400, message: '只能编辑招募中的挂单' };
 
-    listing.type = newType;
-    listing.items = normalizedItems;
-    if (Array.isArray(requestedItems)) listing.requestedItems = normalizeRequestedItems(requestedItems);
-    if (price !== undefined) listing.price = Math.max(0, Number(price) || 0);
-    if (expiresAt !== undefined) listing.expiresAt = expiresAt || undefined;
+      const newType = type !== undefined ? type : listing.type;
+      const normalizedItems = (Array.isArray(items) && items.length > 0)
+        ? normalizeTradeItems(items, newType)
+        : listing.items;
+      const oldTotals = totalsByItem(listing.items);
+      const newTotals = totalsByItem(normalizedItems);
 
-    try {
-      await listing.save();
-    } catch (saveError) {
-      await rollbackTradeInventoryChange(listing.seller, applied);
-      throw saveError;
-    }
-    res.json({ success: true, message: '挂单已更新', data: listing });
+      let applied = [];
+      try {
+        applied = await applyTradeInventoryChangeUnlocked(listing.seller, oldTotals, newTotals);
+      } catch (error) {
+        return { inventoryError: error };
+      }
+
+      listing.type = newType;
+      listing.items = normalizedItems;
+      if (Array.isArray(requestedItems)) listing.requestedItems = normalizeRequestedItems(requestedItems);
+      if (price !== undefined) listing.price = Math.max(0, Number(price) || 0);
+      if (expiresAt !== undefined) listing.expiresAt = expiresAt || undefined;
+
+      try {
+        await listing.save();
+      } catch (saveError) {
+        await rollbackTradeInventoryChange(listing.seller, applied);
+        throw saveError;
+      }
+      return { status: 200, data: listing };
+    });
+
+    if (result.inventoryError) return respondInventoryError(res, result.inventoryError);
+    if (result.status !== 200) return res.status(result.status).json({ message: result.message });
+    res.json({ success: true, message: '挂单已更新', data: result.data });
   } catch (error) {
     console.error('编辑挂单错误:', error);
     res.status(500).json({ message: '服务器错误' });
@@ -721,28 +731,28 @@ router.post('/listings/:id/respond', protect, async (req, res) => {
     if (listing.seller.toString() === req.user._id.toString()) {
       return res.status(400).json({ message: '不能响应自己的挂单' });
     }
-    if (listing.status !== 'active') return res.status(400).json({ message: '挂单已结束' });
 
-    // 记录响应者（去重），供卖家确认成交时选择；当前实现先响应者即唯一响应者
-    const alreadyInterested = (listing.interestedUsers || []).some(
-      id => id.toString() === req.user._id.toString()
+    // 原子抢占：仅当仍为 active 时才能响应，$addToSet 去重响应者。
+    // 避免 cancel/delete 在用户锁内退卡后，本接口读到旧 active 状态又写回 pending（一卡多卖）。
+    const updated = await TradeListing.findOneAndUpdate(
+      { _id: req.params.id, status: 'active' },
+      {
+        $addToSet: { interestedUsers: req.user._id },
+        $set: { status: 'pending' }
+      },
+      { new: true }
     );
-    if (!alreadyInterested) {
-      listing.interestedUsers = listing.interestedUsers || [];
-      listing.interestedUsers.push(req.user._id);
-    }
-    listing.status = 'pending';
-    await listing.save();
+    if (!updated) return res.status(400).json({ message: '挂单已结束或已被响应' });
 
     await Notification.create({
-      recipient: listing.seller,
+      recipient: updated.seller,
       type: 'trade',
       title: '有人响应了您的挂单',
-      content: `${req.user.username} 对您的交易挂单「${listing.items?.[0]?.itemName || '卡牌'}」表达了意向。`,
-      relatedId: listing._id
+      content: `${req.user.username} 对您的交易挂单「${updated.items?.[0]?.itemName || '卡牌'}」表达了意向。`,
+      relatedId: updated._id
     }).catch(error => console.error('交易响应通知失败:', error.message));
 
-    res.json({ success: true, message: '已向卖家发送交易意向', data: listing });
+    res.json({ success: true, message: '已向卖家发送交易意向', data: updated });
   } catch (error) {
     console.error('响应挂单错误:', error);
     res.status(500).json({ message: '服务器错误' });
@@ -788,6 +798,8 @@ router.post('/listings/:id/confirm-deal', protect, async (req, res) => {
     const { buyerId, asBuyer } = req.body;
 
     let buyerObjectId = null;
+    // 买家自认领时，CAS 条件要求 buyer 尚未被他人占用，防止多响应者并发认领
+    let buyerGuard = {};
     if (isSeller) {
       // 卖家指定买家：必须传 buyerId，且不能是自己
       if (!buyerId || !mongoose.Types.ObjectId.isValid(buyerId)) {
@@ -819,13 +831,27 @@ router.post('/listings/:id/confirm-deal', protect, async (req, res) => {
         return res.status(400).json({ message: '你未响应此挂单，无法认领成交' });
       }
       buyerObjectId = req.user._id;
+      buyerGuard = { $or: [{ buyer: { $exists: false } }, { buyer: null }, { buyer: req.user._id }] };
     }
 
-    listing.buyer = buyerObjectId;
-    listing.confirmedBy = req.user._id;
+    // 原子抢占：仅 status 仍为 pending 且 buyer 未被他人占用时才成交
+    const settled = await TradeListing.findOneAndUpdate(
+      { _id: listing._id, status: 'pending', ...buyerGuard },
+      {
+        $set: {
+          buyer: buyerObjectId,
+          confirmedBy: req.user._id,
+          status: 'completed',
+          completedAt: new Date()
+        }
+      },
+      { new: true }
+    );
+    if (!settled) {
+      return res.status(400).json({ message: '挂单状态已变化，请刷新后重试' });
+    }
+    listing.buyer = settled.buyer;
     listing.status = 'completed';
-    listing.completedAt = new Date();
-    await listing.save();
 
     // 通知双方进入评价期
     const itemName = listing.items?.[0]?.itemName || '卡牌';

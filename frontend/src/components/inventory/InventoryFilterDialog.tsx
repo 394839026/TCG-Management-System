@@ -54,7 +54,7 @@ const universalRarityOptions = [
 // 影之诗进化对决稀有度（保留原始英文代号）
 const sveRarityOptions = [
   { value: 'BR', label: 'BR' }, { value: 'SR', label: 'SR' }, { value: 'GR', label: 'GR' },
-  { value: 'LG', label: 'LG' }, { value: 'UR', label: 'UR' }, { value: 'SL', label: 'SL' },
+  { value: 'LG', label: 'LG' }, { value: 'GBF', label: 'GBF' }, { value: 'UR', label: 'UR' }, { value: 'SL', label: 'SL' },
   { value: 'SP', label: 'SP' }, { value: 'PR', label: 'PR' }, { value: 'SSP', label: 'SSP' },
 ];
 
@@ -126,7 +126,7 @@ const cardPropertyOptions = [
 
 const professionOptions = ['龙族', '皇家', '妖精', '巫师', '梦魇', '主教', '中立'];
 // 联动 IP 作为职业筛选的扩展项：按同一 IP 的卡盒聚合筛选（与后端 SVE_LINKAGE_IP_SETS 一致）
-const linkageProfessionOptions = ['赛马娘', '偶像大师', '卡片战斗先导者', '公主连结'];
+const linkageProfessionOptions = ['赛马娘', '偶像大师', '卡片战斗先导者', '公主连结', '碧蓝幻想'];
 
 const colorIdentityOptions = [
   { value: 'red', label: '红', color: 'bg-red-500' },

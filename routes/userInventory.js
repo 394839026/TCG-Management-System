@@ -198,6 +198,7 @@ router.get('/', protect, async (req, res) => {
       return {
         ...toPlainObject(item),
         userQuantity: userItem?.quantity || 0,
+        userBorrowedQuantity: userItem?.borrowedQuantity || 0,
         userValue: userItem?.value || 0,
         userIsFavorite: userItem?.isFavorite || false,
         userNotes: userItem?.notes || '',
@@ -397,10 +398,16 @@ router.put('/:id', protect, async (req, res) => {
     } else {
       const oldQuantity = userInventory.quantity || 0;
       Object.assign(userInventory, allowedData);
+      // 借入的数量不能靠手动改数量"抹掉"：自有数量下限就是借用数量。
+      // 否则归还时无法扣回，会造成战队资产流失。
+      const borrowedQty = userInventory.borrowedQuantity || 0;
+      if ((userInventory.quantity || 0) < borrowedQty) {
+        userInventory.quantity = borrowedQty;
+      }
       await userInventory.save();
       
       // 计算数量变化
-      const newQuantity = allowedData.quantity || 0;
+      const newQuantity = userInventory.quantity || 0;
       if (newQuantity > oldQuantity) {
         quantityChange = newQuantity - oldQuantity;
       }

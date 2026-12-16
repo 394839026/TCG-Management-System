@@ -192,21 +192,14 @@ router.post('/:teamId/inventory', protect, [
       return res.status(400).json({ message: '捐赠数量必须大于0' });
     }
 
-    // 检查是否有相同的待处理申请
-    const existingPendingRequest = team.donationRequests?.find(r => 
-      r.item.toString() === inventoryItemId && r.status === 'pending'
+    // 同一用户 + 同一物品的待处理申请直接合并累加数量，实现"继续捐赠 = 增加数量"。
+    // 不同用户的申请仍各自独立，保证撤回/拒绝时把数量退回给各自的捐赠者。
+    // 物品已在战队库存中同样允许捐赠：审批通过时会累加到已有库存条目，不新增重复记录。
+    const ownPendingRequest = team.donationRequests?.find(r =>
+      r.item.toString() === inventoryItemId &&
+      r.addedBy.toString() === req.user._id.toString() &&
+      r.status === 'pending'
     );
-    if (existingPendingRequest) {
-      return res.status(400).json({ message: '该物品已有待处理的捐赠申请' });
-    }
-
-    // 检查物品是否已在战队库存中
-    const alreadyInInventory = team.sharedInventory?.some(
-      si => si.item.toString() === inventoryItemId
-    );
-    if (alreadyInInventory) {
-      return res.status(400).json({ message: '该物品已在战队库存中' });
-    }
 
     // 原子扣减电子卡册，避免并发超扣
     const UserInventory = require('../models/UserInventory');
@@ -219,16 +212,21 @@ router.post('/:teamId/inventory', protect, [
       return res.status(400).json({ message: '库存不足或没有该物品' });
     }
 
-    // 创建捐赠申请
     if (!team.donationRequests) {
       team.donationRequests = [];
     }
-    team.donationRequests.push({
-      item: inventoryItemId,
-      addedBy: req.user._id,
-      quantity: quantity,
-      status: 'pending'
-    });
+    if (ownPendingRequest) {
+      // 已有本人待审批申请：累加数量
+      ownPendingRequest.quantity = (ownPendingRequest.quantity || 0) + quantity;
+    } else {
+      // 创建新的捐赠申请
+      team.donationRequests.push({
+        item: inventoryItemId,
+        addedBy: req.user._id,
+        quantity: quantity,
+        status: 'pending'
+      });
+    }
 
     await team.save();
 
@@ -333,13 +331,23 @@ router.post('/:teamId/donation-requests/:requestId/handle', protect, async (req,
     }
 
     if (action === 'approve') {
-      // 批准：添加到战队库存
-      team.sharedInventory.push({
-        item: donationRequest.item,
-        addedBy: donationRequest.addedBy,
-        isAvailable: true,
-        quantity: donationRequest.quantity
-      });
+      // 批准：若该物品已在战队库存，累加数量；否则新增一条库存记录。
+      // 避免同一张卡因多次捐赠而在库存里出现多条重复条目。
+      const existingShared = team.sharedInventory?.find(
+        si => si.item.toString() === donationRequest.item.toString()
+      );
+      if (existingShared) {
+        existingShared.quantity = (existingShared.quantity ?? 1) + donationRequest.quantity;
+        // 保留 isAvailable / borrowedBy 原状：若正被完全借出，借用人归还时会正确恢复可用状态。
+        // 若这里强制置 isAvailable=true，归还分支的条件将不匹配，导致 quantity 被重复累加。
+      } else {
+        team.sharedInventory.push({
+          item: donationRequest.item,
+          addedBy: donationRequest.addedBy,
+          isAvailable: true,
+          quantity: donationRequest.quantity
+        });
+      }
 
       // 获取物品信息并添加到捐赠记录
       const item = await InventoryItem.findById(donationRequest.item);
@@ -407,7 +415,7 @@ router.delete('/:teamId/inventory/:itemId', protect, async (req, res) => {
       return res.status(403).json({ message: '您不是该战队成员' });
     }
 
-    if (!memberCheck.isLeader && memberCheck.role !== 'manager') {
+    if (!memberCheck.isManager) {
       return res.status(403).json({ message: '只有队长或管理员可以移除库存' });
     }
 
@@ -798,6 +806,21 @@ router.post('/:teamId/borrow-requests/:requestId/handle', protect, async (req, r
         note: borrowRequest.note
       });
 
+      // 借用的卡加入借用人个人卡册，并单独标注借用数量，便于归还时精确扣回。
+      // 用原子 upsert：$inc quantity 与 borrowedQuantity，重复携带同一物品不会丢失账目。
+      await UserInventory.findOneAndUpdate(
+        { userId: borrowRequest.requestedBy, inventoryItemId: borrowRequest.item },
+        {
+          $inc: { quantity: borrowRequest.quantity, borrowedQuantity: borrowRequest.quantity },
+          $setOnInsert: {
+            userId: borrowRequest.requestedBy,
+            inventoryItemId: borrowRequest.item,
+            value: 0
+          }
+        },
+        { new: true, upsert: true, setDefaultsOnInsert: true }
+      );
+
       borrowRequest.status = 'approved';
       borrowRequest.handledBy = req.user._id;
       borrowRequest.handledDate = new Date();
@@ -956,6 +979,25 @@ router.post('/:teamId/borrow-records/:recordId/return', protect, async (req, res
       } else {
         // 恢复数量
         sharedItem.quantity += borrowRecord.quantity;
+      }
+    }
+
+    // 归还时从借用人个人卡册扣回借入的数量。
+    // 只扣不超过 borrowedQuantity 的部分，避免误扣用户自有数量，也不让数量变成负数。
+    const returnQty = borrowRecord.quantity || 1;
+    const borrowedEntry = await UserInventory.findOne({
+      userId: borrowRecord.borrowedBy,
+      inventoryItemId: borrowRecord.item
+    });
+    if (borrowedEntry) {
+      const deductQty = Math.min(returnQty, borrowedEntry.borrowedQuantity || 0);
+      if (deductQty > 0) {
+        const newBorrowedQty = (borrowedEntry.borrowedQuantity || 0) - deductQty;
+        const newTotalQty = Math.max(0, (borrowedEntry.quantity || 0) - deductQty);
+        await UserInventory.findOneAndUpdate(
+          { _id: borrowedEntry._id },
+          { $set: { borrowedQuantity: newBorrowedQty, quantity: newTotalQty } }
+        );
       }
     }
 
