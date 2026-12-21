@@ -223,12 +223,12 @@ function App() {
               {/* 卡组详情页面 */}
               <Route path="decks/:id" element={<DeckDetailPage />} />
               {/* M11 抽卡模拟器：已替换为并入的影之诗 Evolve 模拟器，不受旧 gacha 开关影响 */}
-              <Route path="/gacha" element={<SveGachaSimulatorPage />} />
+              <Route path="gacha" element={<SveGachaSimulatorPage />} />
               {/* 旧地址兼容：/sve-gacha 跳转到 M11 正式路由 */}
-              <Route path="/sve-gacha" element={<Navigate to="/gacha" replace />} />
+              <Route path="sve-gacha" element={<Navigate to="/gacha" replace />} />
               {/* 对战工具 */}
-              <Route path="/battle-tools" element={<BattleToolsPage />} />
-              <Route path="/rune-battle-calculator" element={<Navigate to="/battle-tools" replace />} />
+              <Route path="battle-tools" element={<BattleToolsPage />} />
+              <Route path="rune-battle-calculator" element={<Navigate to="/battle-tools" replace />} />
               {/* 交易市场页面 */}
               <Route path="marketplace" element={<MarketplacePage />} />
               {/* 交易历史页面 */}
