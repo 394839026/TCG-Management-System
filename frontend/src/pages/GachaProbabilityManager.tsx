@@ -1,3 +1,4 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -47,6 +48,7 @@ interface TestResult {
 }
 
 export function GachaProbabilityManager() {
+  const confirm = useConfirm()
   const queryClient = useQueryClient()
   
   const [selectedConfig, setSelectedConfig] = useState<GachaProbabilityConfig | null>(null)
@@ -475,8 +477,8 @@ export function GachaProbabilityManager() {
                           variant="outline" 
                           size="sm" 
                           className="text-red-500 border-red-200 hover:bg-red-50"
-                          onClick={() => {
-                            if (config._id && confirm('确定要删除这个配置吗？')) {
+                          onClick={async () => {
+                            if (config._id && await confirm('确定要删除这个配置吗？')) {
                               deleteMutation.mutate(config._id)
                             }
                           }}

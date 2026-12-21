@@ -17,7 +17,7 @@
 | **Stripe：幂等键（Idempotency-Key）** | Stripe API 公开文档要求写请求携带 `Idempotency-Key`，服务端对同一键缓存结果，防止超时重试造成重复扣款/重复下单。 | 下单、兑换、发消息等写接口可引入幂等键，与客户端重试、SSE 重连配合，避免「用户看到失败但实际已成功」。 |
 | **React Query：stale-while-revalidate** | TanStack Query 默认语义：数据先标记为 stale，后台静默重取并更新缓存（`staleTime` / `refetchOnWindowFocus` 等）。 | 本项目前端已依赖 `@tanstack/react-query`，应统一 `staleTime`，让列表/详情优先读缓存、后台刷新，取消高频轮询。 |
 | **Nginx：静态资源 immutable 长缓存** | Nginx `expires` 指令官方示例：带内容哈希的静态资源设置 `Cache-Control: public, immutable` 长期缓存；入口 HTML 用 `no-cache`。 | 卡图 WebP 与 Vite hash 资源长缓存；`index.html` 与卡图映射 JSON 短缓存，保证可发布更新。 |
-| **Redis pub/sub：多实例广播** | Redis 官方 Pub/Sub 文档提供跨进程的发布/订阅原语，常用于把单机事件广播到多个应用实例。 | 本项目 `utils/eventBus.js` 明确标注为单机内存实现；PM2 cluster / 多实例时必须替换为 Redis pub/sub。 |
+| **Redis pub/sub：多实例广播** | Redis 官方 Pub/Sub 文档提供跨进程的发布/订阅原语，常用于把单机事件广播到多个应用实例。 | 本项目已实现可插拔共享层 `services/sharedState.js`（`config/redis.js` 配置 `REDIS_URL` 即启用），`eventBus`/限流/分布式锁/缓存失效统一走该层，配置 Redis 后跨实例共享，未配置时降级内存。实测见第 6 节。 |
 | **数据库复合索引与覆盖查询** | MongoDB 官方文档：复合索引字段顺序遵循 ESR（Equality–Sort–Range）规则；覆盖查询（projection 字段全部在索引中）可免回表。 | 按「过滤字段 → 排序字段 → 范围字段」补齐复合索引，列表 projection 尽量被索引覆盖。 |
 | **CDN / 边缘缓存** | 主流 CDN 文档通用做法：静态资源缓存到边缘节点，动态 API 按需配置 `Cache-Control` / `stale-while-revalidate`。 | 卡图库与构建产物交给 Nginx + CDN；API 只在幂等只读场景短期缓存，写操作经 SSE 主动失效。 |
 
@@ -38,6 +38,8 @@
 | 9 | `routes/events.js` 有 `: ping` 心跳；`utils/eventBus.js` 为单机 `Set` 广播 | 心跳与业务事件合并为单一通道、前端按 `Last-Event-ID`/seq 去重；多实例时替换为 Redis pub/sub（见第 4 节） | 重连更快、避免重复渲染，跨实例事件一致 |
 | 10 | 聊天已具备 seq 与 `(conversation, seq)` 唯一索引，但仍有按时间混合分页的调用 | 历史消息统一 `seq < cursor` 游标分页；已读状态用位点（`ConversationState`） | 翻页稳定、不受新消息插入影响，支持增量同步 |
 | 11 | 索引分散定义，`scripts/migrate-indexes.js` 只覆盖部分集合 | 按高频查询补齐复合索引（聊天、库存、悬赏、订单），删除同 key 重复索引，用 `explain("executionStats")` 验证 | 慢查询清零，写入放大降低 |
+| 12 | 卡组截图识别走 OCR 时对官方卡图网格几乎不可用 | `services/cardRecognition.js` 改为网格切片 + pHash/颜色直方图特征匹配，本地卡图库优先、OCR 兜底；`identifyBatch` 网格优先 | 官方 50 张网格截图约 1.9s 完成，低置信度标记供人工校对 |
+| 13 | 卡图特征库首次为空导致识别失效 | 启动时 `RECOGNITION_AUTO_PREWARM=true` 后台预热特征索引，预载完成前识别返回状态可读 | 避免冷启动首次识别误判，代价是启动阶段一次性 CPU/IO 开销 |
 
 > 审计脚本当前输出见 `node scripts/perf-audit.js`；所有条目均标记 `suspicious`，需人工复核后再动手修改。当前基线：`high=0, medium=71, low=8`，退出码 0；`medium` 全部为已复核的过滤查询，`low` 为超大源文件。
 
@@ -72,10 +74,12 @@
    - `location = /card-library-map.json` → `expires 1d; default_type application/json`
    - `location /assets/`（带 hash）→ `expires 1y; public, immutable`
    - `/api/events`（SSE）→ `proxy_buffering off;` 且 `Cache-Control: no-cache`
-4. **PM2 cluster 与多实例替换点**：
+4. **PM2 cluster 与多实例（共享层已内置）**：
    - 示例：`pm2 start server.js -i max --name tcg-system`；SSE 长连接需 sticky session，或改造为轮询/长连接网关。
-   - **必须替换**：`utils/eventBus.js` 的 `broadcast()` 目前遍历进程内 `clients` Set。改为 `redis.publish('tcg:events', payload)`，每个实例 `subscribe` 后写入本地 `res.write`。`addClient/broadcastMessage` 的接口签名保持不变，调用方无需改动。
-   - 同时留意进程内锁与限流：多实例下需一并迁到 Redis，否则并发保护失效；`queryCache` 短 TTL 进程内重复计算可接受。
+   - 项目已提供可插拔共享层 `services/sharedState.js`（锁 / 限流 / 发布订阅）+ `config/redis.js`。**只需在 `.env` 配置 `REDIS_URL`**，服务启动时自动启用 Redis 共享实现；未配置时自动降级为进程内内存模式，单机行为与改造前一致。
+   - 事件广播：`utils/eventBus.js` 底层委托 `sharedState.publish/subscribe`，配置 Redis 后跨实例走 `tcg:events` 频道广播，无需改调用方；`queryCache.invalidate` 也会广播 `cache-invalidate` 前缀，跨实例同步清除本地缓存。
+   - 并发保护：`middleware/concurrencyControl.js` 的锁与限流同样委托共享层，Redis 模式下跨实例互斥 / 全局限流生效；Redis 临时故障时自动降级内存，不阻塞业务。
+   - `queryCache` 短 TTL 进程内缓存允许各实例重复计算，由失效广播保证一致性，无需共享缓存存储。
 5. **监控指标**：接口 p95/p99 与 5xx 率、慢查询数、`queryCache.metrics` 命中率、SSE 在线数/重连率、事件循环延迟、卡图 404/回源次数、索引命中（`explain("executionStats")`）。
 
 ---
@@ -108,5 +112,25 @@ cd .. && node scripts/perf-audit.js --json
 - `tests/security.test.js`、`tests/security-fixes.test.js` — 安全回归
 - `tests/audit-fixes.test.js` — 历史审计修复回归
 - `tests/models.test.js`、`tests/tasks.test.js` — 模型与任务链路
+- `tests/deckCode.test.js`、`tests/recognition.test.js` — 卡组码编解码与卡图识别（含网格检测）
+- 当前全量：`npm test` 79/79 通过
 
 > 上线前最后一道门禁：`perf-audit` 的 `summary.high === 0`，且慢查询与 >500KB chunk 均为 0。
+
+---
+
+## 6. 多实例共享层实测结论
+
+**实测日期**：2026-12-20　**环境**：Windows 本地，Redis 5.0.14.1 便携版（临时目录，仅监听 127.0.0.1:6379），两个独立 Node 进程模拟两个后端实例，均配置 `REDIS_URL=redis://127.0.0.1:6379`。
+
+| # | 验证项 | 方法 | 结果 |
+| --- | --- | --- | --- |
+| 1 | 两实例均启用 Redis 共享模式 | 各自读取 `sharedState.isRedisEnabled()` | ✅ 均为 true |
+| 2 | 限流跨实例共享 | 同一 key/窗口 `max=2`：实例 A 两次 + 实例 B 一次 | ✅ 第 3 次被拒（全局计数共享） |
+| 3 | 分布式锁跨实例互斥 | 实例 A 持锁期间实例 B 直接抢同一锁 | ✅ B 抢锁失败；A 释放后 B 可获取 |
+| 4 | 事件广播跨实例可达 | 实例 B 订阅，实例 A 发布 `e2e-test` 事件 | ✅ B 收到（value=hello-from-A） |
+| 5 | 缓存失效跨实例同步 | 实例 B 写缓存，实例 A 按前缀失效 | ✅ B 的对应缓存被清除 |
+
+**结论**：可插拔共享层在真实 Redis 下四项跨实例能力全部通过；未配置 `REDIS_URL` 时自动降级内存模式，单机行为不变。生产多实例部署只需提供 Redis 服务并配置 `REDIS_URL`（SSE 长连接仍建议 sticky session）。
+
+**清理**：临时 Redis 与实测脚本位于工作区 `.tmp-redis/`，验证完成后已停止服务并删除，仓库仅保留共享层实现代码与本文档结论。

@@ -1,3 +1,4 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { platformStoreService, PlatformStoreItem } from '@/services/api'
@@ -12,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
-import { ShoppingCart, Plus, Edit, Trash2, Package, Star, Coins, Shield, Sparkles, Gift, Timer } from 'lucide-react'
+import { ShoppingCart, Plus, Edit, Trash2, Package, Star, Coins, Shield, Sparkles, Gift, Search } from 'lucide-react'
 
 // 工具函数：日期格式化
 const formatDate = (dateString?: string) => {
@@ -84,6 +85,7 @@ const getAllowedForText = (allowedFor: string) => {
 }
 
 export function PlatformStoreManagementPage() {
+  const confirm = useConfirm()
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const [selectedItem, setSelectedItem] = useState<PlatformStoreItem | null>(null)
@@ -91,6 +93,7 @@ export function PlatformStoreManagementPage() {
   const [showEditDialog, setShowEditDialog] = useState(false)
   const [editFormData, setEditFormData] = useState<Partial<PlatformStoreItem>>({})
   const [createFormData, setCreateFormData] = useState<Partial<PlatformStoreItem>>({})
+  const [searchTerm, setSearchTerm] = useState('')
 
   // 获取所有商品
   const { data: storeItemsData, isLoading } = useQuery({
@@ -160,8 +163,8 @@ export function PlatformStoreManagementPage() {
   }
 
   // 处理删除
-  const handleDelete = (id: string) => {
-    if (window.confirm('确定要删除这个商品吗？')) {
+  const handleDelete = async (id: string) => {
+    if (await confirm('确定要删除这个商品吗？')) {
       deleteMutation.mutate(id)
     }
   }
@@ -173,13 +176,21 @@ export function PlatformStoreManagementPage() {
     setShowEditDialog(true)
   }
 
-  const storeItems: PlatformStoreItem[] = storeItemsData?.data || []
+  const allStoreItems: PlatformStoreItem[] = storeItemsData?.data || []
+  const keyword = searchTerm.trim().toLowerCase()
+  const storeItems = keyword
+    ? allStoreItems.filter((item) =>
+        item.itemName?.toLowerCase().includes(keyword) ||
+        item.description?.toLowerCase().includes(keyword) ||
+        item.itemType?.toLowerCase().includes(keyword)
+      )
+    : allStoreItems
 
   // 统计信息
   const stats = {
-    total: storeItems.length,
-    active: storeItems.filter(i => i.isActive).length,
-    outOfStock: storeItems.filter(i => i.stock > 0 && i.redeemedCount >= i.stock).length,
+    total: allStoreItems.length,
+    active: allStoreItems.filter(i => i.isActive).length,
+    outOfStock: allStoreItems.filter(i => i.stock > 0 && i.redeemedCount >= i.stock).length,
   }
 
   return (
@@ -198,6 +209,16 @@ export function PlatformStoreManagementPage() {
           <Plus className="w-4 h-4 mr-2" />
           添加商品
         </Button>
+      </div>
+
+      <div className="relative max-w-sm">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+        <Input
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          placeholder="搜索商品名称、描述或类型"
+          className="pl-9"
+        />
       </div>
 
       {/* 统计卡片 */}
@@ -237,7 +258,7 @@ export function PlatformStoreManagementPage() {
         <Card>
           <CardContent className="py-12 text-center">
             <Package className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
-            <p className="text-muted-foreground">暂无商品</p>
+            <p className="text-muted-foreground">{keyword ? '没有匹配的商品' : '暂无商品'}</p>
           </CardContent>
         </Card>
       ) : (

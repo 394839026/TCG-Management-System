@@ -1303,7 +1303,8 @@ router.get('/:id/donations', protect, async (req, res) => {
   try {
     const team = await Team.findById(req.params.id)
       .populate('donationRecords.donor', 'username avatar')
-      .populate('donationRecords.item', 'name');
+      // InventoryItem 卡名是 itemName（不是 name）；同时填充卡图/稀有度/IP 供前端展示
+      .populate('donationRecords.item', 'itemName itemCode itemType rarity originalRarity gameType images colorIdentity profession runeCardInfo');
     if (!team) {
       return res.status(404).json({ message: '战队不存在' });
     }
@@ -1961,6 +1962,60 @@ router.delete('/:id/signing/sponsors/:sponsorId', protect, abac({ resource: 'tea
   }
 });
 
+// @route   GET /api/teams/:id/signing/pending-requests
+// @desc    获取店铺发起、等待本战队同意的签约申请
+// @access  Private (owner/manager)
+router.get('/:id/signing/pending-requests', protect, async (req, res) => {
+  try {
+    const team = await Team.findById(req.params.id);
+    if (!team) return res.status(404).json({ message: '战队不存在' });
+
+    const isOwner = team.owner.toString() === req.user._id.toString();
+    const isManager = team.members.some(m =>
+      m.user.toString() === req.user._id.toString() &&
+      ['owner', 'leader', 'manager'].includes(m.role)
+    );
+    if (!isOwner && !isManager && req.user.role !== 'superadmin') {
+      return res.status(403).json({ message: '只有队长或管理员可以查看签约申请' });
+    }
+
+    const shops = await Shop.find({ 'signedTeams.team': team._id, 'signedTeams.status': { $in: ['pending', 'renewing'] } })
+      .select('name owner signedTeams');
+    const data = [];
+    for (const shop of shops) {
+      for (const signing of shop.signedTeams || []) {
+        if (signing.team.toString() !== team._id.toString()) continue;
+        if (!['pending', 'renewing'].includes(signing.status)) continue;
+        data.push({
+          _id: signing._id,
+          shopId: shop._id,
+          shopName: shop.name,
+          kind: signing.status === 'renewing' ? 'renewal' : 'sign',
+          status: signing.status,
+          requestedBy: signing.requestedBy,
+          sponsorshipAmount: signing.sponsorshipAmount || 0,
+          sponsorshipType: signing.sponsorshipType,
+          contractStart: signing.contractStart,
+          contractEnd: signing.contractEnd,
+          renewalDays: signing.renewalDays || 0,
+          renewalRequestedAt: signing.renewalRequestedAt,
+          contractDocument: signing.contractDocument || '',
+          contractFileName: signing.contractFileName || '',
+          benefits: signing.benefits || '',
+          notes: signing.notes || '',
+          signedDate: signing.signedDate
+        });
+      }
+    }
+    data.sort((a, b) => new Date(b.signedDate).getTime() - new Date(a.signedDate).getTime());
+
+    res.json({ success: true, count: data.length, data });
+  } catch (error) {
+    console.error('获取待审批签约申请错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
 // @route   GET /api/teams/:id/signing/shops
 // @desc    获取与该战队签约的店铺
 // @access  Private (owner/manager)
@@ -1984,13 +2039,14 @@ router.get('/:id/signing/shops', protect, async (req, res) => {
     for (const shop of shops) {
       for (const signing of shop.signedTeams || []) {
         if (signing.team.toString() !== team._id.toString()) continue;
+        if (signing.status !== 'active') continue;
         data.push({
           _id: signing._id,
           shop: { _id: shop._id, name: shop.name },
           signedAt: signing.contractStart || shop.createdAt,
           sponsorshipAmount: signing.sponsorshipAmount || 0,
           sponsorshipType: signing.sponsorshipType,
-          status: signing.status || 'active'
+          status: signing.status
         });
       }
     }
@@ -2068,13 +2124,21 @@ router.get('/:id/signing/stats', protect, async (req, res) => {
       return res.status(403).json({ message: '只有队长、管理员或超级管理员可以查看签约统计' });
     }
 
+    // 当前有效金额：按生效中的赞助商/签约选手实时汇总，解除或删除后自动归零
+    // 生效口径与 activePlayerCount 一致：倒计时(terminating)/续签中(renewing)合同仍有效
+    const effectiveStatuses = ['active', 'terminating', 'renewing'];
+    const activeSponsors = (team.sponsors || []).filter(s => s.status === 'active');
+    const activePlayers = (team.signedPlayers || []).filter(p => effectiveStatuses.includes(p.status));
+    const currentSponsorshipRevenue = activeSponsors.reduce((sum, s) => sum + (s.sponsorshipAmount || 0), 0);
+    const currentSigningFees = activePlayers.reduce((sum, p) => sum + (p.signingFee || 0), 0);
+
     res.json({
       success: true,
-      data: team.signingStats || {
-        totalSigningFees: 0,
-        totalSponsorshipRevenue: 0,
-        activePlayerCount: 0,
-        activeSponsorCount: 0
+      data: {
+        totalSigningFees: currentSigningFees,
+        totalSponsorshipRevenue: currentSponsorshipRevenue,
+        activePlayerCount: activePlayers.length,
+        activeSponsorCount: activeSponsors.length
       }
     });
   } catch (error) {

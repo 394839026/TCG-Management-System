@@ -1,6 +1,7 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,7 +16,7 @@ import { shopService, Shop, orderService, Order } from '@/services/api'
 import { inventoryService } from '@/services/inventory'
 import { authService, User } from '@/services/auth'
 import { toast } from 'sonner'
-import { Package, Search, Plus, Trash2, ArrowLeft, Boxes, Edit, Users, UserPlus, UserX, LayoutDashboard, MoveUpRight, ShoppingCart, Clock, CheckCircle, XCircle, Eye, MessageCircle, Briefcase, Upload, FileText, Download } from 'lucide-react'
+import { Package, Search, Plus, Trash2, ArrowLeft, Boxes, Edit, Users, UserPlus, UserX, LayoutDashboard, MoveUpRight, ShoppingCart, Clock, CheckCircle, XCircle, Eye, MessageCircle, Briefcase, Upload, FileText, Download, RefreshCw, Undo2 } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 import { SigningManagementDialog } from '@/components/teams/SigningManagementDialog'
 import { SignTeamDialog } from '@/components/shops/SignTeamDialog'
@@ -87,9 +88,11 @@ interface Shelf {
 }
 
 export function ShopManagementPage() {
+  const confirm = useConfirm()
   const { id: shopId } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const [activeTab, setActiveTab] = useState('inventory')
+  const [searchParams] = useSearchParams()
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'inventory')
   const [searchTerm, setSearchTerm] = useState('')
   const [userInventorySearch, setUserInventorySearch] = useState('')
   const [showZeroQuantity, setShowZeroQuantity] = useState(true)
@@ -133,12 +136,22 @@ export function ShopManagementPage() {
   const [contractUploadOpen, setContractUploadOpen] = useState(false)
   const [selectedContractTeam, setSelectedContractTeam] = useState<any>(null)
   const [selectedContractFile, setSelectedContractFile] = useState<File | null>(null)
+  // 一键续签弹窗
+  const [renewalOpen, setRenewalOpen] = useState(false)
+  const [renewalTeam, setRenewalTeam] = useState<any>(null)
+  const [renewalDays, setRenewalDays] = useState(30)
+  // 解除原因弹窗
+  const [terminationOpen, setTerminationOpen] = useState(false)
+  const [terminationTeam, setTerminationTeam] = useState<any>(null)
+  const [terminationReason, setTerminationReason] = useState('')
   
   // 签约管理相关状态和查询
   const { data: signedTeamsData, isLoading: signedTeamsLoading, refetch: refetchSignedTeams } = useQuery({
     queryKey: ['shop-signed-teams', shopId],
     queryFn: () => shopService.getSignedTeams(shopId!),
     enabled: !!shopId,
+    // 每分钟刷新，确保解除倒计时与到期续签窗口保持最新
+    refetchInterval: 60 * 1000,
   })
   const signedTeams = signedTeamsData?.data || []
   
@@ -146,20 +159,81 @@ export function ShopManagementPage() {
   const activeTeamsCount = signedTeams.filter((t: any) => t.status === 'active').length
   const totalSponsorshipAmount = signedTeams.reduce((sum: number, t: any) => sum + (t.sponsorshipAmount || 0), 0)
   
-  // 删除签约战队突变
+  // 发起解除签约突变（7天倒计时）
   const deleteSignTeamMutation = useMutation({
-    mutationFn: async (teamId: string) => {
-      return await shopService.terminateSignedTeam(shopId!, teamId)
+    mutationFn: async ({ teamId, reason }: { teamId: string; reason?: string }) => {
+      return await shopService.terminateSignedTeam(shopId!, teamId, reason)
     },
     onSuccess: () => {
-      toast.success('已解除战队签约')
+      toast.success('已发起解除签约，7 天后生效，期间可取消')
+      setTerminationOpen(false)
+      setTerminationTeam(null)
+      setTerminationReason('')
       refetchSignedTeams()
     },
     onError: (error: any) => {
-      toast.error(error?.response?.data?.message || '解除签约失败')
+      toast.error(error?.response?.data?.message || '发起解除签约失败')
+    }
+  })
+
+  // 取消解除签约突变
+  const cancelTerminationMutation = useMutation({
+    mutationFn: async (teamId: string) => {
+      return await shopService.cancelTermination(shopId!, teamId)
+    },
+    onSuccess: () => {
+      toast.success('已取消解除，合同继续生效')
+      refetchSignedTeams()
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || '取消解除失败')
+    }
+  })
+
+  // 发起一键续签突变
+  const requestRenewalMutation = useMutation({
+    mutationFn: async ({ teamId, days }: { teamId: string; days: number }) => {
+      return await shopService.requestRenewal(shopId!, teamId, days)
+    },
+    onSuccess: () => {
+      toast.success('续签申请已发送，等待战队同意')
+      setRenewalOpen(false)
+      setRenewalTeam(null)
+      refetchSignedTeams()
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || '发起续签失败')
+    }
+  })
+
+  // 撤销续签突变
+  const cancelRenewalMutation = useMutation({
+    mutationFn: async (teamId: string) => {
+      return await shopService.cancelRenewal(shopId!, teamId)
+    },
+    onSuccess: () => {
+      toast.success('已撤销续签申请')
+      refetchSignedTeams()
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || '撤销续签失败')
     }
   })
   
+  // 撤销待审批的签约申请
+  const cancelSignRequestMutation = useMutation({
+    mutationFn: async (teamId: string) => {
+      return await shopService.cancelSignTeamRequest(shopId!, teamId)
+    },
+    onSuccess: () => {
+      toast.success('已撤销签约申请')
+      refetchSignedTeams()
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || '撤销失败')
+    }
+  })
+
   // 上传合约突变
   const uploadContractMutation = useMutation({
     mutationFn: async ({ teamId, file }: { teamId: string; file: File }) => {
@@ -199,11 +273,63 @@ export function ShopManagementPage() {
     setEditSignTeamOpen(true)
   }
   
-  // 删除签约战队处理函数
-  const handleDeleteTeam = (teamId: string) => {
-    if (window.confirm('确定要解除与该战队的签约吗？')) {
-      deleteSignTeamMutation.mutate(teamId)
+  // 发起解除签约处理函数
+  const handleDeleteTeam = (team: any) => {
+    setTerminationTeam(team)
+    setTerminationReason('')
+    setTerminationOpen(true)
+  }
+
+  // 确认发起解除
+  const confirmTermination = () => {
+    if (!terminationTeam) return
+    deleteSignTeamMutation.mutate({ teamId: terminationTeam.team || terminationTeam.teamId, reason: terminationReason })
+  }
+
+  // 取消解除处理函数
+  const handleCancelTermination = async (team: any) => {
+    const teamId = team.team || team.teamId
+    if (await confirm('确定取消解除，让合同继续生效吗？')) {
+      cancelTerminationMutation.mutate(teamId)
     }
+  }
+
+  // 一键续签处理函数
+  const handleRenewal = (team: any) => {
+    setRenewalTeam(team)
+    setRenewalDays(30)
+    setRenewalOpen(true)
+  }
+
+  // 确认续签
+  const confirmRenewal = () => {
+    if (!renewalTeam) return
+    requestRenewalMutation.mutate({ teamId: renewalTeam.team || renewalTeam.teamId, days: renewalDays })
+  }
+
+  // 撤销续签
+  const handleCancelRenewal = async (team: any) => {
+    const teamId = team.team || team.teamId
+    if (await confirm('确定撤销该续签申请吗？')) {
+      cancelRenewalMutation.mutate(teamId)
+    }
+  }
+
+  // 计算解除倒计时剩余时间
+  const formatCountdown = (effectiveAt: string): { text: string; urgent: boolean } => {
+    const diff = new Date(effectiveAt).getTime() - Date.now()
+    if (diff <= 0) return { text: '即将生效', urgent: true }
+    const days = Math.floor(diff / (24 * 60 * 60 * 1000))
+    const hours = Math.floor((diff % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000))
+    if (days > 0) return { text: `剩余 ${days} 天 ${hours} 小时`, urgent: days <= 1 }
+    return { text: `剩余 ${hours} 小时`, urgent: true }
+  }
+
+  // 是否处于到期前30天续签窗口
+  const isInRenewalWindow = (contractEnd: string): boolean => {
+    if (!contractEnd) return false
+    const diff = new Date(contractEnd).getTime() - Date.now()
+    return diff >= 0 && diff <= 30 * 24 * 60 * 60 * 1000
   }
   
   // 上传合约处理函数
@@ -213,8 +339,8 @@ export function ShopManagementPage() {
   }
   
   // 删除合约处理函数
-  const handleDeleteContract = (teamId: string) => {
-    if (window.confirm('确定要删除该战队的合约吗？')) {
+  const handleDeleteContract = async (teamId: string) => {
+    if (await confirm('确定要删除该战队的合约吗？')) {
       deleteContractMutation.mutate(teamId)
     }
   }
@@ -846,8 +972,8 @@ export function ShopManagementPage() {
                           variant="outline"
                           size="sm"
                           className="text-red-500 hover:text-red-600 hover:bg-red-500/10"
-                          onClick={() => {
-                            if (window.confirm('确定要从店铺库存中移除这个物品吗？')) {
+                          onClick={async () => {
+                            if (await confirm('确定要从店铺库存中移除这个物品吗？')) {
                               removeMutation.mutate(item._id)
                             }
                           }}
@@ -953,8 +1079,8 @@ export function ShopManagementPage() {
                           size="sm"
                           className="text-red-500 hover:text-red-600 hover:bg-red-500/10"
                           disabled={employee.role === 'owner' && (typeof employee.user === 'string' ? employee.user === shop.owner : employee.user._id === shop.owner)}
-                          onClick={() => {
-                            if (window.confirm('确定要移除这个员工吗？')) {
+                          onClick={async () => {
+                            if (await confirm('确定要移除这个员工吗？')) {
                               removeEmployeeMutation.mutate(employee._id)
                             }
                           }}
@@ -1071,8 +1197,8 @@ export function ShopManagementPage() {
                           variant="outline"
                           size="sm"
                           className="text-red-500 hover:text-red-600 hover:bg-red-500/10"
-                          onClick={() => {
-                            if (window.confirm('确定要删除这个货架吗？')) {
+                          onClick={async () => {
+                            if (await confirm('确定要删除这个货架吗？')) {
                               deleteShelfMutation.mutate(shelf._id)
                             }
                           }}
@@ -1149,8 +1275,8 @@ export function ShopManagementPage() {
                                       variant="outline"
                                       size="sm"
                                       className="text-red-500 hover:text-red-600 hover:bg-red-500/10"
-                                      onClick={() => {
-                                        if (window.confirm('确定要从货架移除这个物品吗？')) {
+                                      onClick={async () => {
+                                        if (await confirm('确定要从货架移除这个物品吗？')) {
                                           removeItemFromShelfMutation.mutate({
                                             shelfId: shelf._id,
                                             itemId: item._id
@@ -1381,9 +1507,13 @@ export function ShopManagementPage() {
             <div className="space-y-4">
               {signedTeams.map((signedTeam: any) => {
                 const statusMap: Record<string, { label: string; color: string }> = {
+                  pending: { label: '待战队同意', color: 'bg-orange-100 text-orange-800' },
                   active: { label: '活跃', color: 'bg-green-100 text-green-800' },
+                  rejected: { label: '已被拒绝', color: 'bg-gray-100 text-gray-800' },
                   expired: { label: '已过期', color: 'bg-yellow-100 text-yellow-800' },
                   terminated: { label: '已终止', color: 'bg-red-100 text-red-800' },
+                  terminating: { label: '解除倒计时中', color: 'bg-rose-100 text-rose-800' },
+                  renewing: { label: '续签审批中', color: 'bg-blue-100 text-blue-800' },
                 }
                 const statusInfo = statusMap[signedTeam.status] || statusMap.active
                 
@@ -1446,7 +1576,7 @@ export function ShopManagementPage() {
                             <FileText className="w-5 h-5 text-blue-600" />
                             <div className="flex-1">
                               <p className="text-sm font-medium text-blue-900">合约已上传</p>
-                              <p className="text-xs text-blue-700">文件: {signedTeam.contractDocument.replace(/^private:/, '').split('/').pop()}</p>
+                              <p className="text-xs text-blue-700">文件: {signedTeam.contractFileName || signedTeam.contractDocument.replace(/^private:/, '').split('/').pop()}</p>
                             </div>
                             <Button
                               variant="outline"
@@ -1490,11 +1620,22 @@ export function ShopManagementPage() {
                                   更新合约
                                 </Button>
                               )}
+                              {isInRenewalWindow(signedTeam.contractEnd) && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="text-blue-600 hover:text-blue-700 border-blue-300"
+                                  onClick={() => handleRenewal(signedTeam)}
+                                >
+                                  <RefreshCw className="w-4 h-4 mr-1" />
+                                  一键续签
+                                </Button>
+                              )}
                               <Button 
                                 variant="outline" 
                                 size="sm" 
                                 className="text-red-500 hover:text-red-600"
-                                onClick={() => handleDeleteTeam(signedTeam.team)}
+                                onClick={() => handleDeleteTeam(signedTeam)}
                                 disabled={deleteSignTeamMutation.isPending}
                               >
                                 <UserX className="w-4 h-4 mr-1" />
@@ -1502,6 +1643,68 @@ export function ShopManagementPage() {
                               </Button>
                             </div>
                           )}
+                      {signedTeam.status === 'terminating' && (
+                        <div className="mt-4 pt-4 border-t flex items-center justify-between gap-2 flex-wrap">
+                          <div>
+                            <p className="text-sm text-rose-600 font-medium">
+                              解除倒计时中：{signedTeam.terminationEffectiveAt ? formatCountdown(signedTeam.terminationEffectiveAt).text : '-'}
+                            </p>
+                            <p className="text-xs text-muted-foreground mt-1">
+                              生效时间 {signedTeam.terminationEffectiveAt ? new Date(signedTeam.terminationEffectiveAt).toLocaleString() : '-'}，此前合同仍有效，可随时取消解除
+                            </p>
+                            {signedTeam.terminationReason && <p className="text-xs text-muted-foreground mt-1">原因：{signedTeam.terminationReason}</p>}
+                          </div>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="text-green-600 hover:text-green-700 border-green-300"
+                            onClick={() => handleCancelTermination(signedTeam)}
+                            disabled={cancelTerminationMutation.isPending}
+                          >
+                            <Undo2 className="w-4 h-4 mr-1" />
+                            取消解除
+                          </Button>
+                        </div>
+                      )}
+                      {signedTeam.status === 'renewing' && (
+                        <div className="mt-4 pt-4 border-t flex items-center justify-between gap-2 flex-wrap">
+                          <p className="text-sm text-blue-600">
+                            续签申请已发送：续约 {signedTeam.renewalDays} 天，等待战队（{signedTeam.teamInfo?.name || '该战队'}）同意
+                          </p>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleCancelRenewal(signedTeam)}
+                            disabled={cancelRenewalMutation.isPending}
+                          >
+                            撤销续签
+                          </Button>
+                        </div>
+                      )}
+                      {signedTeam.status === 'pending' && (
+                        <div className="mt-4 pt-4 border-t flex items-center justify-between gap-2 flex-wrap">
+                          <p className="text-sm text-orange-600">签约申请已发送，等待战队（{signedTeam.teamInfo?.name || '该战队'}）同意后生效</p>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={async () => {
+                              if (await confirm('确定撤销该签约申请吗？')) {
+                                cancelSignRequestMutation.mutate(signedTeam.team)
+                              }
+                            }}
+                            disabled={cancelSignRequestMutation.isPending}
+                          >
+                            撤销申请
+                          </Button>
+                        </div>
+                      )}
+                      {signedTeam.status === 'rejected' && (
+                        <div className="mt-4 pt-4 border-t">
+                          <p className="text-sm text-muted-foreground">
+                            战队拒绝了签约申请{signedTeam.rejectReason ? `：${signedTeam.rejectReason}` : ''}。可重新发起签约申请。
+                          </p>
+                        </div>
+                      )}
                     </CardContent>
                   </Card>
                 )
@@ -1596,6 +1799,95 @@ export function ShopManagementPage() {
               disabled={!selectedContractFile || uploadContractMutation.isPending}
             >
               {uploadContractMutation.isPending ? '上传中...' : (selectedContractTeam?.contractDocument ? '更新合约' : '上传合约')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 一键续签弹窗 */}
+      <Dialog open={renewalOpen} onOpenChange={(open) => {
+        setRenewalOpen(open)
+        if (!open) setRenewalTeam(null)
+      }}>
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>一键续签</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            {renewalTeam && (
+              <div className="p-3 bg-muted rounded-lg space-y-1">
+                <p className="font-medium">战队: {renewalTeam.teamInfo?.name || '未知战队'}</p>
+                <p className="text-sm text-muted-foreground">
+                  当前到期日: {renewalTeam.contractEnd ? new Date(renewalTeam.contractEnd).toLocaleDateString() : '-'}
+                </p>
+              </div>
+            )}
+            <div className="space-y-2">
+              <Label>续约期限</Label>
+              <Select value={String(renewalDays)} onValueChange={(value) => setRenewalDays(Number(value))}>
+                <SelectTrigger>
+                  <SelectValue placeholder="选择续约期限" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="30">1 个月（30 天）</SelectItem>
+                  <SelectItem value="90">3 个月（90 天）</SelectItem>
+                  <SelectItem value="180">6 个月（180 天）</SelectItem>
+                  <SelectItem value="365">1 年（365 天）</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                从当前到期日延长所选期限，需战队同意后生效
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRenewalOpen(false)}>取消</Button>
+            <Button onClick={confirmRenewal} disabled={requestRenewalMutation.isPending}>
+              {requestRenewalMutation.isPending ? '发送中...' : '发送续签申请'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 解除签约弹窗 */}
+      <Dialog open={terminationOpen} onOpenChange={(open) => {
+        setTerminationOpen(open)
+        if (!open) { setTerminationTeam(null); setTerminationReason('') }
+      }}>
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>发起解除签约</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            {terminationTeam && (
+              <div className="p-3 bg-muted rounded-lg">
+                <p className="font-medium">战队: {terminationTeam.teamInfo?.name || '未知战队'}</p>
+              </div>
+            )}
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
+              <p className="text-sm text-amber-800">
+                解除签约将在 <strong>7 天后</strong> 生效。倒计时结束前，合同仍然有效，您可以随时取消解除。
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="termination-reason">解除原因（可选）</Label>
+              <Textarea
+                id="termination-reason"
+                value={terminationReason}
+                onChange={(e) => setTerminationReason(e.target.value)}
+                placeholder="填写解除原因..."
+                rows={3}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setTerminationOpen(false)}>取消</Button>
+            <Button
+              className="bg-red-600 hover:bg-red-700"
+              onClick={confirmTermination}
+              disabled={deleteSignTeamMutation.isPending}
+            >
+              {deleteSignTeamMutation.isPending ? '提交中...' : '确认发起解除'}
             </Button>
           </DialogFooter>
         </DialogContent>

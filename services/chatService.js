@@ -139,7 +139,9 @@ async function sendMessage(conversationId, senderId, content, type = 'text') {
   });
 
   // 冗余最后一条消息摘要：仅当 seq 更大时写入，避免并发 sendMessage 用旧文档覆盖最新摘要
-  const summary = { seq, sender: senderId, content, type, createdAt: message.createdAt };
+  // 图片消息的 content 是文件 URL，会话列表摘要展示 [图片] 而不是长路径
+  const summaryContent = type === 'image' ? '[图片]' : content;
+  const summary = { seq, sender: senderId, content: summaryContent, type, createdAt: message.createdAt };
   await Conversation.updateOne(
     { _id: conversationId, $or: [{ 'lastMessage.seq': { $lt: seq } }, { lastMessage: null }] },
     { $set: { lastMessage: summary } }

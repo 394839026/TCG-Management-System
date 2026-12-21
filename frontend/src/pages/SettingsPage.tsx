@@ -10,6 +10,7 @@ import { authService } from '@/services/auth'
 import { useTheme, setTheme } from '@/lib/theme'
 
 export function SettingsPage() {
+  const { user, changePassword, setUser } = useAuth()
   const [activeTab, setActiveTab] = useState<'profile' | 'appearance' | 'notifications'>('profile')
   const [copied, setCopied] = useState(false)
   const [currentPassword, setCurrentPassword] = useState('')
@@ -19,7 +20,6 @@ export function SettingsPage() {
   const [profileName, setProfileName] = useState(user?.username || '')
   const [profileBio, setProfileBio] = useState(user?.bio || '')
   const [isSaving, setIsSaving] = useState(false)
-  const { user, changePassword, setUser } = useAuth()
   const theme = useTheme()
 
   const handleSave = async () => {

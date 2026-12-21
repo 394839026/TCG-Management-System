@@ -388,6 +388,27 @@ const shopSchema = new mongoose.Schema({
       type: String,
       default: ''
     },
+    contractFileName: {
+      type: String,
+      default: ''
+    },
+    // 发起签约申请的操作人（店铺侧）
+    requestedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    },
+    // 战队审批人 / 审批时间 / 拒绝原因
+    reviewedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    },
+    reviewedAt: {
+      type: Date
+    },
+    rejectReason: {
+      type: String,
+      default: ''
+    },
     benefits: {
       type: String,
       default: '',
@@ -401,6 +422,43 @@ const shopSchema = new mongoose.Schema({
     signedDate: {
       type: Date,
       default: Date.now
+    },
+    // 解除签约倒计时：发起后 7 天生效，期间可取消
+    terminationRequestedAt: {
+      type: Date
+    },
+    terminationEffectiveAt: {
+      type: Date
+    },
+    terminationReason: {
+      type: String,
+      default: ''
+    },
+    terminationRequestedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    },
+    // 一键续签：选定续约期限（天数），战队同意后按此期限延长
+    renewalDays: {
+      type: Number
+    },
+    renewalRequestedAt: {
+      type: Date
+    },
+    renewalRequestedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    },
+    renewalReviewedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    },
+    renewalReviewedAt: {
+      type: Date
+    },
+    renewalRejectReason: {
+      type: String,
+      default: ''
     }
   }],
   // 签约记录
@@ -420,7 +478,7 @@ const shopSchema = new mongoose.Schema({
     },
     action: {
       type: String,
-      enum: ['sign', 'renew', 'terminate', 'expire'],
+      enum: ['request', 'approve', 'reject', 'sign', 'renew', 'terminate', 'expire', 'terminate_request', 'terminate_cancel', 'renew_request', 'renew_approve', 'renew_reject', 'renew_cancel'],
       required: true
     },
     amount: {

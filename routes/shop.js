@@ -7,6 +7,7 @@ const Shop = require('../models/Shop');
 const User = require('../models/User');
 const Team = require('../models/Team');
 const ShopInventoryItem = require('../models/ShopInventoryItem');
+const Notification = require('../models/Notification');
 const { body, validationResult } = require('express-validator');
 const path = require('path');
 const fs = require('fs');
@@ -1309,9 +1310,9 @@ router.delete('/:id/signing/sponsors/:sponsorId', protect, abac({ resource: 'sho
 // ==================== 战队签约管理 API ====================
 
 // @route   POST /api/shops/:id/signing/team
-// @desc    签约战队
+// @desc    发起签约战队申请（需战队同意后生效），支持同时上传合约文件
 // @access  Private (owner/operator)
-router.post('/:id/signing/team', protect, abac({ resource: 'shop', actions: ['write'] }), [
+router.post('/:id/signing/team', protect, abac({ resource: 'shop', actions: ['write'] }), upload.single('contract'), handleUploadError, [
   body('teamId').notEmpty().withMessage('战队ID是必填项'),
   body('sponsorshipAmount').optional().isInt({ min: 0 }).toInt().withMessage('赞助金额必须是正数')
 ], async (req, res) => {
@@ -1343,13 +1344,23 @@ router.post('/:id/signing/team', protect, abac({ resource: 'shop', actions: ['wr
       return res.status(404).json({ message: '战队不存在' });
     }
 
-    // 检查是否已经签约了这个战队
-    const existingSignedTeam = shop.signedTeams?.find(st => st.team.toString() === teamId);
-    if (existingSignedTeam) {
-      return res.status(400).json({ message: '这个战队已经签约了' });
+    // 检查是否已有签约记录（active/pending 均不允许重复申请）
+    const existing = shop.signedTeams?.find(st => st.team.toString() === teamId && ['active', 'pending'].includes(st.status));
+    if (existing) {
+      return res.status(400).json({ message: existing.status === 'pending' ? '已有待战队同意的签约申请' : '这个战队已经签约了' });
     }
 
-    // 添加签约战队
+    // 清理之前被拒绝的旧记录（允许重新申请）
+    const rejectedIndex = shop.signedTeams?.findIndex(st => st.team.toString() === teamId && st.status === 'rejected');
+    if (rejectedIndex >= 0) {
+      const old = shop.signedTeams[rejectedIndex];
+      if (old.contractDocument && old.contractDocument.startsWith('private:')) {
+        const oldPath = path.join(__dirname, '../private-uploads/contracts', path.basename(old.contractDocument.slice(8)));
+        if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+      }
+      shop.signedTeams.splice(rejectedIndex, 1);
+    }
+
     if (!shop.signedTeams) {
       shop.signedTeams = [];
     }
@@ -1360,7 +1371,10 @@ router.post('/:id/signing/team', protect, abac({ resource: 'shop', actions: ['wr
       sponsorshipType: sponsorshipType || 'cash',
       contractStart: contractStart || new Date(),
       contractEnd: contractEnd || null,
-      status: 'active',
+      status: 'pending',
+      contractDocument: req.file ? `private:${req.file.filename}` : '',
+      contractFileName: req.file ? req.file.originalname : '',
+      requestedBy: req.user._id,
       benefits: benefits || '',
       notes: notes || '',
       signedDate: new Date()
@@ -1368,14 +1382,7 @@ router.post('/:id/signing/team', protect, abac({ resource: 'shop', actions: ['wr
 
     shop.signedTeams.push(newSignedTeam);
 
-    // 更新签约统计
-    if (!shop.signingStats) {
-      shop.signingStats = {};
-    }
-    shop.signingStats.totalSponsorshipRevenue = (shop.signingStats.totalSponsorshipRevenue || 0) + (sponsorshipAmount || 0);
-    shop.signingStats.activeTeamCount = shop.signedTeams.filter(st => st.status === 'active').length;
-
-    // 添加签约记录
+    // 添加签约申请记录
     if (!shop.signingRecords) {
       shop.signingRecords = [];
     }
@@ -1383,7 +1390,7 @@ router.post('/:id/signing/team', protect, abac({ resource: 'shop', actions: ['wr
       type: 'team',
       targetId: teamId,
       targetName: team.name,
-      action: 'sign',
+      action: 'request',
       amount: sponsorshipAmount || 0,
       date: new Date(),
       operator: req.user._id,
@@ -1391,6 +1398,27 @@ router.post('/:id/signing/team', protect, abac({ resource: 'shop', actions: ['wr
     });
 
     await shop.save();
+
+    // 通知战队负责人（队长/管理员）
+    const notifyRecipients = new Set();
+    notifyRecipients.add(team.owner.toString());
+    (team.members || []).forEach(m => {
+      if (['owner', 'leader', 'manager'].includes(m.role)) notifyRecipients.add(m.user.toString());
+    });
+    const notifications = Array.from(notifyRecipients).map(recipientId => ({
+      recipient: recipientId,
+      type: 'shop_sign_request',
+      title: '店铺签约申请',
+      content: `${shop.name} 申请签约你的战队「${team.name}」，请前往战队签约管理处理`,
+      data: {
+        shopId: shop._id,
+        shopName: shop.name,
+        teamId: team._id,
+        sponsorAmount: sponsorshipAmount || 0,
+        contractDocument: newSignedTeam.contractDocument
+      }
+    }));
+    if (notifications.length) await Notification.insertMany(notifications);
 
     // 填充战队信息返回
     const lastSignedTeam = shop.signedTeams[shop.signedTeams.length - 1];
@@ -1405,11 +1433,215 @@ router.post('/:id/signing/team', protect, abac({ resource: 'shop', actions: ['wr
 
     res.status(201).json({
       success: true,
-      message: '战队签约成功',
+      message: '签约申请已发送，等待战队同意',
       data: result
     });
   } catch (error) {
     console.error('签约战队错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   POST /api/shops/:id/signing/team/:teamId/approve
+// @desc    战队同意店铺签约申请
+// @access  Private (战队队长/管理员)
+router.post('/:id/signing/team/:teamId/approve', protect, async (req, res) => {
+  try {
+    const shop = await Shop.findById(req.params.id);
+    if (!shop) return res.status(404).json({ message: '店铺不存在' });
+
+    const team = await Team.findById(req.params.teamId);
+    if (!team) return res.status(404).json({ message: '战队不存在' });
+
+    // 检查操作者是否为战队队长/管理员
+    const isOwner = team.owner.toString() === req.user._id.toString();
+    const isManager = team.members.some(m => m.user.toString() === req.user._id.toString() && ['owner', 'leader', 'manager'].includes(m.role));
+    if (!isOwner && !isManager && req.user.role !== 'superadmin') {
+      return res.status(403).json({ message: '只有战队队长或管理员可以处理签约申请' });
+    }
+
+    const signedTeam = shop.signedTeams?.find(st => st.team.toString() === req.params.teamId && st.status === 'pending');
+    if (!signedTeam) return res.status(400).json({ message: '没有待处理的签约申请' });
+
+    signedTeam.status = 'active';
+    signedTeam.reviewedBy = req.user._id;
+    signedTeam.reviewedAt = new Date();
+
+    // 更新统计
+    if (!shop.signingStats) shop.signingStats = {};
+    shop.signingStats.totalSponsorshipRevenue = (shop.signingStats.totalSponsorshipRevenue || 0) + (signedTeam.sponsorshipAmount || 0);
+    shop.signingStats.activeTeamCount = shop.signedTeams.filter(st => st.status === 'active').length;
+
+    // 记录战队侧签约记录
+    if (!team.signingRecords) team.signingRecords = [];
+    team.signingRecords.push({
+      type: 'sponsor',
+      targetId: shop._id,
+      targetName: shop.name,
+      action: 'approve',
+      amount: signedTeam.sponsorshipAmount || 0,
+      date: new Date(),
+      operator: req.user._id,
+      notes: signedTeam.notes || ''
+    });
+    await team.save();
+
+    // 更新店铺侧签约记录动作为 approve
+    if (!shop.signingRecords) shop.signingRecords = [];
+    shop.signingRecords.push({
+      type: 'team',
+      targetId: team._id,
+      targetName: team.name,
+      action: 'approve',
+      amount: signedTeam.sponsorshipAmount || 0,
+      date: new Date(),
+      operator: req.user._id,
+      notes: '战队已同意签约'
+    });
+    await shop.save();
+
+    // 通知店铺发起人与店主
+    const shopRecipients = new Set([shop.owner.toString()]);
+    if (signedTeam.requestedBy) shopRecipients.add(signedTeam.requestedBy.toString());
+    const notes = Array.from(shopRecipients).map(recipientId => ({
+      recipient: recipientId,
+      type: 'shop_sign_accepted',
+      title: '签约申请已同意',
+      content: `战队「${team.name}」已同意店铺「${shop.name}」的签约申请`,
+      data: { shopId: shop._id, teamId: team._id, teamName: team.name }
+    }));
+    if (notes.length) await Notification.insertMany(notes);
+
+    res.json({
+      success: true,
+      message: '已同意签约',
+      data: { ...signedTeam.toObject(), teamInfo: { _id: team._id, name: team.name } }
+    });
+  } catch (error) {
+    console.error('同意签约错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   POST /api/shops/:id/signing/team/:teamId/reject
+// @desc    战队拒绝店铺签约申请
+// @access  Private (战队队长/管理员)
+router.post('/:id/signing/team/:teamId/reject', protect, async (req, res) => {
+  try {
+    const shop = await Shop.findById(req.params.id);
+    if (!shop) return res.status(404).json({ message: '店铺不存在' });
+
+    const team = await Team.findById(req.params.teamId);
+    if (!team) return res.status(404).json({ message: '战队不存在' });
+
+    const isOwner = team.owner.toString() === req.user._id.toString();
+    const isManager = team.members.some(m => m.user.toString() === req.user._id.toString() && ['owner', 'leader', 'manager'].includes(m.role));
+    if (!isOwner && !isManager && req.user.role !== 'superadmin') {
+      return res.status(403).json({ message: '只有战队队长或管理员可以处理签约申请' });
+    }
+
+    const signedTeam = shop.signedTeams?.find(st => st.team.toString() === req.params.teamId && st.status === 'pending');
+    if (!signedTeam) return res.status(400).json({ message: '没有待处理的签约申请' });
+
+    const reason = (req.body.reason || '').trim().slice(0, 500);
+    signedTeam.status = 'rejected';
+    signedTeam.reviewedBy = req.user._id;
+    signedTeam.reviewedAt = new Date();
+    signedTeam.rejectReason = reason;
+
+    // 记录战队侧
+    if (!team.signingRecords) team.signingRecords = [];
+    team.signingRecords.push({
+      type: 'sponsor',
+      targetId: shop._id,
+      targetName: shop.name,
+      action: 'reject',
+      amount: signedTeam.sponsorshipAmount || 0,
+      date: new Date(),
+      operator: req.user._id,
+      notes: reason || '拒绝签约申请'
+    });
+    await team.save();
+
+    if (!shop.signingRecords) shop.signingRecords = [];
+    shop.signingRecords.push({
+      type: 'team',
+      targetId: team._id,
+      targetName: team.name,
+      action: 'reject',
+      amount: signedTeam.sponsorshipAmount || 0,
+      date: new Date(),
+      operator: req.user._id,
+      notes: reason || '战队拒绝签约申请'
+    });
+    await shop.save();
+
+    // 通知店铺发起人与店主
+    const shopRecipients = new Set([shop.owner.toString()]);
+    if (signedTeam.requestedBy) shopRecipients.add(signedTeam.requestedBy.toString());
+    const notes = Array.from(shopRecipients).map(recipientId => ({
+      recipient: recipientId,
+      type: 'shop_sign_rejected',
+      title: '签约申请已拒绝',
+      content: `战队「${team.name}」拒绝了店铺「${shop.name}」的签约申请${reason ? `，原因：${reason}` : ''}`,
+      data: { shopId: shop._id, teamId: team._id, teamName: team.name, reason }
+    }));
+    if (notes.length) await Notification.insertMany(notes);
+
+    res.json({
+      success: true,
+      message: '已拒绝签约申请',
+      data: { ...signedTeam.toObject(), teamInfo: { _id: team._id, name: team.name } }
+    });
+  } catch (error) {
+    console.error('拒绝签约错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   DELETE /api/shops/:id/signing/team/:teamId/request
+// @desc    店铺撤销待审批的签约申请
+// @access  Private (owner/operator)
+router.delete('/:id/signing/team/:teamId/request', protect, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
+  try {
+    const shop = await Shop.findById(req.params.id);
+    if (!shop) return res.status(404).json({ message: '店铺不存在' });
+
+    const isOwner = shop.owner.toString() === req.user._id.toString();
+    const isOperator = shop.employees.some(e => e.user.toString() === req.user._id.toString() && ['owner', 'operator'].includes(e.role));
+    const isAdmin = req.user.role === 'superadmin';
+    if (!isOwner && !isOperator && !isAdmin) {
+      return res.status(403).json({ message: '只有店主、管理员可以撤销签约申请' });
+    }
+
+    const index = shop.signedTeams?.findIndex(st => st.team.toString() === req.params.teamId && st.status === 'pending');
+    if (index === -1 || index === undefined) {
+      return res.status(400).json({ message: '没有待处理的签约申请' });
+    }
+
+    const removed = shop.signedTeams[index];
+    if (removed.contractDocument && removed.contractDocument.startsWith('private:')) {
+      const filePath = path.join(__dirname, '../private-uploads/contracts', path.basename(removed.contractDocument.slice(8)));
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    }
+    shop.signedTeams.splice(index, 1);
+
+    if (!shop.signingRecords) shop.signingRecords = [];
+    shop.signingRecords.push({
+      type: 'team',
+      targetId: req.params.teamId,
+      targetName: (await Team.findById(req.params.teamId).select('name'))?.name || '未知战队',
+      action: 'terminate',
+      amount: 0,
+      date: new Date(),
+      operator: req.user._id,
+      notes: '店铺撤销签约申请'
+    });
+    await shop.save();
+
+    res.json({ success: true, message: '已撤销签约申请' });
+  } catch (error) {
+    console.error('撤销签约申请错误:', error);
     res.status(500).json({ message: '服务器错误' });
   }
 });
@@ -1492,10 +1724,20 @@ router.put('/:id/signing/teams/:teamId', protect, abac({ resource: 'shop', actio
       return res.status(404).json({ message: '签约战队不存在' });
     }
 
-    // 计算赞助金额变化
+    // 待战队同意的申请不能直接改为 active，必须走战队同意接口；店铺端仅可撤销
+    if (signedTeam.status === 'pending' && status === 'active') {
+      return res.status(400).json({ message: '签约申请需由战队同意后才能生效' });
+    }
+    // 续签审批中 / 解除倒计时中不允许通过普通编辑改变状态，需走各自专用接口
+    if (['renewing', 'terminating'].includes(signedTeam.status) && status !== undefined && status !== signedTeam.status) {
+      return res.status(400).json({ message: '该签约处于审批/倒计时流程中，无法通过编辑改变状态' });
+    }
+
+    // 计算赞助金额变化（仅生效中的签约计入统计）
     const oldAmount = signedTeam.sponsorshipAmount || 0;
     const newAmount = sponsorshipAmount !== undefined ? sponsorshipAmount : oldAmount;
     const amountDifference = newAmount - oldAmount;
+    const isActive = ['active', 'terminating', 'renewing'].includes(signedTeam.status);
 
     // 更新字段
     if (sponsorshipAmount !== undefined) signedTeam.sponsorshipAmount = sponsorshipAmount;
@@ -1507,10 +1749,12 @@ router.put('/:id/signing/teams/:teamId', protect, abac({ resource: 'shop', actio
     if (notes !== undefined) signedTeam.notes = notes;
 
     // 更新签约统计
-    if (amountDifference !== 0) {
+    if (isActive && amountDifference !== 0) {
+      shop.signingStats = shop.signingStats || {};
       shop.signingStats.totalSponsorshipRevenue = (shop.signingStats.totalSponsorshipRevenue || 0) + amountDifference;
     }
-    shop.signingStats.activeTeamCount = shop.signedTeams.filter(st => st.status === 'active').length;
+    shop.signingStats = shop.signingStats || {};
+    shop.signingStats.activeTeamCount = shop.signedTeams.filter(st => ['active', 'terminating', 'renewing'].includes(st.status)).length;
 
     // 添加签约记录
     const team = await Team.findById(req.params.teamId).select('name');
@@ -1547,8 +1791,32 @@ router.put('/:id/signing/teams/:teamId', protect, abac({ resource: 'shop', actio
   }
 });
 
+const TERMINATION_GRACE_DAYS = 7;
+const RENEWAL_WINDOW_DAYS = 30;
+
+// 通知战队负责人（队长/管理员）的辅助函数
+async function notifyTeamLeaders(team, payload) {
+  if (!team) return;
+  const recipients = new Set();
+  if (team.owner) recipients.add(team.owner.toString());
+  (team.members || []).forEach(m => {
+    if (['owner', 'leader', 'manager'].includes(m.role)) recipients.add(m.user.toString());
+  });
+  const notifications = Array.from(recipients).map(recipient => ({ recipient, ...payload }));
+  if (notifications.length) await Notification.insertMany(notifications);
+}
+
+// 通知店铺店主与发起人的辅助函数
+async function notifyShopOwners(shop, signedTeam, payload) {
+  const recipients = new Set();
+  if (shop.owner) recipients.add(shop.owner.toString());
+  if (signedTeam && signedTeam.requestedBy) recipients.add(signedTeam.requestedBy.toString());
+  const notifications = Array.from(recipients).map(recipient => ({ recipient, ...payload }));
+  if (notifications.length) await Notification.insertMany(notifications);
+}
+
 // @route   DELETE /api/shops/:id/signing/teams/:teamId
-// @desc    解除签约战队
+// @desc    发起解除签约战队（7 天倒计时，期间可取消）
 // @access  Private (owner/operator)
 router.delete('/:id/signing/teams/:teamId', protect, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
   try {
@@ -1559,7 +1827,6 @@ router.delete('/:id/signing/teams/:teamId', protect, abac({ resource: 'shop', ac
       return res.status(404).json({ message: '店铺不存在' });
     }
 
-    // 检查是否是店主或管理员
     const isOwner = shop.owner.toString() === req.user._id.toString();
     const isOperator = shop.employees.some(e => e.user.toString() === req.user._id.toString() && ['owner', 'operator'].includes(e.role));
     const isAdmin = req.user.role === 'superadmin';
@@ -1568,43 +1835,451 @@ router.delete('/:id/signing/teams/:teamId', protect, abac({ resource: 'shop', ac
       return res.status(403).json({ message: '只有店主、管理员或超级管理员可以解除签约' });
     }
 
-    const signedTeamIndex = shop.signedTeams?.findIndex(st => st.team.toString() === req.params.teamId);
-    if (signedTeamIndex === -1 || signedTeamIndex === undefined) {
+    const signedTeam = shop.signedTeams?.find(st => st.team.toString() === req.params.teamId);
+    if (!signedTeam) {
       return res.status(404).json({ message: '签约战队不存在' });
     }
+    if (signedTeam.status === 'terminating') {
+      return res.status(400).json({ message: '该签约已在解除倒计时中，可取消解除' });
+    }
+    if (signedTeam.status !== 'active') {
+      return res.status(400).json({ message: '只有生效中的签约可以发起解除' });
+    }
 
-    const removedTeam = shop.signedTeams[signedTeamIndex];
-    const team = await Team.findById(req.params.teamId).select('name');
+    const now = new Date();
+    signedTeam.status = 'terminating';
+    signedTeam.terminationRequestedAt = now;
+    signedTeam.terminationEffectiveAt = new Date(now.getTime() + TERMINATION_GRACE_DAYS * 24 * 60 * 60 * 1000);
+    signedTeam.terminationReason = reason || '';
+    signedTeam.terminationRequestedBy = req.user._id;
 
-    // 添加签约记录
+    const team = await Team.findById(req.params.teamId).select('name owner members');
     shop.signingRecords.push({
       type: 'team',
       targetId: req.params.teamId,
       targetName: team ? team.name : '未知战队',
-      action: 'terminate',
+      action: 'terminate_request',
       amount: 0,
-      date: new Date(),
+      date: now,
       operator: req.user._id,
-      notes: reason || '解除签约'
+      notes: reason || `发起解除签约，${TERMINATION_GRACE_DAYS} 天后生效，期间可取消`
     });
 
-    // 更新签约统计
-    shop.signingStats.activeTeamCount = shop.signedTeams.filter(st => st.status === 'active' && st.team.toString() !== req.params.teamId).length;
-
-    // 移除签约战队
-    shop.signedTeams.splice(signedTeamIndex, 1);
+    // 倒计时期间合同仍有效，保持计入 activeTeamCount
+    shop.signingStats = shop.signingStats || {};
+    shop.signingStats.activeTeamCount = shop.signedTeams.filter(st => ['active', 'terminating'].includes(st.status)).length;
 
     await shop.save();
 
+    await notifyTeamLeaders(team, {
+      type: 'shop_sign_terminate_request',
+      title: '店铺发起解除签约',
+      content: `店铺「${shop.name}」已发起解除与战队「${team ? team.name : ''}」的签约，${TERMINATION_GRACE_DAYS} 天后生效`,
+      data: { shopId: shop._id, teamId: team ? team._id : req.params.teamId, shopName: shop.name, terminationEffectiveAt: signedTeam.terminationEffectiveAt }
+    });
+
     res.json({
       success: true,
-      message: '已解除战队签约'
+      message: `已发起解除签约，${TERMINATION_GRACE_DAYS} 天后生效，期间可取消`,
+      data: { status: 'terminating', terminationRequestedAt: signedTeam.terminationRequestedAt, terminationEffectiveAt: signedTeam.terminationEffectiveAt }
     });
   } catch (error) {
-    console.error('解除签约战队错误:', error);
+    console.error('发起解除签约错误:', error);
     res.status(500).json({ message: '服务器错误' });
   }
 });
+
+// @route   POST /api/shops/:id/signing/teams/:teamId/cancel-termination
+// @desc    取消解除签约（倒计时结束前）
+// @access  Private (owner/operator)
+router.post('/:id/signing/teams/:teamId/cancel-termination', protect, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
+  try {
+    const shop = await Shop.findById(req.params.id);
+    if (!shop) return res.status(404).json({ message: '店铺不存在' });
+
+    const isOwner = shop.owner.toString() === req.user._id.toString();
+    const isOperator = shop.employees.some(e => e.user.toString() === req.user._id.toString() && ['owner', 'operator'].includes(e.role));
+    const isAdmin = req.user.role === 'superadmin';
+    if (!isOwner && !isOperator && !isAdmin) {
+      return res.status(403).json({ message: '只有店主、管理员或超级管理员可以取消解除签约' });
+    }
+
+    const signedTeam = shop.signedTeams?.find(st => st.team.toString() === req.params.teamId);
+    if (!signedTeam) return res.status(404).json({ message: '签约战队不存在' });
+    if (signedTeam.status !== 'terminating') {
+      return res.status(400).json({ message: '该签约不在解除倒计时中' });
+    }
+
+    const team = await Team.findById(req.params.teamId).select('name owner members');
+    signedTeam.status = 'active';
+    signedTeam.terminationRequestedAt = undefined;
+    signedTeam.terminationEffectiveAt = undefined;
+    signedTeam.terminationReason = '';
+    signedTeam.terminationRequestedBy = undefined;
+
+    shop.signingRecords.push({
+      type: 'team',
+      targetId: req.params.teamId,
+      targetName: team ? team.name : '未知战队',
+      action: 'terminate_cancel',
+      amount: 0,
+      date: new Date(),
+      operator: req.user._id,
+      notes: '取消解除签约，合同继续生效'
+    });
+
+    shop.signingStats = shop.signingStats || {};
+    shop.signingStats.activeTeamCount = shop.signedTeams.filter(st => ['active', 'terminating'].includes(st.status)).length;
+    await shop.save();
+
+    await notifyTeamLeaders(team, {
+      type: 'shop_sign_terminate_cancelled',
+      title: '解除签约已取消',
+      content: `店铺「${shop.name}」已取消解除与战队「${team ? team.name : ''}」的签约，合同继续生效`,
+      data: { shopId: shop._id, teamId: team ? team._id : req.params.teamId, shopName: shop.name }
+    });
+
+    res.json({ success: true, message: '已取消解除签约，合同继续生效', data: { status: 'active' } });
+  } catch (error) {
+    console.error('取消解除签约错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   POST /api/shops/:id/signing/teams/:teamId/renewal
+// @desc    店铺发起一键续签（到期前 30 天内，选定续约天数，需战队同意）
+// @access  Private (owner/operator)
+router.post('/:id/signing/teams/:teamId/renewal', protect, abac({ resource: 'shop', actions: ['write'] }), [
+  body('renewalDays').isInt({ min: 1, max: 3650 }).withMessage('续约期限必须是 1-3650 天之间的整数')
+], async (req, res) => {
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+
+    const renewalDays = Number(req.body.renewalDays);
+    const shop = await Shop.findById(req.params.id);
+    if (!shop) return res.status(404).json({ message: '店铺不存在' });
+
+    const isOwner = shop.owner.toString() === req.user._id.toString();
+    const isOperator = shop.employees.some(e => e.user.toString() === req.user._id.toString() && ['owner', 'operator'].includes(e.role));
+    const isAdmin = req.user.role === 'superadmin';
+    if (!isOwner && !isOperator && !isAdmin) {
+      return res.status(403).json({ message: '只有店主、管理员或超级管理员可以发起续签' });
+    }
+
+    const signedTeam = shop.signedTeams?.find(st => st.team.toString() === req.params.teamId);
+    if (!signedTeam) return res.status(404).json({ message: '签约战队不存在' });
+    if (signedTeam.status !== 'active') {
+      return res.status(400).json({ message: '只有生效中的签约可以发起续签' });
+    }
+    if (signedTeam.status === 'renewing') {
+      return res.status(400).json({ message: '已有待战队同意的续签申请' });
+    }
+    if (!signedTeam.contractEnd) {
+      return res.status(400).json({ message: '该签约未设置到期日，无需续签' });
+    }
+
+    const now = new Date();
+    const daysLeft = (new Date(signedTeam.contractEnd).getTime() - now.getTime()) / (24 * 60 * 60 * 1000);
+    if (daysLeft < 0) {
+      return res.status(400).json({ message: '签约已到期，无法续签' });
+    }
+    if (daysLeft > RENEWAL_WINDOW_DAYS) {
+      return res.status(400).json({ message: `只能在到期前 ${RENEWAL_WINDOW_DAYS} 天内申请续签` });
+    }
+
+    signedTeam.status = 'renewing';
+    signedTeam.renewalDays = renewalDays;
+    signedTeam.renewalRequestedAt = now;
+    signedTeam.renewalRequestedBy = req.user._id;
+    signedTeam.renewalRejectReason = '';
+    signedTeam.renewalReviewedBy = undefined;
+    signedTeam.renewalReviewedAt = undefined;
+
+    const team = await Team.findById(req.params.teamId).select('name owner members');
+    shop.signingRecords.push({
+      type: 'team',
+      targetId: req.params.teamId,
+      targetName: team ? team.name : '未知战队',
+      action: 'renew_request',
+      amount: 0,
+      date: now,
+      operator: req.user._id,
+      notes: `发起续签申请，续约 ${renewalDays} 天，等待战队同意`
+    });
+    shop.signingStats = shop.signingStats || {};
+    shop.signingStats.activeTeamCount = shop.signedTeams.filter(st => ['active', 'terminating', 'renewing'].includes(st.status)).length;
+    await shop.save();
+
+    await notifyTeamLeaders(team, {
+      type: 'shop_sign_renew_request',
+      title: '店铺续签申请',
+      content: `店铺「${shop.name}」申请续签战队「${team ? team.name : ''}」${renewalDays} 天，请前往战队签约管理处理`,
+      data: { shopId: shop._id, shopName: shop.name, teamId: team ? team._id : req.params.teamId, renewalDays, currentContractEnd: signedTeam.contractEnd }
+    });
+
+    res.json({
+      success: true,
+      message: '续签申请已发送，等待战队同意',
+      data: { status: 'renewing', renewalDays, contractEnd: signedTeam.contractEnd, daysLeft: Math.floor(daysLeft) }
+    });
+  } catch (error) {
+    console.error('发起续签错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   DELETE /api/shops/:id/signing/teams/:teamId/renewal
+// @desc    店铺撤销续签申请
+// @access  Private (owner/operator)
+router.delete('/:id/signing/teams/:teamId/renewal', protect, abac({ resource: 'shop', actions: ['write'] }), async (req, res) => {
+  try {
+    const shop = await Shop.findById(req.params.id);
+    if (!shop) return res.status(404).json({ message: '店铺不存在' });
+
+    const isOwner = shop.owner.toString() === req.user._id.toString();
+    const isOperator = shop.employees.some(e => e.user.toString() === req.user._id.toString() && ['owner', 'operator'].includes(e.role));
+    const isAdmin = req.user.role === 'superadmin';
+    if (!isOwner && !isOperator && !isAdmin) {
+      return res.status(403).json({ message: '只有店主、管理员或超级管理员可以撤销续签' });
+    }
+
+    const signedTeam = shop.signedTeams?.find(st => st.team.toString() === req.params.teamId);
+    if (!signedTeam) return res.status(404).json({ message: '签约战队不存在' });
+    if (signedTeam.status !== 'renewing') {
+      return res.status(400).json({ message: '该签约没有待处理的续签申请' });
+    }
+
+    const team = await Team.findById(req.params.teamId).select('name');
+    signedTeam.status = 'active';
+    signedTeam.renewalDays = undefined;
+    signedTeam.renewalRequestedAt = undefined;
+    signedTeam.renewalRequestedBy = undefined;
+    shop.signingRecords.push({
+      type: 'team',
+      targetId: req.params.teamId,
+      targetName: team ? team.name : '未知战队',
+      action: 'renew_cancel',
+      amount: 0,
+      date: new Date(),
+      operator: req.user._id,
+      notes: '店铺撤销续签申请'
+    });
+    shop.signingStats = shop.signingStats || {};
+    shop.signingStats.activeTeamCount = shop.signedTeams.filter(st => ['active', 'terminating', 'renewing'].includes(st.status)).length;
+    await shop.save();
+
+    res.json({ success: true, message: '已撤销续签申请', data: { status: 'active' } });
+  } catch (error) {
+    console.error('撤销续签错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   POST /api/shops/:id/signing/teams/:teamId/renewal/approve
+// @desc    战队同意续签，按选定天数直接续约
+// @access  Private (team owner/manager)
+router.post('/:id/signing/teams/:teamId/renewal/approve', protect, async (req, res) => {
+  try {
+    const shop = await Shop.findById(req.params.id);
+    if (!shop) return res.status(404).json({ message: '店铺不存在' });
+    const team = await Team.findById(req.params.teamId);
+    if (!team) return res.status(404).json({ message: '战队不存在' });
+
+    const isTeamLead = team.owner.toString() === req.user._id.toString() ||
+      (team.members || []).some(m => m.user.toString() === req.user._id.toString() && ['owner', 'leader', 'manager'].includes(m.role));
+    if (!isTeamLead && req.user.role !== 'superadmin') {
+      return res.status(403).json({ message: '只有战队队长或管理员可以处理续签申请' });
+    }
+
+    const signedTeam = shop.signedTeams?.find(st => st.team.toString() === req.params.teamId);
+    if (!signedTeam) return res.status(404).json({ message: '签约战队不存在' });
+    if (signedTeam.status !== 'renewing') {
+      return res.status(400).json({ message: '没有待处理的续签申请' });
+    }
+
+    const renewalDays = Number(signedTeam.renewalDays) || 30;
+    const now = new Date();
+    const base = signedTeam.contractEnd && new Date(signedTeam.contractEnd).getTime() > now.getTime()
+      ? new Date(signedTeam.contractEnd)
+      : now;
+    const newContractEnd = new Date(base.getTime() + renewalDays * 24 * 60 * 60 * 1000);
+
+    signedTeam.contractEnd = newContractEnd;
+    signedTeam.status = 'active';
+    signedTeam.renewalReviewedBy = req.user._id;
+    signedTeam.renewalReviewedAt = now;
+
+    // 战队侧记录
+    if (!team.signingRecords) team.signingRecords = [];
+    team.signingRecords.push({
+      type: 'sponsor',
+      targetId: shop._id,
+      targetName: shop.name,
+      action: 'renew_approve',
+      amount: signedTeam.sponsorshipAmount || 0,
+      date: now,
+      operator: req.user._id,
+      notes: `同意续约 ${renewalDays} 天，新到期日 ${newContractEnd.toISOString().slice(0, 10)}`
+    });
+    await team.save();
+
+    // 店铺侧记录
+    shop.signingRecords.push({
+      type: 'team',
+      targetId: team._id,
+      targetName: team.name,
+      action: 'renew_approve',
+      amount: signedTeam.sponsorshipAmount || 0,
+      date: now,
+      operator: req.user._id,
+      notes: `战队已同意续约 ${renewalDays} 天`
+    });
+    shop.signingStats = shop.signingStats || {};
+    shop.signingStats.activeTeamCount = shop.signedTeams.filter(st => ['active', 'terminating', 'renewing'].includes(st.status)).length;
+    await shop.save();
+
+    await notifyShopOwners(shop, signedTeam, {
+      type: 'shop_sign_renew_accepted',
+      title: '续签申请已同意',
+      content: `战队「${team.name}」已同意续约 ${renewalDays} 天，新到期日 ${newContractEnd.toISOString().slice(0, 10)}`,
+      data: { shopId: shop._id, teamId: team._id, teamName: team.name, contractEnd: newContractEnd }
+    });
+
+    res.json({
+      success: true,
+      message: '已同意续签',
+      data: { status: 'active', renewalDays, contractEnd: newContractEnd }
+    });
+  } catch (error) {
+    console.error('同意续签错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   POST /api/shops/:id/signing/teams/:teamId/renewal/reject
+// @desc    战队拒绝续签
+// @access  Private (team owner/manager)
+router.post('/:id/signing/teams/:teamId/renewal/reject', protect, async (req, res) => {
+  try {
+    const { reason } = req.body;
+    const shop = await Shop.findById(req.params.id);
+    if (!shop) return res.status(404).json({ message: '店铺不存在' });
+    const team = await Team.findById(req.params.teamId);
+    if (!team) return res.status(404).json({ message: '战队不存在' });
+
+    const isTeamLead = team.owner.toString() === req.user._id.toString() ||
+      (team.members || []).some(m => m.user.toString() === req.user._id.toString() && ['owner', 'leader', 'manager'].includes(m.role));
+    if (!isTeamLead && req.user.role !== 'superadmin') {
+      return res.status(403).json({ message: '只有战队队长或管理员可以处理续签申请' });
+    }
+
+    const signedTeam = shop.signedTeams?.find(st => st.team.toString() === req.params.teamId);
+    if (!signedTeam) return res.status(404).json({ message: '签约战队不存在' });
+    if (signedTeam.status !== 'renewing') {
+      return res.status(400).json({ message: '没有待处理的续签申请' });
+    }
+
+    const renewalDays = Number(signedTeam.renewalDays) || 0;
+    signedTeam.status = 'active';
+    signedTeam.renewalRejectReason = reason || '';
+    signedTeam.renewalReviewedBy = req.user._id;
+    signedTeam.renewalReviewedAt = new Date();
+    signedTeam.renewalDays = undefined;
+    signedTeam.renewalRequestedAt = undefined;
+    signedTeam.renewalRequestedBy = undefined;
+
+    if (!team.signingRecords) team.signingRecords = [];
+    team.signingRecords.push({
+      type: 'sponsor',
+      targetId: shop._id,
+      targetName: shop.name,
+      action: 'renew_reject',
+      amount: 0,
+      date: new Date(),
+      operator: req.user._id,
+      notes: reason || '拒绝续签申请'
+    });
+    await team.save();
+
+    shop.signingRecords.push({
+      type: 'team',
+      targetId: team._id,
+      targetName: team.name,
+      action: 'renew_reject',
+      amount: 0,
+      date: new Date(),
+      operator: req.user._id,
+      notes: reason || '战队拒绝续签申请'
+    });
+    shop.signingStats = shop.signingStats || {};
+    shop.signingStats.activeTeamCount = shop.signedTeams.filter(st => ['active', 'terminating', 'renewing'].includes(st.status)).length;
+    await shop.save();
+
+    await notifyShopOwners(shop, signedTeam, {
+      type: 'shop_sign_renew_rejected',
+      title: '续签申请已拒绝',
+      content: `战队「${team.name}」拒绝了店铺「${shop.name}」的续签申请${reason ? `，原因：${reason}` : ''}`,
+      data: { shopId: shop._id, teamId: team._id, teamName: team.name, reason }
+    });
+
+    res.json({ success: true, message: '已拒绝续签申请', data: { status: 'active' } });
+  } catch (error) {
+    console.error('拒绝续签错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// 定时任务：将到期（7 天倒计时结束）的解除签约真正生效
+async function processTerminatingSignatures() {
+  try {
+    const now = new Date();
+    const shops = await Shop.find({
+      signedTeams: { $elemMatch: { status: 'terminating', terminationEffectiveAt: { $lte: now } } }
+    });
+    let scanned = 0;
+    let expired = 0;
+    for (const shop of shops) {
+      let changed = false;
+      const removeIds = [];
+      for (const st of shop.signedTeams) {
+        if (st.status === 'terminating' && st.terminationEffectiveAt && new Date(st.terminationEffectiveAt) <= now) {
+          scanned++;
+          removeIds.push(st._id.toString());
+          const team = await Team.findById(st.team).select('name owner members');
+          shop.signingRecords.push({
+            type: 'team',
+            targetId: st.team,
+            targetName: team ? team.name : '未知战队',
+            action: 'terminate',
+            amount: 0,
+            date: now,
+            operator: st.terminationRequestedBy || shop.owner,
+            notes: st.terminationReason || '解除签约倒计时结束，自动解除'
+          });
+          await notifyTeamLeaders(team, {
+            type: 'shop_sign_terminate_effective',
+            title: '签约已解除',
+            content: `店铺「${shop.name}」与战队「${team ? team.name : ''}」的签约 7 天倒计时已结束，现已正式解除`,
+            data: { shopId: shop._id, teamId: st.team, shopName: shop.name }
+          });
+          expired++;
+          changed = true;
+        }
+      }
+      if (changed) {
+        shop.signedTeams = shop.signedTeams.filter(st => !removeIds.includes(st._id.toString()));
+        shop.signingStats = shop.signingStats || {};
+        shop.signingStats.activeTeamCount = shop.signedTeams.filter(st => st.status === 'active' || st.status === 'terminating' || st.status === 'renewing').length;
+        await shop.save();
+      }
+    }
+    return { scanned, expired };
+  } catch (error) {
+    console.error('[定时任务] 处理到期解除签约失败:', error);
+    return { scanned: 0, expired: 0 };
+  }
+}
 
 // @route   GET /api/shops/:id/signing/records
 // @desc    获取签约记录
@@ -1672,12 +2347,20 @@ router.get('/:id/signing/stats', protect, abac({ resource: 'shop', actions: ['re
       return res.status(403).json({ message: '只有店主、管理员或超级管理员可以查看签约统计' });
     }
 
+    // 当前有效赞助金额：按生效中的赞助商/签约战队实时汇总，解除或删除后自动归零
+    // 生效口径与 activeTeamCount 一致：倒计时(terminating)/续签中(renewing)合同仍有效
+    const effectiveTeamStatuses = ['active', 'terminating', 'renewing'];
+    const activeSponsors = (shop.sponsors || []).filter(s => s.status === 'active');
+    const activeTeams = (shop.signedTeams || []).filter(st => effectiveTeamStatuses.includes(st.status));
+    const currentSponsorshipRevenue = activeSponsors.reduce((sum, s) => sum + (s.sponsorshipAmount || 0), 0)
+      + activeTeams.reduce((sum, st) => sum + (st.sponsorshipAmount || 0), 0);
+
     res.json({
       success: true,
-      data: shop.signingStats || {
-        totalSponsorshipRevenue: 0,
-        activeSponsorCount: 0,
-        activeTeamCount: 0
+      data: {
+        totalSponsorshipRevenue: currentSponsorshipRevenue,
+        activeSponsorCount: activeSponsors.length,
+        activeTeamCount: activeTeams.length
       }
     });
   } catch (error) {
@@ -1786,3 +2469,4 @@ router.delete('/:id/signing/teams/:teamId/contract', protect, abac({ resource: '
 });
 
 module.exports = router;
+module.exports.processTerminatingSignatures = processTerminatingSignatures;

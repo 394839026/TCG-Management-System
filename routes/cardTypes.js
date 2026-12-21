@@ -2,12 +2,14 @@ const express = require('express');
 const router = express.Router();
 const { body, validationResult } = require('express-validator');
 const multer = require('multer');
-const xlsx = require('xlsx');
+// 使用社区维护版 @e965/xlsx（API 与原 xlsx 兼容，已修复原型污染/ReDoS 高危漏洞）
+const xlsx = require('@e965/xlsx');
 const CardType = require('../models/CardType');
 const { protect, authorize } = require('../middleware/auth');
 const { broadcast } = require('../utils/eventBus');
 const { parsePagination } = require('../utils/pagination');
 const { hasPrototypePollutionKey } = require('../utils/security');
+const { SYSTEM_CARD_TYPES, ALL_CARD_TYPE_PROPERTIES, GAME_TYPES } = require('../utils/constants');
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -65,7 +67,7 @@ router.get('/', protect, async (req, res) => {
   }
 });
 
-router.get('/template', (req, res) => {
+router.get('/template', protect, authorize('admin', 'superadmin'), (req, res) => {
   try {
     const templateData = [
       {
@@ -151,7 +153,7 @@ router.get('/template', (req, res) => {
   }
 });
 
-router.get('/export', protect, async (req, res) => {
+router.get('/export', protect, authorize('admin', 'superadmin'), async (req, res) => {
   try {
     const { gameType } = req.query;
     
@@ -223,13 +225,47 @@ router.get('/:id', protect, async (req, res) => {
   }
 });
 
+// 幂等同步系统内实际在用的卡牌类型/属性（卡册筛选、构筑向导使用的选项）
+router.post('/sync', protect, authorize('superadmin'), async (req, res) => {
+  try {
+    let created = 0;
+    let unchanged = 0;
+    for (const item of SYSTEM_CARD_TYPES) {
+      // 已存在的记录也补齐 cardProperty（历史数据里非 rune 类型属性为空）
+      const result = await CardType.updateOne(
+        { name: item.name, gameType: item.gameType },
+        {
+          $set: { cardProperty: item.cardProperty },
+          $setOnInsert: {
+            name: item.name,
+            gameType: item.gameType,
+            description: ''
+          }
+        },
+        { upsert: true }
+      );
+      if (result.upsertedCount > 0 || result.upsertedId) created++;
+      else unchanged++;
+    }
+    broadcast({ type: 'sync', resource: 'cardType' });
+    res.json({
+      success: true,
+      message: `同步完成：新增 ${created} 条，已存在 ${unchanged} 条`,
+      data: { created, unchanged, total: SYSTEM_CARD_TYPES.length }
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: '同步失败' });
+  }
+});
+
 router.post('/',
   protect,
   authorize('superadmin'),
   [
     body('name').trim().notEmpty().withMessage('类型名称是必填项'),
-    body('gameType').isIn(['rune', 'digimon', 'pokemon', 'shadowverse-evolve']).withMessage('无效的游戏类型'),
-    body('cardProperty').optional().isIn(['传奇', '英雄', '专属', '单位', '装备', '法术', '战场', '指示物', '符文']).withMessage('无效的卡牌属性')
+    body('gameType').isIn(GAME_TYPES).withMessage('无效的游戏类型'),
+    body('cardProperty').optional().isIn(ALL_CARD_TYPE_PROPERTIES).withMessage('无效的卡牌属性')
   ],
   async (req, res) => {
     try {
@@ -245,8 +281,8 @@ router.post('/',
         return res.status(400).json({ message: '该游戏类型下已存在同名卡牌类型' });
       }
       
-      // 只对符文战场类型保存卡牌属性
-      const finalCardProperty = gameType === 'rune' ? (cardProperty || null) : null;
+      // 各游戏类型均可保存对应卡牌属性
+      const finalCardProperty = cardProperty || null;
       
       const newType = await CardType.create({
         name,
@@ -275,8 +311,8 @@ router.put('/:id',
   authorize('superadmin'),
   [
     body('name').optional().trim().notEmpty().withMessage('类型名称不能为空'),
-    body('gameType').optional().isIn(['rune', 'digimon', 'pokemon', 'shadowverse-evolve']).withMessage('无效的游戏类型'),
-    body('cardProperty').optional().isIn(['传奇', '英雄', '专属', '单位', '装备', '法术', '战场', '指示物', '符文']).withMessage('无效的卡牌属性')
+    body('gameType').optional().isIn(GAME_TYPES).withMessage('无效的游戏类型'),
+    body('cardProperty').optional().isIn(ALL_CARD_TYPE_PROPERTIES).withMessage('无效的卡牌属性')
   ],
   async (req, res) => {
     try {
@@ -305,9 +341,9 @@ router.put('/:id',
         type.gameType = gameType;
       }
       
-      // 处理卡牌属性：只对符文战场类型保存
+      // 处理卡牌属性：各游戏类型均可保存对应属性
       if (cardProperty !== undefined) {
-        type.cardProperty = type.gameType === 'rune' ? (cardProperty || null) : null;
+        type.cardProperty = cardProperty || null;
       }
       
       if (description !== undefined) {

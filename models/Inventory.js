@@ -1,4 +1,4 @@
-const { GAME_TYPES, CARD_PROPERTIES, RARITIES, CARD_CONDITIONS } = require('../utils/constants');
+const { ADMIN_GAME_TYPES, CARD_PROPERTIES, RARITIES, CARD_CONDITIONS } = require('../utils/constants');
 // 库存物品数据模型 - 定义TCG卡牌管理系统的库存物品结构
 // 支持电子卡册、全局模板、商店库存等多种场景
 
@@ -58,7 +58,7 @@ const inventoryItemSchema = new mongoose.Schema({
   // 游戏类型 - 支持多种卡牌游戏
   gameType: {
     type: [String],
-    enum: GAME_TYPES,
+    enum: ADMIN_GAME_TYPES,
     default: []
   },
   // 物品类型 - 默认为卡牌

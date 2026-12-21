@@ -59,6 +59,7 @@ export function PermissionManagementPage() {
   const [users, setUsers] = useState<UserDetail[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
+  const [page, setPage] = useState(1)
   const [selectedUser, setSelectedUser] = useState<UserDetail | null>(null)
   const [roleDialogOpen, setRoleDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -95,6 +96,15 @@ export function PermissionManagementPage() {
     user.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
     user.uid?.toLowerCase().includes(searchTerm.toLowerCase())
   )
+
+  const pageSize = 20
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize))
+  const currentPage = Math.min(page, totalPages)
+  const pagedUsers = filteredUsers.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+
+  useEffect(() => {
+    setPage(1)
+  }, [searchTerm])
 
   const handleViewDetail = (user: UserDetail) => {
     setSelectedUser(user)
@@ -380,7 +390,7 @@ export function PermissionManagementPage() {
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((userItem) => {
+                pagedUsers.map((userItem) => {
                   const roleOption = getRoleOption(userItem.role)
                   const isCurrentUser = user?._id === userItem._id
                   const hasAllPermissions = getAllPermissionsCount(userItem) === 9
@@ -487,6 +497,31 @@ export function PermissionManagementPage() {
             </tbody>
           </table>
         </div>
+        {!loading && filteredUsers.length > pageSize && (
+          <div className="flex items-center justify-between border-t px-6 py-3">
+            <span className="text-sm text-gray-500">
+              共 {filteredUsers.length} 位用户，第 {currentPage}/{totalPages} 页
+            </span>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={currentPage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                上一页
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={currentPage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              >
+                下一页
+              </Button>
+            </div>
+          </div>
+        )}
       </Card>
 
       <Dialog open={roleDialogOpen} onOpenChange={setRoleDialogOpen}>

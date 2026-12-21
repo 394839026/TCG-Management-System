@@ -1,3 +1,4 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
@@ -12,6 +13,7 @@ import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
 
 export function TeamsPage() {
+  const confirm = useConfirm()
   const [formOpen, setFormOpen] = useState(false)
   const [editingTeam, setEditingTeam] = useState<Team | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
@@ -220,8 +222,8 @@ export function TeamsPage() {
                         variant="ghost"
                         size="sm"
                         className="h-8 w-8 p-0 text-red-500 hover:text-red-600"
-                        onClick={() => {
-                          if (window.confirm('确定要删除这个战队吗？')) {
+                        onClick={async () => {
+                          if (await confirm('确定要删除这个战队吗？')) {
                             deleteMutation.mutate(String(team.id))
                           }
                         }}

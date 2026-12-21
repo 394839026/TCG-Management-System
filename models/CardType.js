@@ -1,4 +1,4 @@
-const { GAME_TYPES, CARD_PROPERTIES } = require('../utils/constants');
+const { GAME_TYPES, ALL_CARD_TYPE_PROPERTIES } = require('../utils/constants');
 const mongoose = require('mongoose');
 
 const cardTypeSchema = new mongoose.Schema({
@@ -14,8 +14,8 @@ const cardTypeSchema = new mongoose.Schema({
   },
   cardProperty: {
     type: String,
-    enum: CARD_PROPERTIES,
-    // 只在 gameType 为 'rune' 时使用，且可以为空
+    enum: ALL_CARD_TYPE_PROPERTIES,
+    // 各游戏类型的对应属性，可为空
     default: null
   },
   description: {

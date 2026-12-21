@@ -13,9 +13,14 @@ const TradeListing = require('../models/TradeListing');
 const Deck = require('../models/Deck');
 
 const { getPeriodStart, getPeriodEnd, updateTaskProgress } = require('../utils/taskProgress');
-const { SVE_LINKAGE_IP_SETS } = require('../utils/constants');
+const {
+  SVE_LINKAGE_IP_SETS,
+  isAdminRole,
+  isGameAllowedForUser,
+  buildAdminOnlyGameExclusion
+} = require('../utils/constants');
 const { parsePagination } = require('../utils/pagination');
-const { applyCardSearch } = require('../utils/cardSearch');
+const { applyCardSearch, buildManaCostBucketQuery } = require('../utils/cardSearch');
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -31,7 +36,13 @@ const SVE_LINKAGE_IPS = Object.keys(SVE_LINKAGE_IP_SETS);
 
 router.get('/', protect, async (req, res) => {
   try {
-    const { itemType, search, sort = 'createdAt', order = 'desc', page = 1, limit, rarity, gameType, priceMin, priceMax, showZeroQuantity, version, cardProperty, colorIdentity, profession, setName, rarityCode } = req.query;
+    const { itemType, search, sort = 'createdAt', order = 'desc', page = 1, limit, rarity, gameType, priceMin, priceMax, showZeroQuantity, version, cardProperty, colorIdentity, profession, setName, rarityCode, manaCost } = req.query;
+
+    // 「物料」为管理员专属品类，普通玩家显式查询时直接拒绝
+    if (gameType && gameType !== 'all' && !isGameAllowedForUser(gameType, req.user)) {
+      return res.status(403).json({ message: '无权访问物料品类' });
+    }
+
     console.log('=== 用户库存查询 ===');
     console.log('搜索词:', search);
     console.log('稀有度:', rarity);
@@ -139,6 +150,13 @@ router.get('/', protect, async (req, res) => {
         : rarityCode;
     }
 
+    // 费用档位筛选（全部 IP 通用）：0-6 / 7+ / 未标注
+    // 同一维度多选取并集，与搜索/IP/职业等其它维度保持 AND
+    const manaCostCondition = buildManaCostBucketQuery(manaCost);
+    if (manaCostCondition) {
+      query.$and = (query.$and || []).concat([manaCostCondition]);
+    }
+
     if (priceMin) {
       query.value = query.value || {};
       query.value.$gte = parseFloat(priceMin);
@@ -146,6 +164,11 @@ router.get('/', protect, async (req, res) => {
     if (priceMax) {
       query.value = query.value || {};
       query.value.$lte = parseFloat(priceMax);
+    }
+
+    // 普通玩家在任何查询条件下都看不到管理员专属的物料品类
+    if (!isAdminRole(req.user)) {
+      query.$and = (query.$and || []).concat([buildAdminOnlyGameExclusion()]);
     }
 
     const sortOrder = order === 'asc' ? 1 : -1;
@@ -263,7 +286,11 @@ router.delete('/clear-all', protect, async (req, res) => {
 
 router.get('/stats', protect, async (req, res) => {
   try {
-    const userInventory = await UserInventory.find({ userId: req.user._id }).populate('inventoryItemId').lean();
+    let userInventory = await UserInventory.find({ userId: req.user._id }).populate('inventoryItemId').lean();
+    // 普通玩家的统计不含管理员专属物料
+    if (!isAdminRole(req.user)) {
+      userInventory = userInventory.filter(ui => isGameAllowedForUser(ui.inventoryItemId?.gameType, req.user));
+    }
     
     const totalQuantity = userInventory.reduce((sum, ui) => sum + ui.quantity, 0);
     const totalValue = userInventory.reduce((sum, ui) => sum + (ui.quantity * (ui.inventoryItemId?.value || ui.value || 0)), 0);
@@ -368,9 +395,74 @@ router.get('/stats', protect, async (req, res) => {
   }
 });
 
+// 拍照入库等场景填写的是「本次新增数量」，在此原子累加，
+// 避免前端先读取总数再写回造成并发更新互相覆盖。
+router.put('/:id/increment', protect, async (req, res) => {
+  try {
+    const quantity = Number(req.body?.quantity);
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      return res.status(400).json({ success: false, message: '新增数量必须为正整数' });
+    }
+
+    const inventoryItem = await InventoryItem.findById(req.params.id);
+    if (!inventoryItem) {
+      return res.status(404).json({ message: '物品不存在' });
+    }
+    if (!isGameAllowedForUser(inventoryItem.gameType, req.user)) {
+      return res.status(403).json({ message: '无权操作物料品类' });
+    }
+
+    let userInventory = await UserInventory.findOne({
+      userId: req.user._id,
+      inventoryItemId: req.params.id
+    });
+
+    const isFirstOwned = !userInventory;
+    if (isFirstOwned) {
+      userInventory = await UserInventory.create({
+        userId: req.user._id,
+        inventoryItemId: req.params.id,
+        quantity
+      });
+      // 首次拥有该卡牌，累计「收藏种类」类任务
+      await updateTaskProgress(req.user._id, 'unique_items', 1);
+    } else {
+      userInventory = await UserInventory.findOneAndUpdate(
+        { _id: userInventory._id },
+        { $inc: { quantity } },
+        { new: true }
+      );
+    }
+
+    const taskResult = await updateTaskProgress(req.user._id, 'add_inventory', quantity, {
+      inventoryItemId: req.params.id,
+      gameType: inventoryItem.gameType
+    });
+
+    res.json({
+      success: true,
+      message: '入库成功',
+      data: userInventory,
+      tasksUpdated: taskResult.updated,
+      completedTasks: taskResult.completedTasks
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
 router.put('/:id', protect, async (req, res) => {
   try {
     const allowedData = filterSensitiveFields(req.body, USER_INVENTORY_ALLOWED);
+
+    const inventoryItem = await InventoryItem.findById(req.params.id);
+    if (!inventoryItem) {
+      return res.status(404).json({ message: '物品不存在' });
+    }
+    if (!isGameAllowedForUser(inventoryItem.gameType, req.user)) {
+      return res.status(403).json({ message: '无权操作物料品类' });
+    }
 
     let userInventory = await UserInventory.findOne({
       userId: req.user._id,
@@ -380,11 +472,6 @@ router.put('/:id', protect, async (req, res) => {
     let quantityChange = 0;
     
     if (!userInventory) {
-      const inventoryItem = await InventoryItem.findById(req.params.id);
-      if (!inventoryItem) {
-        return res.status(404).json({ message: '物品不存在' });
-      }
-
       userInventory = await UserInventory.create({
         userId: req.user._id,
         inventoryItemId: req.params.id,
@@ -441,6 +528,10 @@ router.get('/user/:userId', protect, async (req, res) => {
   try {
     const { userId } = req.params;
     const { itemType, search, sort = 'createdAt', order = 'desc', page = 1, limit, rarity, gameType, showZeroQuantity, version, cardProperty } = req.query;
+
+    if (gameType && gameType !== 'all' && !isGameAllowedForUser(gameType, req.user)) {
+      return res.status(403).json({ message: '无权访问物料品类' });
+    }
     
     // 如果是查看自己的库存，直接返回
     if (userId === req.user._id.toString()) {
@@ -527,6 +618,11 @@ router.get('/user/:userId', protect, async (req, res) => {
       } else {
         query.cardProperty = cardProperty;
       }
+    }
+
+    // 查看他人库存时同样隐藏管理员专属物料
+    if (!isAdminRole(req.user)) {
+      query.$and = (query.$and || []).concat([buildAdminOnlyGameExclusion()]);
     }
 
     const sortOrder = order === 'asc' ? 1 : -1;

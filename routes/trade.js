@@ -39,7 +39,7 @@ function normalizeTradeItems(items, type) {
 }
 
 // 挂单列表展示所需的商品详情字段（图片 / 稀有度 / 游戏类型 / 编号 / 品相等）
-const LISTING_ITEM_DETAIL_FIELDS = 'itemName images rarity originalRarity gameType itemNo itemCode condition value description foil setName language';
+const LISTING_ITEM_DETAIL_FIELDS = 'itemName itemType images rarity originalRarity gameType itemNo itemCode condition value description foil setName language';
 
 // 批量为挂单 items 附加商品详情快照，供订单页展示图片与相关信息。
 // 关键：item 字段仍保留为卡牌 ID，详情单独挂到 detail，避免影响编辑表单
@@ -72,6 +72,7 @@ async function attachItemDetails(listings) {
       item.detail = doc ? {
         _id: String(doc._id),
         itemName: doc.itemName || '',
+        itemType: doc.itemType || '',
         images: Array.isArray(doc.images) ? doc.images : [],
         rarity: doc.rarity || '',
         originalRarity: doc.originalRarity || '',
@@ -101,7 +102,11 @@ function totalsByItem(items) {
   const totals = new Map();
   for (const item of items || []) {
     if (!item?.item) continue;
-    const id = String(item.item);
+    // item 可能是 ObjectId，也可能是被 populate 过的对象，统一取出真实 id
+    const ref = item.item;
+    const rawId = ref && typeof ref === 'object' ? (ref._id || ref.id) : ref;
+    if (!rawId) continue;
+    const id = String(rawId);
     totals.set(id, (totals.get(id) || 0) + (Number(item.quantity) || 0));
   }
   return totals;
@@ -113,6 +118,13 @@ const inventoryError = (message) => {
   return error;
 };
 
+// 可自由支配的卡数：借用的卡牌仍在卡册里，但不能拿去挂单出售
+function availableUserQuantity(record) {
+  const owned = Number(record?.quantity) || 0;
+  const borrowed = Number(record?.borrowedQuantity) || 0;
+  return Math.max(0, owned - borrowed);
+}
+
 // 无锁核心：按新旧挂单差异调整电子卡册；调用方必须持有对应用户锁
 async function applyTradeInventoryChangeUnlocked(userId, oldTotals, newTotals) {
   const returns = new Map();
@@ -123,16 +135,23 @@ async function applyTradeInventoryChangeUnlocked(userId, oldTotals, newTotals) {
     else if (delta < 0) returns.set(id, -delta);
   }
 
+  const owned = new Map();
   if (deductions.size > 0) {
     const records = await UserInventory.find({
       userId,
       inventoryItemId: { $in: [...deductions.keys()] }
     }).lean();
-    const owned = new Map(records.map(record => [String(record.inventoryItemId), record.quantity || 0]));
+    for (const record of records) {
+      owned.set(String(record.inventoryItemId), {
+        recordId: record._id,
+        available: availableUserQuantity(record),
+        borrowed: Number(record.borrowedQuantity) || 0,
+      });
+    }
     for (const [id, quantity] of deductions) {
-      if ((owned.get(id) || 0) < quantity) {
+      if ((owned.get(id)?.available || 0) < quantity) {
         const card = await InventoryItem.findById(id).select('itemName').lean();
-        throw inventoryError(`电子卡册中「${card?.itemName || '卡牌'}」不足，需要 ${quantity} 张`);
+        throw inventoryError(`电子卡册中「${card?.itemName || '卡牌'}」可用数量不足，需要 ${quantity} 张`);
       }
     }
   }
@@ -147,8 +166,15 @@ async function applyTradeInventoryChangeUnlocked(userId, oldTotals, newTotals) {
     applied.push({ id, delta: quantity });
   }
   for (const [id, quantity] of deductions) {
+    const record = owned.get(id);
+    // 借用数量受保护：扣减后总数量仍必须 >= borrowedQuantity
     const updated = await UserInventory.findOneAndUpdate(
-      { userId, inventoryItemId: id, quantity: { $gte: quantity } },
+      {
+        _id: record?.recordId,
+        userId,
+        inventoryItemId: id,
+        quantity: { $gte: quantity + (record?.borrowed || 0) }
+      },
       { $inc: { quantity: -quantity } },
       { new: true }
     );
@@ -442,6 +468,89 @@ router.get('/usage', protect, async (req, res) => {
     res.json({ success: true, data: result });
   } catch (error) {
     console.error('获取星网挂单占用失败:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   GET /api/trade/available-inventory
+// @desc    发布/编辑挂单时可选用的库存（只取用户实际拥有的卡牌，含当前挂单占用）
+// @access  Private
+router.get('/available-inventory', protect, async (req, res) => {
+  try {
+    // 编辑时把当前挂单已占用的数量加回，避免「未改数量却提示库存不足」
+    const reservedByCurrentListing = new Map();
+    const excluded = req.query.excludeListingId;
+    if (excluded && mongoose.Types.ObjectId.isValid(String(excluded))) {
+      const current = await TradeListing.findOne({
+        _id: excluded,
+        seller: req.user._id
+      }).select('items').lean();
+      if (current) {
+        for (const [id, quantity] of totalsByItem(current.items)) {
+          reservedByCurrentListing.set(id, quantity);
+        }
+      }
+    }
+
+    // 查询范围：卡册中数量 > 0 的卡 + 当前挂单占用的卡。
+    // 关键：挂单发布时库存已被扣减，被占用的卡在卡册里 quantity 可能为 0，
+    // 若只按 quantity>0 查询，编辑时这些卡会消失，前端校验会误报「库存不足」。
+    const reservedIds = [...reservedByCurrentListing.keys()]
+      .filter(id => mongoose.Types.ObjectId.isValid(String(id)))
+      .map(id => new mongoose.Types.ObjectId(String(id)));
+    const inventoryQuery = {
+      userId: req.user._id,
+      $or: [
+        { quantity: { $gt: 0 } },
+        ...(reservedIds.length ? [{ inventoryItemId: { $in: reservedIds } }] : [])
+      ]
+    };
+    const records = await UserInventory.find(inventoryQuery).lean();
+
+    const data = [];
+    if (records.length) {
+      const templates = await InventoryItem.find({
+        _id: { $in: records.map(record => record.inventoryItemId) }
+      }).select(LISTING_ITEM_DETAIL_FIELDS).lean();
+      const byId = new Map(templates.map(doc => [String(doc._id), doc]));
+
+      for (const record of records) {
+        const id = String(record.inventoryItemId);
+        const doc = byId.get(id);
+        if (!doc) continue;
+
+        const remaining = availableUserQuantity(record);
+        const reserved = reservedByCurrentListing.get(id) || 0;
+        const listable = remaining + reserved;
+        if (listable <= 0) continue;
+
+        data.push({
+          _id: id,
+          id,
+          itemName: doc.itemName || '',
+          name: doc.itemName || '',
+          itemType: doc.itemType || '',
+          images: Array.isArray(doc.images) ? doc.images : [],
+          rarity: doc.rarity || '',
+          originalRarity: doc.originalRarity || '',
+          gameType: Array.isArray(doc.gameType) ? doc.gameType : (doc.gameType ? [doc.gameType] : []),
+          itemNo: doc.itemNo || '',
+          itemCode: doc.itemCode || '',
+          condition: doc.condition || 'near_mint',
+          value: Number(record.value ?? doc.value) || 0,
+          quantity: listable,
+          userQuantity: listable,
+          availableQuantity: remaining,
+          reservedByCurrentListing: reserved,
+          listableQuantity: listable,
+        });
+      }
+    }
+
+    data.sort((a, b) => a.itemName.localeCompare(b.itemName, 'zh-CN'));
+    res.json({ success: true, data });
+  } catch (error) {
+    console.error('获取可发布库存失败:', error);
     res.status(500).json({ message: '服务器错误' });
   }
 });

@@ -192,15 +192,10 @@ router.post('/:teamId/inventory', protect, [
       return res.status(400).json({ message: '捐赠数量必须大于0' });
     }
 
-    // 同一用户 + 同一物品的待处理申请直接合并累加数量，实现"继续捐赠 = 增加数量"。
-    // 不同用户的申请仍各自独立，保证撤回/拒绝时把数量退回给各自的捐赠者。
-    // 物品已在战队库存中同样允许捐赠：审批通过时会累加到已有库存条目，不新增重复记录。
-    const ownPendingRequest = team.donationRequests?.find(r =>
-      r.item.toString() === inventoryItemId &&
-      r.addedBy.toString() === req.user._id.toString() &&
-      r.status === 'pending'
-    );
-
+    // 每次捐赠都生成一条独立的申请记录，不合并同用户同卡的申请。
+    // 这样每次捐赠都有独立的卡牌、数量、时间，审批后也会生成独立的捐赠记录。
+    // 物品已在战队库存中同样允许捐赠：审批通过时会累加到已有库存条目（库存总量正确），
+    // 但捐赠记录本身按每次捐赠独立保留。
     // 原子扣减电子卡册，避免并发超扣
     const UserInventory = require('../models/UserInventory');
     const deducted = await UserInventory.findOneAndUpdate(
@@ -215,18 +210,14 @@ router.post('/:teamId/inventory', protect, [
     if (!team.donationRequests) {
       team.donationRequests = [];
     }
-    if (ownPendingRequest) {
-      // 已有本人待审批申请：累加数量
-      ownPendingRequest.quantity = (ownPendingRequest.quantity || 0) + quantity;
-    } else {
-      // 创建新的捐赠申请
-      team.donationRequests.push({
-        item: inventoryItemId,
-        addedBy: req.user._id,
-        quantity: quantity,
-        status: 'pending'
-      });
-    }
+    // 始终新建独立申请，携带卡牌、数量、时间；requestDate 用模型默认值，这里显式记录时间
+    team.donationRequests.push({
+      item: inventoryItemId,
+      addedBy: req.user._id,
+      quantity: quantity,
+      status: 'pending',
+      requestDate: new Date()
+    });
 
     await team.save();
 

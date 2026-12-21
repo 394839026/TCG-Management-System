@@ -74,3 +74,14 @@ test('卡牌搜索：内存匹配支持描述字段与数值比较', () => {
   assert.equal(matchesCardSearch(card, '费用>=5'), true);
   assert.equal(matchesCardSearch(card, '费用<=4'), false);
 });
+
+test('费用档位筛选：0-6 / 7+ / 未标注 生成安全的 OR 条件', () => {
+  const { buildManaCostBucketQuery } = require('../utils/cardSearch');
+  const condition = buildManaCostBucketQuery('0,7+,unspecified');
+  assert.equal(condition.$or.length, 3);
+  assert.deepEqual(condition.$or[0], { manaCost: { $gte: 0, $lt: 1 } });
+  assert.deepEqual(condition.$or[1], { manaCost: { $gte: 7 } });
+  assert.deepEqual(condition.$or[2], { $or: [{ manaCost: { $exists: false } }, { manaCost: null }] });
+  assert.equal(buildManaCostBucketQuery(''), null);
+  assert.equal(buildManaCostBucketQuery('all'), null);
+});

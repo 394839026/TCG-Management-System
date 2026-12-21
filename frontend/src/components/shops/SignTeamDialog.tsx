@@ -36,6 +36,7 @@ const STATUS_OPTIONS = [
 export function SignTeamDialog({ open, onOpenChange, shopId, mode = 'create', existingTeam, onSuccess }: SignTeamDialogProps) {
   const queryClient = useQueryClient()
   const [searchQuery, setSearchQuery] = useState('')
+  const [contractFile, setContractFile] = useState<File | null>(null)
   const [formData, setFormData] = useState({
     teamId: '',
     sponsorshipAmount: 0,
@@ -57,9 +58,9 @@ export function SignTeamDialog({ open, onOpenChange, shopId, mode = 'create', ex
   })
 
   const signTeamMutation = useMutation({
-    mutationFn: async (data: any) => shopService.signTeam(shopId, data),
+    mutationFn: async (data: any) => shopService.signTeam(shopId, contractFile ? { ...data, contract: contractFile } : data),
     onSuccess: () => {
-      toast.success('战队签约成功！')
+      toast.success('签约申请已发送，等待战队同意')
       queryClient.invalidateQueries({ queryKey: ['shop-signed-teams', shopId] })
       queryClient.invalidateQueries({ queryKey: ['shop', shopId] })
       onOpenChange(false)
@@ -104,6 +105,7 @@ export function SignTeamDialog({ open, onOpenChange, shopId, mode = 'create', ex
   }, [existingTeam, mode, open])
 
   const resetForm = () => {
+    setContractFile(null)
     setFormData({
       teamId: '',
       sponsorshipAmount: 0,
@@ -141,10 +143,10 @@ export function SignTeamDialog({ open, onOpenChange, shopId, mode = 'create', ex
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {mode === 'create' ? <Plus className="w-5 h-5" /> : <Edit className="w-5 h-5" />}
-            {mode === 'create' ? '签约战队' : '更新战队签约信息'}
+            {mode === 'create' ? '申请签约战队' : '更新战队签约信息'}
           </DialogTitle>
           <DialogDescription>
-            {mode === 'create' ? '选择要签约的战队并填写相关信息' : '修改战队签约的详细信息'}
+            {mode === 'create' ? '选择战队并填写签约信息，申请需经战队同意后生效' : '修改战队签约的详细信息'}
           </DialogDescription>
         </DialogHeader>
 
@@ -303,15 +305,29 @@ export function SignTeamDialog({ open, onOpenChange, shopId, mode = 'create', ex
             />
           </div>
 
+          {mode === 'create' && (
+            <div className="space-y-2">
+              <Label htmlFor="contract-file">合约文件（可选，PDF）</Label>
+              <Input
+                id="contract-file"
+                type="file"
+                accept=".pdf,application/pdf"
+                onChange={(e) => setContractFile(e.target.files?.[0] || null)}
+              />
+              {contractFile && <p className="text-xs text-muted-foreground">已选择：{contractFile.name}</p>}
+              <p className="text-xs text-muted-foreground">签约申请发送时一并上传合约，战队同意后生效</p>
+            </div>
+          )}
+
           <div className="flex justify-end gap-2 pt-4">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               取消
             </Button>
-            <Button 
-              type="submit" 
+            <Button
+              type="submit"
               disabled={signTeamMutation.isPending || updateTeamMutation.isPending}
             >
-              {mode === 'create' ? '签约' : '更新'}
+              {mode === 'create' ? '发送签约申请' : '更新'}
             </Button>
           </div>
         </form>

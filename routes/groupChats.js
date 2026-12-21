@@ -7,7 +7,10 @@ const User = require('../models/User');
 const Notification = require('../models/Notification');
 const { filterSensitiveFields, GROUP_CHAT_ALLOWED } = require('../utils/security');
 const { broadcast, broadcastMessage } = require('../utils/eventBus');
+const { chatImageUpload, handleChatImageUploadError } = require('../middleware/upload');
 const chatService = require('../services/chatService');
+const fs = require('fs');
+const cardRecognition = require('../services/cardRecognition');
 
 // 检查是否是管理员或超级管理员的中间件
 const isAdminUser = (req, res, next) => {
@@ -401,6 +404,79 @@ router.post('/:id/messages', protect, async (req, res) => {
     res.status(201).json({ success: true, data: serializeMessage(message) });
   } catch (error) {
     console.error('发送群聊消息错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// 图片上传前置校验：在 multer 写盘前确认成员身份与禁言状态
+const requireGroupMemberForImage = async (req, res, next) => {
+  try {
+    const groupChat = await Conversation.findById(req.params.id);
+    if (!groupChat) return res.status(404).json({ message: '群聊不存在' });
+    if (!Conversation.isMember(groupChat, req.user._id)) {
+      return res.status(403).json({ message: '您不是此群聊成员' });
+    }
+    if (Conversation.isMuted(groupChat, req.user._id)) {
+      return res.status(403).json({ message: '您已被禁言' });
+    }
+    req.groupChat = groupChat;
+    next();
+  } catch (error) {
+    console.error('群聊图片上传权限校验错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+};
+
+// @route   POST /api/group-chats/:id/images
+// @desc    发送群聊图片（multipart/form-data，字段名 image）
+// @access  Private
+router.post('/:id/images', protect, requireGroupMemberForImage, chatImageUpload.single('image'), handleChatImageUploadError, async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ message: '请选择图片' });
+    const imageUrl = `/uploads/chat/${req.file.filename}`;
+    const { message, seq, recipients } = await chatService.sendMessage(
+      req.params.id, req.user._id, imageUrl, 'image'
+    );
+
+    broadcastMessage(req.params.id, {
+      seq, sender: req.user._id.toString(), recipients, resource: 'groupMessage'
+    });
+
+    await message.populate('sender', 'username avatar');
+    res.status(201).json({ success: true, data: serializeMessage(message) });
+
+    // 异步识别图片中的卡牌，识别成功后写回消息并广播更新（不阻塞发送响应）
+    const messageId = message._id;
+    const filePath = req.file.path;
+    const conversationId = req.params.id;
+    const imageRecipients = (req.groupChat?.participants || [])
+      .map((p) => String(p.user?._id || p.user))
+      .filter(Boolean);
+    setImmediate(async () => {
+      try {
+        const imgBuffer = fs.readFileSync(filePath);
+        const result = await cardRecognition.identify(imgBuffer, { topN: 4 });
+        const cards = (result.candidates || [])
+          .filter((c) => c.score >= 0.55)
+          .slice(0, 4)
+          .map((c) => ({
+            itemNo: c.itemNo, itemName: c.itemName, imageUrl: c.imageUrl,
+            score: c.score, gameType: c.gameType
+          }));
+        if (!cards.length) return;
+        await require('../models/Message').findByIdAndUpdate(messageId, { $set: { recognizedCards: cards } });
+        // 识别更新广播不带 seq（否则会被前端 (conversationId,seq) 去重而跳过刷新），
+        // 用 resource=groupMessage 触发群消息缓存失效；recipients 限定群成员。
+        broadcastMessage(conversationId, {
+          sender: req.user._id.toString(), recipients: imageRecipients, resource: 'groupMessage'
+        });
+      } catch (err) {
+        // 识别失败不影响图片消息本身
+        console.warn('群聊图片识别失败:', err.message);
+      }
+    });
+  } catch (error) {
+    console.error('发送群聊图片错误:', error);
     res.status(500).json({ message: '服务器错误' });
   }
 });

@@ -11,6 +11,8 @@ export interface DisplayableCard {
 export const GAME_TYPES = [
   { id: 'rune', name: '符文战场', color: 'bg-red' },
   { id: 'shadowverse-evolve', name: '影之诗进化对决', color: 'bg-purple' },
+  // 管理员专属品类，卡册页按角色过滤后才渲染入口
+  { id: 'material', name: '物料', color: 'bg-amber-600' },
 ]
 
 export const ITEM_TYPE_MAP: Record<string, string> = {
@@ -20,6 +22,8 @@ export const ITEM_TYPE_MAP: Record<string, string> = {
   '补充包': '补充包',
   'accessory': '周边',
   '周边': '周边',
+  'material': '物料',
+  '物料': '物料',
   'FollowerEvo': '随从·进化',
   'FollowerToken': '随从·代币',
   'SpellToken': '法术·代币',
@@ -48,11 +52,13 @@ export const RARITY_MAP: Record<string, string> = {
   'super_rare': '超级稀有',
   'ultra_rare': '超稀有',
   'secret_rare': '秘稀有',
+  'other': '其他',
 }
 
 export const GAME_TYPE_MAP: Record<string, { name: string; color: string }> = {
   'rune': { name: '符文战场', color: 'bg-red-600' },
   'shadowverse-evolve': { name: '影之诗进化对决', color: 'bg-purple-600' },
+  'material': { name: '物料', color: 'bg-amber-600' },
 }
 
 export const COLOR_IDENTITY_MAP: Record<string, { name: string; color: string }> = {

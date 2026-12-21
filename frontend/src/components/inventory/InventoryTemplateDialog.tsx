@@ -20,6 +20,7 @@ interface InventoryTemplateDialogProps {
 const GAME_TYPES = [
   { id: 'rune', name: '符文战场', color: 'bg-red-600' },
   { id: 'shadowverse-evolve', name: '影之诗进化对决', color: 'bg-purple-600' },
+  { id: 'material', name: '物料', color: 'bg-amber-600' },
 ]
 
 const ITEM_TYPES = [

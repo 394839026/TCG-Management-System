@@ -6,7 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Filter, X } from 'lucide-react';
-import { isGameVisible } from '@/config/features';
+import { canViewGameType } from '@/config/features';
 
 export interface FilterState {
   gameType: string;
@@ -20,12 +20,14 @@ export interface FilterState {
   profession: string[];
   setName: string;
   rarityCode: string[];
+  manaCost: string[];
 }
 
 interface InventoryFilterDialogProps {
   onFilter: (filters: FilterState) => void;
   currentFilters: FilterState;
   selectedGame?: string;
+  isAdmin?: boolean;
 }
 
 // 符文战场的稀有度
@@ -68,6 +70,7 @@ const gameOptions = [
   { value: 'shadowverse-evolve', label: '影之诗进化对决' },
   { value: 'digimon', label: '数码宝贝' },
   { value: 'pokemon', label: '宝可梦' },
+  { value: 'material', label: '物料' },
 ];
 
 // 符文战场弹数简称对应的中文系列名
@@ -95,6 +98,9 @@ const baseTypeOptions = [
 
 // 影之诗进化对决专属类型，其他 IP 下不应出现
 const sveTypeOptions = [
+  { value: '随从', label: '随从' },
+  { value: '法术', label: '法术' },
+  { value: '护符', label: '护符' },
   { value: '随从·进化', label: '随从·进化' },
   { value: '随从·代币', label: '随从·代币' },
   { value: '法术·代币', label: '法术·代币' },
@@ -128,6 +134,19 @@ const professionOptions = ['龙族', '皇家', '妖精', '巫师', '梦魇', '�
 // 联动 IP 作为职业筛选的扩展项：按同一 IP 的卡盒聚合筛选（与后端 SVE_LINKAGE_IP_SETS 一致）
 const linkageProfessionOptions = ['赛马娘', '偶像大师', '卡片战斗先导者', '公主连结', '碧蓝幻想'];
 
+// 费用档位：与构筑费用曲线一致，7+ 覆盖所有更高费用；未标注单独成档
+const manaCostOptions = [
+  { value: '0', label: '0 费' },
+  { value: '1', label: '1 费' },
+  { value: '2', label: '2 费' },
+  { value: '3', label: '3 费' },
+  { value: '4', label: '4 费' },
+  { value: '5', label: '5 费' },
+  { value: '6', label: '6 费' },
+  { value: '7+', label: '7+ 费' },
+  { value: 'unspecified', label: '未标注' },
+];
+
 const colorIdentityOptions = [
   { value: 'red', label: '红', color: 'bg-red-500' },
   { value: 'blue', label: '蓝', color: 'bg-blue-500' },
@@ -138,11 +157,14 @@ const colorIdentityOptions = [
   { value: 'colorless', label: '无色', color: 'bg-gray-400' },
 ];
 
-export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }: InventoryFilterDialogProps) {
+export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame, isAdmin }: InventoryFilterDialogProps) {
   const [filters, setFilters] = useState<FilterState>(currentFilters);
   const activeGame = selectedGame || filters.gameType || '';
   const typeOptions = getTypeOptionsForGame(activeGame);
-  const visibleGameOptions = gameOptions.filter(option => isGameVisible(option.value));
+  // 物料仅管理员可见；隐藏 IP 沿用统一配置
+  const visibleGameOptions = gameOptions.filter(option =>
+    canViewGameType(option.value, isAdmin ? 'admin' : 'user')
+  );
 
   const { data: setsData } = useQuery({
     queryKey: ['inventorySets', activeGame],
@@ -210,7 +232,7 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
     }
   };
 
-  const toggleOption = (category: 'rarity' | 'rarityCode' | 'itemType' | 'cardProperty' | 'colorIdentity' | 'profession', value: string) => {
+  const toggleOption = (category: 'rarity' | 'rarityCode' | 'itemType' | 'cardProperty' | 'colorIdentity' | 'profession' | 'manaCost', value: string) => {
     setFilters(prev => ({
       ...prev,
       [category]: prev[category].includes(value)
@@ -232,6 +254,7 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
       profession: [],
       setName: '',
       rarityCode: [],
+      manaCost: [],
     };
     setFilters(emptyFilters);
     onFilter(emptyFilters);
@@ -324,6 +347,30 @@ export function InventoryFilterDialog({ onFilter, currentFilters, selectedGame }
                     className="sr-only"
                   />
                   {type.label}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* 费用筛选：全部 IP 通用，按 0-6 / 7+ / 未标注 分档 */}
+          <div>
+            <h4 className="font-medium mb-3">费用</h4>
+            <div className="flex flex-wrap gap-2">
+              {manaCostOptions.map((cost) => (
+                <label
+                  key={cost.value}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
+                    filters.manaCost.includes(cost.value)
+                      ? 'bg-primary text-white'
+                      : 'bg-muted hover:bg-muted/80'
+                  }`}
+                >
+                  <Checkbox
+                    checked={filters.manaCost.includes(cost.value)}
+                    onChange={() => toggleOption('manaCost', cost.value)}
+                    className="sr-only"
+                  />
+                  {cost.label}
                 </label>
               ))}
             </div>

@@ -4,6 +4,7 @@
 import { Suspense, lazy, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
+import { ConfirmProvider } from './components/common/ConfirmProvider'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { SuperAdminProtectedRoute } from './components/SuperAdminProtectedRoute'
 import { MainLayout } from './components/layout/MainLayout'
@@ -50,6 +51,8 @@ const TradeHistoryPage = lazy(() => import('./pages/TradeHistoryPage').then(m =>
 const MessagesPage = lazy(loadMessagesPage)
 const TeamInvitesPage = lazy(() => import('./pages/TeamInvitesPage').then(m => ({ default: m.TeamInvitesPage })))
 const FriendsPage = lazy(() => import('./pages/FriendsPage').then(m => ({ default: m.FriendsPage })))
+const ConsignmentsPage = lazy(() => import('./pages/ConsignmentsPage').then(m => ({ default: m.ConsignmentsPage })))
+const PickupPage = lazy(() => import('./pages/PickupPage').then(m => ({ default: m.PickupPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then(m => ({ default: m.SettingsPage })))
 const PermissionManagementPage = lazy(() => import('./pages/PermissionManagementPage').then(m => ({ default: m.PermissionManagementPage })))
 const SveGachaSimulatorPage = lazy(() => import('./pages/SveGachaSimulatorPage').then(m => ({ default: m.SveGachaSimulatorPage })))
@@ -158,6 +161,8 @@ function App() {
   return (
     // 认证上下文提供者 - 为整个应用提供认证状态
     <AuthProvider>
+      {/* 全局确认弹窗服务 - 替代浏览器原生 confirm */}
+      <ConfirmProvider>
       {/* 空闲预取高频页面，仅登录后进行 */}
       <RoutePrefetcher />
       {/* 响应式布局提供者 - 为整个应用提供响应式状态 */}
@@ -232,6 +237,10 @@ function App() {
               <Route path="messages" element={<MessagesPage />} />
               {/* 好友页面 */}
               <Route path="friends" element={<FriendsPage />} />
+              <Route path="consignments" element={<ConsignmentsPage />} />
+              {/* 凭寄存码领取（扫码进入，需登录） */}
+              <Route path="pickup/:code" element={<PickupPage />} />
+              <Route path="pickup" element={<PickupPage />} />
               {/* 查看他人库存页面 */}
               <Route path="user-inventory/:userId" element={<UserInventoryViewPage />} />
               {/* 团队邀请页面 */}
@@ -338,6 +347,7 @@ function App() {
           </Suspense>
         </BrowserRouter>
       </ResponsiveProvider>
+      </ConfirmProvider>
     </AuthProvider>
   )
 }

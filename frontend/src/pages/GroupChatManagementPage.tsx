@@ -1,3 +1,4 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../contexts/AuthContext'
@@ -12,9 +13,10 @@ import { Switch } from '../components/ui/switch'
 import { Label } from '../components/ui/label'
 import { Badge } from '../components/ui/badge'
 import { toast } from 'sonner'
-import { Users, Plus, MessageSquare, Trash2, Edit, MicOff } from 'lucide-react'
+import { Users, Plus, MessageSquare, Trash2, Edit, MicOff, Search } from 'lucide-react'
 
 export function GroupChatManagementPage() {
+  const confirm = useConfirm()
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const [selectedGroup, setSelectedGroup] = useState<GroupChat | null>(null)
@@ -22,6 +24,7 @@ export function GroupChatManagementPage() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [isMemberDialogOpen, setIsMemberDialogOpen] = useState(false)
   const [isDeleteAllDialogOpen, setIsDeleteAllDialogOpen] = useState(false)
+  const [searchTerm, setSearchTerm] = useState('')
   const [newGroupData, setNewGroupData] = useState({
     name: '',
     description: '',
@@ -52,8 +55,15 @@ export function GroupChatManagementPage() {
     enabled: isAdmin
   })
 
-  const myGroups = myGroupsData?.data || []
-  const allGroups = allGroupsData?.data || []
+  const allMyGroups = myGroupsData?.data || []
+  const allGroupsRaw = allGroupsData?.data || []
+  const keyword = searchTerm.trim().toLowerCase()
+  const matchesGroup = (group: GroupChat) =>
+    !keyword ||
+    group.name?.toLowerCase().includes(keyword) ||
+    group.description?.toLowerCase().includes(keyword)
+  const myGroups = allMyGroups.filter(matchesGroup)
+  const allGroups = allGroupsRaw.filter(matchesGroup)
 
   const { data: levelConfigData } = useQuery({
     queryKey: ['groupLevelConfig'],
@@ -168,8 +178,8 @@ export function GroupChatManagementPage() {
     updateMutation.mutate({ groupId: selectedGroup._id, data: editGroupData })
   }
 
-  const handleDeleteGroup = (groupId: string) => {
-    if (confirm('确定要删除这个群聊吗？')) {
+  const handleDeleteGroup = async (groupId: string) => {
+    if (await confirm('确定要删除这个群聊吗？')) {
       deleteMutation.mutate(groupId)
     }
   }
@@ -323,6 +333,16 @@ export function GroupChatManagementPage() {
         )}
       </div>
 
+      <div className="relative max-w-sm">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+        <Input
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          placeholder="搜索群聊名称或描述"
+          className="pl-9"
+        />
+      </div>
+
       <Tabs defaultValue="my">
         <TabsList>
           <TabsTrigger value="my">我的群聊</TabsTrigger>
@@ -337,7 +357,7 @@ export function GroupChatManagementPage() {
           ) : myGroups.length === 0 ? (
             <div className="text-center py-12 text-gray-500">
               <Users className="w-12 h-12 mx-auto mb-4 text-gray-300" />
-              <p>您还没有加入任何群聊</p>
+              <p>{keyword ? '没有匹配的群聊' : '您还没有加入任何群聊'}</p>
             </div>
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -446,7 +466,7 @@ export function GroupChatManagementPage() {
             ) : allGroups.length === 0 ? (
               <div className="text-center py-12 text-gray-500">
                 <Users className="w-12 h-12 mx-auto mb-4 text-gray-300" />
-                <p>还没有创建任何群聊</p>
+                <p>{keyword ? '没有匹配的群聊' : '还没有创建任何群聊'}</p>
               </div>
             ) : (
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -664,8 +684,8 @@ export function GroupChatManagementPage() {
                           <Button
                             variant="destructive"
                             size="sm"
-                            onClick={() => {
-                              if (confirm('确定要移除该成员吗？')) {
+                            onClick={async () => {
+                              if (await confirm('确定要移除该成员吗？')) {
                                 removeMemberMutation.mutate({
                                   groupId: selectedGroup!._id,
                                   userId: member.user._id

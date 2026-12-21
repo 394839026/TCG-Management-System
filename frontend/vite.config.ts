@@ -61,6 +61,12 @@ export default defineConfig(({ command }) => ({
         target: 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
+      // 群聊图片等上传文件：后端 express.static 托管在 public 下，dev 环境需转发，
+      // 否则前端相对路径 /uploads/... 会命中 Vite 的 SPA 回退，拿到 index.html 而非图片。
+      '/uploads': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+      },
     },
   },
   build: {

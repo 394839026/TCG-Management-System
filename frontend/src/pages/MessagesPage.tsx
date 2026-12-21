@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent } from '@/components/ui/card'
@@ -19,8 +19,14 @@ import {
   UserPlus,
   Search,
   Eye,
-  AlertCircle
+  AlertCircle,
+  Image as ImageIcon,
+  ScanLine,
+  Briefcase,
+  Clock,
+  RefreshCw
 } from 'lucide-react'
+import { ProxiedCardImage } from '@/components/ProxiedCardImage'
 import { Input } from '@/components/ui/input'
 import { EmojiPicker } from '@/components/EmojiPicker'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
@@ -38,6 +44,7 @@ import {
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
 import { useRealtimeStatus } from '@/hooks/useRealtimeSync'
+import { compressImageToLimit, formatBytes, MAX_IMAGE_BYTES } from '@/lib/imageCompress'
 
 type ActiveTab = 'friend-messages' | 'group-chats' | 'system-notifications' | 'friend-requests'
 
@@ -110,6 +117,8 @@ export function MessagesPage() {
   const [selectedGroupChat, setSelectedGroupChat] = useState<GroupChat | null>(null)
   const [messageInput, setMessageInput] = useState('')
   const [groupMessageInput, setGroupMessageInput] = useState('')
+  const [uploadingGroupImage, setUploadingGroupImage] = useState(false)
+  const groupImageInputRef = useRef<HTMLInputElement>(null)
   const [showInviteDialog, setShowInviteDialog] = useState(false)
   const [userSearchQuery, setUserSearchQuery] = useState('')
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([])
@@ -343,6 +352,23 @@ export function MessagesPage() {
     },
   })
 
+  const sendGroupImageMutation = useMutation({
+    mutationFn: ({ groupId, file }: { groupId: string; file: File }) =>
+      groupChatService.sendImage(groupId, file),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['groupMessages', selectedGroupChat?._id] })
+      queryClient.invalidateQueries({ queryKey: ['myGroups'] })
+      toast.success('图片已发送')
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ['myGroups'] })
+      }, 500)
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || '图片发送失败')
+    },
+    onSettled: () => setUploadingGroupImage(false),
+  })
+
   const acceptRequestMutation = useMutation({
     mutationFn: (requestId: string) => friendService.acceptRequest(requestId),
     onSuccess: () => {
@@ -460,6 +486,24 @@ export function MessagesPage() {
         return <CheckCircle className="w-6 h-6 text-green-500" />
       case 'inventory_view_rejected':
         return <AlertCircle className="w-6 h-6 text-red-500" />
+      case 'shop_sign_request':
+        return <Briefcase className="w-6 h-6 text-orange-500" />
+      case 'shop_sign_accepted':
+        return <CheckCircle className="w-6 h-6 text-green-500" />
+      case 'shop_sign_rejected':
+        return <AlertCircle className="w-6 h-6 text-red-500" />
+      case 'shop_sign_terminate_request':
+        return <Clock className="w-6 h-6 text-rose-500" />
+      case 'shop_sign_terminate_cancelled':
+        return <CheckCircle className="w-6 h-6 text-green-500" />
+      case 'shop_sign_terminate_effective':
+        return <AlertCircle className="w-6 h-6 text-red-500" />
+      case 'shop_sign_renew_request':
+        return <RefreshCw className="w-6 h-6 text-blue-500" />
+      case 'shop_sign_renew_accepted':
+        return <CheckCircle className="w-6 h-6 text-green-500" />
+      case 'shop_sign_renew_rejected':
+        return <AlertCircle className="w-6 h-6 text-red-500" />
       case 'task_reward':
         return <Gift className="w-6 h-6 text-yellow-500" />
       default:
@@ -481,6 +525,35 @@ export function MessagesPage() {
       groupId: selectedGroupChat._id, 
       content: groupMessageInput 
     })
+  }
+
+  const handleGroupImageChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !selectedGroupChat) return
+
+    let finalFile: File = file
+    if (file.size > MAX_IMAGE_BYTES) {
+      // GIF 动图压缩会丢失动画，按约定保留原样并提示，不做自动压缩
+      if (file.type === 'image/gif') {
+        toast.error('GIF 动图超过 5MB，为保留动画无法自动压缩，请换一张小于 5MB 的动图')
+        return
+      }
+      setUploadingGroupImage(true)
+      try {
+        // 目标压到 5MB 以下再留一点余量，避免恰好卡在后端 multer 的 5MB 硬限制上
+        const result = await compressImageToLimit(file, MAX_IMAGE_BYTES - 200 * 1024)
+        finalFile = result.file
+        toast.success(`图片已自动压缩：${formatBytes(result.originalSize)} → ${formatBytes(result.compressedSize)}`)
+      } catch (err) {
+        setUploadingGroupImage(false)
+        toast.error(err instanceof Error ? err.message : '图片压缩失败，请重试')
+        return
+      }
+    }
+
+    setUploadingGroupImage(true)
+    sendGroupImageMutation.mutate({ groupId: selectedGroupChat._id, file: finalFile })
   }
 
   const handleSelectConversation = (conversation: Conversation) => {
@@ -794,6 +867,27 @@ export function MessagesPage() {
                     if (notification.type === 'inventory_view_request' || notification.type === 'inventory_view_accepted' || notification.type === 'inventory_view_rejected') {
                       navigate('/inventory?showViewRequests=true')
                     }
+                    // 店铺签约申请：战队负责人跳转到战队签约管理审批；店铺侧跳转到店铺签约管理
+                    if (notification.type === 'shop_sign_request' || notification.type === 'shop_sign_accepted' || notification.type === 'shop_sign_rejected') {
+                      const teamId = (notification.data as any)?.teamId
+                      const shopId = (notification.data as any)?.shopId
+                      if (notification.type === 'shop_sign_request' && teamId) {
+                        navigate(`/teams/${teamId}?tab=signing`)
+                      } else if (shopId) {
+                        navigate(`/shops/${shopId}?tab=signing`)
+                      }
+                    }
+                    // 续签申请：战队负责人跳转到战队签约管理审批
+                    if (notification.type === 'shop_sign_renew_request') {
+                      const teamId = (notification.data as any)?.teamId
+                      if (teamId) navigate(`/teams/${teamId}?tab=signing`)
+                    }
+                    // 解除/续签的店铺侧通知：跳转到店铺签约管理
+                    if (['shop_sign_terminate_request', 'shop_sign_terminate_cancelled', 'shop_sign_terminate_effective',
+                         'shop_sign_renew_accepted', 'shop_sign_renew_rejected'].includes(notification.type)) {
+                      const shopId = (notification.data as any)?.shopId
+                      if (shopId) navigate(`/shops/${shopId}?tab=signing`)
+                    }
                     // 任务完成通知跳转到任务中心并定位到对应任务，方便领取奖励
                     if (notification.type === 'task_reward') {
                       const taskId = (notification.data as any)?.taskId
@@ -1090,7 +1184,50 @@ export function MessagesPage() {
                               <span className="text-xs text-muted-foreground">{msg.sender.username}</span>
                             )}
                             <div className={`px-4 py-2 rounded-2xl ${isOwn ? 'bg-primary text-white rounded-br-md' : 'bg-muted rounded-bl-md'}`}>
-                              <p className="text-sm">{msg.content}</p>
+                              {msg.type === 'image' ? (
+                                <div className="space-y-2">
+                                  <a href={msg.content} target="_blank" rel="noreferrer" className="block">
+                                    <img
+                                      src={msg.content}
+                                      alt="群聊图片"
+                                      className="max-h-64 max-w-full rounded-lg object-contain"
+                                      loading="lazy"
+                                      decoding="async"
+                                    />
+                                  </a>
+                                  {!!msg.recognizedCards?.length && (
+                                    <div className={`rounded-lg p-2 ${isOwn ? 'bg-white/10' : 'bg-background/60'}`}>
+                                      <div className={`flex items-center gap-1 text-[11px] mb-1.5 ${isOwn ? 'text-white/80' : 'text-muted-foreground'}`}>
+                                        <ScanLine className="h-3 w-3" />识别到卡牌
+                                      </div>
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {msg.recognizedCards.slice(0, 4).map((card, idx) => (
+                                          <button
+                                            key={`${card.itemNo}-${idx}`}
+                                            type="button"
+                                            title={`在卡册中查看 ${card.itemName}`}
+                                            onClick={(e) => {
+                                              e.stopPropagation()
+                                              e.preventDefault()
+                                              navigate(`/inventory?search=${encodeURIComponent(card.itemName)}`)
+                                            }}
+                                            className={`flex items-center gap-1.5 rounded-md px-1.5 py-1 max-w-[150px] ${isOwn ? 'bg-white/15 hover:bg-white/25' : 'bg-muted hover:bg-muted/70'}`}
+                                          >
+                                            <span className="h-9 w-6 shrink-0 rounded overflow-hidden bg-background/40">
+                                              {card.imageUrl && (
+                                                <ProxiedCardImage src={card.imageUrl} alt={card.itemName} wrapperClassName="h-full w-full" className="h-full w-full object-cover" />
+                                              )}
+                                            </span>
+                                            <span className="text-xs truncate">{card.itemName}</span>
+                                          </button>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <p className="text-sm whitespace-pre-wrap break-words">{msg.content}</p>
+                              )}
                             </div>
                             <span className="text-xs text-muted-foreground mt-1 block">
                               {formatTime(msg.createdAt)}
@@ -1111,8 +1248,25 @@ export function MessagesPage() {
                 )}
 
                 <div className="p-4 border-t">
+                  <input
+                    ref={groupImageInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/gif,image/webp"
+                    className="hidden"
+                    onChange={handleGroupImageChange}
+                  />
                   <div className="flex gap-3">
                     <EmojiPicker onEmojiSelect={(emoji) => setGroupMessageInput(prev => prev + emoji)} />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      title="发送图片"
+                      disabled={uploadingGroupImage || sendGroupImageMutation.isPending}
+                      onClick={() => groupImageInputRef.current?.click()}
+                    >
+                      <ImageIcon className="w-4 h-4" />
+                    </Button>
                     <Input
                       value={groupMessageInput}
                       onChange={(e) => setGroupMessageInput(e.target.value)}

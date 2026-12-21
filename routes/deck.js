@@ -5,11 +5,15 @@ const { protect } = require('../middleware/auth');
 const abac = require('../middleware/abac');
 const { broadcast } = require('../utils/eventBus');
 const Deck = require('../models/Deck');
+const Team = require('../models/Team');
+const Shop = require('../models/Shop');
+const User = require('../models/User');
 const UserInventory = require('../models/UserInventory');
 const InventoryItem = require('../models/Inventory');
 const { executeWithUserLock } = require('../middleware/concurrencyControl');
 const Task = require('../models/Task');
 const UserTask = require('../models/UserTask');
+const { encodeDeckCode, decodeDeckCode, SLOT_FIELD } = require('../utils/deckCode');
 const { body, validationResult } = require('express-validator');
 
 const { getPeriodStart, getPeriodEnd, updateTaskProgress } = require('../utils/taskProgress');
@@ -514,6 +518,248 @@ router.get('/usage', protect, async (req, res) => {
     res.json({ success: true, data: { usage, totalUsed } });
   } catch (error) {
     console.error('获取卡组库存占用失败:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+function toIdString(value) {
+  if (value == null) return '';
+  if (typeof value === 'object' && value._id) return value._id.toString();
+  return value.toString();
+}
+
+// 借用卡组卡表展示所需的卡牌快照字段
+const BORROWED_CARD_INFO_FIELDS = 'itemName itemNo itemCode images rarity originalRarity gameType itemType profession cardProperty';
+const DECK_SLOT_KEYS = ['legend', 'mainDeck', 'sideDeck', 'battlefield', 'runes', 'tokens', 'cards'];
+
+// 批量收集卡组分区中引用的所有卡牌 ID
+function collectDeckCardIds(decks) {
+  const ids = new Set();
+  for (const deck of decks) {
+    for (const slot of DECK_SLOT_KEYS) {
+      for (const entry of deck?.[slot] || []) {
+        const ref = entry?.card;
+        const rawId = ref && typeof ref === 'object' ? (ref._id || ref.id) : ref;
+        if (rawId) ids.add(String(rawId));
+      }
+    }
+  }
+  return [...ids];
+}
+
+// 把卡组分区条目转换为带卡图/卡名等快照的只读条目，供借用详情弹窗直接展示卡表。
+// 不修改原卡组本体，cardInfo 以快照形式附加。
+function buildBorrowedSlots(deck, cardInfoById) {
+  const result = {};
+  for (const slot of DECK_SLOT_KEYS) {
+    const entries = deck?.[slot];
+    if (!Array.isArray(entries) || entries.length === 0) continue;
+    result[slot] = entries.map(entry => {
+      const ref = entry?.card;
+      const rawId = ref && typeof ref === 'object' ? (ref._id || ref.id) : ref;
+      const id = rawId ? String(rawId) : '';
+      const info = cardInfoById.get(id) || null;
+      return {
+        quantity: Number(entry?.quantity) || 0,
+        slot: entry?.slot || '',
+        card: id,
+        cardInfo: info ? {
+          itemName: info.itemName || '',
+          itemNo: info.itemNo || '',
+          itemCode: info.itemCode || '',
+          images: Array.isArray(info.images) ? info.images : [],
+          rarity: info.rarity || '',
+          originalRarity: info.originalRarity || '',
+          gameType: info.gameType || [],
+          itemType: info.itemType || '',
+          profession: info.profession || '',
+          cardProperty: info.cardProperty || '',
+        } : null,
+      };
+    });
+  }
+  return result;
+}
+
+// 汇总当前用户正在借用的卡组（战队构筑 + 店铺共享），不复制卡组本体。
+// 仅以只读虚拟条目的形式进入「我的卡组」，真实卡组仍归出借方所有。
+async function collectBorrowedDecks(userId) {
+  const uid = String(userId);
+  const recordFilter = { $elemMatch: { borrowedBy: userId, status: 'borrowed' } };
+  const [teams, shops] = await Promise.all([
+    Team.find({ deckBorrowRecords: recordFilter }).lean(),
+    Shop.find({ deckBorrowRecords: recordFilter }).lean(),
+  ]);
+
+  const entries = [];
+  const deckIds = new Set();
+  const userIds = new Set();
+
+  const collect = (sources, sourceType, sourceNameKey) => {
+    for (const source of sources) {
+      for (const record of source.deckBorrowRecords || []) {
+        if (record.status !== 'borrowed' || toIdString(record.borrowedBy) !== uid) continue;
+        const shared = (source.sharedDecks || []).find(
+          sd => toIdString(sd.deck) === toIdString(record.deck)
+        );
+        // 借用记录与共享状态必须一致，避免归还后仍展示
+        if (!shared || shared.isAvailable !== false || toIdString(shared.borrowedBy) !== uid) continue;
+        const deckId = toIdString(record.deck);
+        if (!deckId) continue;
+
+        deckIds.add(deckId);
+        if (shared.addedBy) userIds.add(toIdString(shared.addedBy));
+
+        entries.push({
+          virtualId: `borrow:${sourceType}:${toIdString(record._id)}`,
+          deckId,
+          borrowSource: sourceType,
+          borrowSourceId: toIdString(source._id),
+          borrowSourceName: source[sourceNameKey] || (sourceType === 'team' ? '战队' : '店铺'),
+          borrowRecordId: toIdString(record._id),
+          borrowedAt: record.borrowedAt,
+          returnDate: record.returnDate,
+          note: record.note || '',
+          borrowedFrom: shared.addedBy ? toIdString(shared.addedBy) : '',
+        });
+      }
+    }
+  };
+
+  collect(teams, 'team', 'name');
+  collect(shops, 'shop', 'name');
+
+  if (entries.length === 0) return [];
+
+  const [decks, users] = await Promise.all([
+    Deck.find({ _id: { $in: [...deckIds] } })
+      .populate('owner', 'username avatar')
+      .lean(),
+    User.find({ _id: { $in: [...userIds] } }).select('username avatar').lean(),
+  ]);
+  const deckById = new Map(decks.map(deck => [deck._id.toString(), deck]));
+  const userById = new Map(users.map(user => [user._id.toString(), user]));
+
+  // 一次批量查询借用卡组引用的所有卡牌，附加卡图/卡名快照，避免逐条查库
+  const cardIds = collectDeckCardIds(decks);
+  const cardDocs = cardIds.length
+    ? await InventoryItem.find({ _id: { $in: cardIds } }).select(BORROWED_CARD_INFO_FIELDS).lean()
+    : [];
+  const cardInfoById = new Map(cardDocs.map(card => [String(card._id), card]));
+
+  return entries
+    .filter(entry => deckById.has(entry.deckId))
+    .map(entry => {
+      const sourceDeck = deckById.get(entry.deckId);
+      return {
+      ...sourceDeck,
+      ...buildBorrowedSlots(sourceDeck, cardInfoById),
+      _id: entry.virtualId,
+      sourceDeckId: entry.deckId,
+      isBorrowed: true,
+      isReadonly: true,
+      borrowSource: entry.borrowSource,
+      borrowSourceId: entry.borrowSourceId,
+      borrowSourceName: entry.borrowSourceName,
+      borrowRecordId: entry.borrowRecordId,
+      borrowedAt: entry.borrowedAt,
+      returnDate: entry.returnDate,
+      borrowNote: entry.note,
+      borrowedFromUser: entry.borrowedFrom ? (userById.get(entry.borrowedFrom) || null) : null,
+      };
+    })
+    .sort((a, b) => new Date(b.borrowedAt || 0) - new Date(a.borrowedAt || 0));
+}
+
+// @route   GET /api/decks/:id/code
+// @desc    导出卡组码（构筑与卡组通用）
+// @access  Private（需可访问该卡组）
+router.get('/:id/code', protect, async (req, res) => {
+  try {
+    const deck = await Deck.findById(req.params.id).lean();
+    if (!deck) return res.status(404).json({ message: '卡组不存在' });
+    if (!canAccessDeck(deck, req.user)) {
+      return res.status(403).json({ message: '您没有权限导出此卡组' });
+    }
+    const catalogCards = await InventoryItem.find({}, '_id itemNo itemName').lean();
+    const code = encodeDeckCode(deck, catalogCards);
+    res.json({
+      success: true,
+      data: {
+        code,
+        name: deck.name,
+        game: deck.game,
+        type: deck.type || 'deck'
+      }
+    });
+  } catch (error) {
+    console.error('导出卡组码错误:', error);
+    res.status(500).json({ message: '导出卡组码失败' });
+  }
+});
+
+// @route   POST /api/decks/parse-code
+// @desc    解析卡组码为可创建的卡组数据（card 为 ObjectId）
+// @access  Private
+router.post('/parse-code', protect, async (req, res) => {
+  try {
+    const rawCode = String(req.body?.code || '');
+    let parsed;
+    try {
+      parsed = decodeDeckCode(rawCode);
+    } catch (err) {
+      return res.status(400).json({ message: err.message, code: err.code });
+    }
+
+    if (!['rune', 'digimon', 'pokemon', 'shadowverse-evolve'].includes(parsed.game)) {
+      return res.status(400).json({ message: `不支持的游戏类型：${parsed.game}`, code: 'BAD_GAME' });
+    }
+
+    // itemNo -> 卡池文档
+    const nos = [...new Set(Object.values(parsed.sections).flat().map((p) => p[0]))];
+    const cards = await InventoryItem.find({ itemNo: { $in: nos } }).select('_id itemNo itemName gameType').lean();
+    const byNo = new Map(cards.map((c) => [c.itemNo, c]));
+    const missing = nos.filter((no) => !byNo.has(no));
+
+    const result = {
+      name: parsed.name,
+      game: parsed.game,
+      type: parsed.type,
+      format: parsed.format,
+      deckProfession: parsed.deckProfession
+    };
+    for (const [slot, pairs] of Object.entries(parsed.sections)) {
+      const field = SLOT_FIELD[slot];
+      if (!field) continue;
+      result[field] = pairs
+        .filter((p) => byNo.has(p[0]))
+        .map((p) => ({ card: String(byNo.get(p[0])._id), quantity: p[1] }));
+    }
+
+    res.json({
+      success: true,
+      data: {
+        deck: result,
+        resolvedCards: nos.length - missing.length,
+        missingCards: missing,
+        totalCards: parsed.totalCards
+      }
+    });
+  } catch (error) {
+    console.error('解析卡组码错误:', error);
+    res.status(500).json({ message: '解析卡组码失败' });
+  }
+});
+
+// @route   GET /api/decks/borrowed
+// @desc    我借用的卡组（只读虚拟条目，供「我的卡组」聚合展示）
+// @access  Private
+router.get('/borrowed', protect, async (req, res) => {
+  try {
+    const data = await collectBorrowedDecks(req.user._id);
+    res.json({ success: true, data });
+  } catch (error) {
+    console.error('获取借用卡组错误:', error);
     res.status(500).json({ message: '服务器错误' });
   }
 });

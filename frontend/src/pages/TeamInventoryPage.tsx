@@ -19,12 +19,41 @@ import {
   COLOR_IDENTITY_MAP,
   getGameTypes,
   getRarityDisplay,
-  getRarityColor,
   getItemTypeDisplay,
   getBackgroundGradient,
 } from '@/lib/inventory-display'
 import { AddTeamInventoryDialog } from '@/components/inventory/AddTeamInventoryDialog'
 import { isRiftbound, hasMightToken, renderCardDescription } from '@/components/inventory/CardDescription'
+import { ConfirmDialog, type ConfirmConfig } from '@/components/common/ConfirmDialog'
+
+// 申请/记录列表复用的卡图缩略图（与卡册 3:4 展示一致）
+function ItemThumb({ item, className = '' }: { item: TeamInventoryItem | null; className?: string }) {
+  const gameTypes = getGameTypes(item?.gameType)
+  const displayGames = gameTypes.map(t => GAME_TYPE_MAP[t]).filter(Boolean)
+  const rarityDisplay = item ? getRarityDisplay(item) : ''
+  const rarityVariant = item?.rarity === 'UR' ? 'default' : item?.rarity === 'SR' ? 'secondary' : 'outline'
+  return (
+    <div className={`w-20 h-[106px] rounded-md overflow-hidden flex-shrink-0 bg-gradient-to-br ${getBackgroundGradient(item?.gameType)} relative border border-white/10 ${className}`}>
+      {item?.images && item.images.length > 0 ? (
+        <ProxiedCardImage src={item.images[0]} alt={item.itemName} className="object-contain" />
+      ) : (
+        <div className="w-full h-full flex items-center justify-center">
+          <span className="text-4xl opacity-25">🎴</span>
+        </div>
+      )}
+      {item?.rarity && (
+        <div className="absolute top-1 right-1">
+          <Badge variant={rarityVariant} className="text-[10px] px-1 py-0 leading-tight">{rarityDisplay}</Badge>
+        </div>
+      )}
+      {displayGames.length > 0 && (
+        <div className="absolute bottom-1 left-1">
+          <Badge className={`${displayGames[0].color} text-white text-[10px] px-1 py-0 leading-tight`}>{displayGames[0].name}</Badge>
+        </div>
+      )}
+    </div>
+  )
+}
 
 // 扩展类型定义
 interface InventoryData {
@@ -58,7 +87,23 @@ export function TeamInventoryPage() {
   const [borrowNote, setBorrowNote] = useState('')
   const [borrowReturnDate, setBorrowReturnDate] = useState('')
   const [detailItem, setDetailItem] = useState<TeamInventoryItem | null>(null)
+  const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig | null>(null)
+  const [confirmAction, setConfirmAction] = useState<(() => void) | null>(null)
   const queryClient = useQueryClient()
+
+  // 打开自定义确认弹窗
+  const openConfirm = (config: ConfirmConfig, action: () => void) => {
+    setConfirmConfig(config)
+    setConfirmAction(() => action)
+  }
+
+  // 确认执行：先关闭弹窗再执行动作
+  const handleConfirm = () => {
+    const action = confirmAction
+    setConfirmConfig(null)
+    setConfirmAction(null)
+    action?.()
+  }
 
   const { data: teamData } = useQuery({
     queryKey: ['team', teamId],
@@ -478,9 +523,12 @@ export function TeamInventoryPage() {
                       className="flex-1"
                       onClick={() => {
                         const recordId = (item as TeamInventoryItemExt).borrowRecordId || item._id
-                        if (confirm('确定要归还这个物品吗？')) {
-                          returnItemMutation.mutate(recordId)
-                        }
+                        openConfirm({
+                          title: '确认归还物品',
+                          description: `确定要归还「${item.itemName}」吗？归还后物品将从您的卡册中扣回。`,
+                          confirmText: '确认归还',
+                          variant: 'default',
+                        }, () => returnItemMutation.mutate(recordId))
                       }}
                       disabled={returnItemMutation.isPending}
                     >
@@ -494,9 +542,12 @@ export function TeamInventoryPage() {
                       variant="ghost"
                       className="text-destructive hover:text-destructive"
                       onClick={() => {
-                        if (window.confirm('确定要从战队库存移除此物品吗？此操作不可撤销。')) {
-                          removeMutation.mutate(item._id)
-                        }
+                        openConfirm({
+                          title: '移除战队库存物品',
+                          description: `确定要从战队库存移除「${item.itemName}」吗？此操作不可撤销。`,
+                          confirmText: '确认移除',
+                          variant: 'danger',
+                        }, () => removeMutation.mutate(item._id))
                       }}
                     >
                       <Trash2 className="w-4 h-4" />
@@ -530,13 +581,18 @@ export function TeamInventoryPage() {
             <CardContent className="p-4">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-start gap-3 flex-1">
-                  {request.item && (
-                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold ${getRarityColor(request.item.rarity)}`}>
-                      {request.item.itemType === 'card' ? 'C' : request.item.itemType === 'booster' ? 'B' : 'P'}
-                    </div>
-                  )}
+                  <ItemThumb item={request.item} />
                   <div className="flex-1 min-w-0">
-                    <h4 className="font-medium">{request.item?.itemName}</h4>
+                    <h4 className="font-medium">{request.item?.itemName || '未知物品'}</h4>
+                    <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                      {request.item?.rarity && (
+                        <Badge variant="outline" className="text-xs">{getRarityDisplay(request.item)}</Badge>
+                      )}
+                      {getGameTypes(request.item?.gameType).map((t, idx) => {
+                        const g = GAME_TYPE_MAP[t]
+                        return g ? <Badge key={idx} className={`${g.color} text-white text-xs`}>{g.name}</Badge> : null
+                      })}
+                    </div>
                     {request.item?.itemCode && (
                       <p className="text-xs text-muted-foreground">{request.item.itemCode}</p>
                     )}
@@ -553,8 +609,11 @@ export function TeamInventoryPage() {
                          request.status === 'approved' ? '已批准' : '已拒绝'}
                       </Badge>
                     </div>
+                    <div className="mt-2 text-xs text-muted-foreground">
+                      捐赠者：{(request.addedBy as any)?.username || '未知用户'}
+                    </div>
                     {request.requestDate && (
-                      <p className="text-xs mt-2 text-muted-foreground">
+                      <p className="text-xs mt-1 text-muted-foreground">
                         申请时间：{new Date(request.requestDate).toLocaleString()}
                       </p>
                     )}
@@ -572,9 +631,12 @@ export function TeamInventoryPage() {
                           size="sm"
                           variant="outline"
                           onClick={() => {
-                            if (window.confirm('确定要撤回这个捐赠申请吗？物品将退回给您。')) {
-                              withdrawMutation.mutate(request._id)
-                            }
+                            openConfirm({
+                              title: '撤回捐赠申请',
+                              description: `确定要撤回「${request.item?.itemName || '该物品'}」的捐赠申请吗？物品将退回给您。`,
+                              confirmText: '确认撤回',
+                              variant: 'warning',
+                            }, () => withdrawMutation.mutate(request._id))
                           }}
                           className="text-yellow-600 border-yellow-200 hover:border-yellow-300"
                           disabled={withdrawMutation.isPending}
@@ -591,9 +653,12 @@ export function TeamInventoryPage() {
                         <Button
                           size="sm"
                           onClick={() => {
-                            if (window.confirm('确定要批准这个捐赠申请吗？')) {
-                              handleDonationMutation.mutate({ requestId: request._id, action: 'approve' })
-                            }
+                            openConfirm({
+                              title: '批准捐赠申请',
+                              description: `确定批准「${request.item?.itemName || '该物品'}」的捐赠吗？批准后物品将入库。`,
+                              confirmText: '确认批准',
+                              variant: 'success',
+                            }, () => handleDonationMutation.mutate({ requestId: request._id, action: 'approve' }))
                           }}
                           className="bg-green-600 hover:bg-green-700"
                         >
@@ -604,9 +669,12 @@ export function TeamInventoryPage() {
                           size="sm"
                           variant="outline"
                           onClick={() => {
-                            if (window.confirm('确定要拒绝这个捐赠申请吗？物品将退回给申请者。')) {
-                              handleDonationMutation.mutate({ requestId: request._id, action: 'reject' })
-                            }
+                            openConfirm({
+                              title: '拒绝捐赠申请',
+                              description: `确定拒绝「${request.item?.itemName || '该物品'}」的捐赠吗？物品将退回给申请者。`,
+                              confirmText: '确认拒绝',
+                              variant: 'danger',
+                            }, () => handleDonationMutation.mutate({ requestId: request._id, action: 'reject' }))
                           }}
                           className="text-red-600 border-red-200 hover:border-red-300"
                         >
@@ -628,10 +696,10 @@ export function TeamInventoryPage() {
   const renderBorrowRequests = () => {
     if (!borrowRequests || borrowRequests.length === 0) {
       return (
-        <Card className="border-0 py-16" style={{ background: 'hsl(220 35% 12%)' }}>
+        <Card className="border-0 py-16">
           <CardContent className="text-center">
-            <Key className="w-16 h-16 mx-auto mb-4 opacity-30" style={{ color: 'hsl(220 40% 40%)' }} />
-            <p className="text-lg font-medium mb-2" style={{ color: 'hsl(220 30% 50%)' }}>暂无借用申请</p>
+            <Key className="w-16 h-16 mx-auto mb-4 opacity-30 text-muted-foreground" />
+            <p className="text-lg font-medium mb-2 text-muted-foreground">暂无借用申请</p>
           </CardContent>
         </Card>
       )
@@ -640,43 +708,51 @@ export function TeamInventoryPage() {
     return (
       <div className="space-y-4">
         {borrowRequests.map((request) => (
-          <Card key={request._id} className="border-0 shadow-xl" style={{ background: 'linear-gradient(135deg, hsl(220 35% 12%), hsl(220 30% 15%))' }}>
+          <Card key={request._id} className="border-0 shadow-sm">
             <CardContent className="p-4">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-start gap-3 flex-1">
-                  {request.item && (
-                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold ${getRarityColor(request.item.rarity)}`}>
-                      {request.item.itemType === 'card' ? 'C' : request.item.itemType === 'booster' ? 'B' : 'P'}
-                    </div>
-                  )}
+                  <ItemThumb item={request.item} />
                   <div className="flex-1 min-w-0">
-                    <h4 className="font-medium text-white">{request.itemName}</h4>
+                    <h4 className="font-medium">{request.itemName}</h4>
+                    <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                      {request.item?.rarity && (
+                        <Badge variant="outline" className="text-xs">{getRarityDisplay(request.item)}</Badge>
+                      )}
+                      {getGameTypes(request.item?.gameType).map((t, idx) => {
+                        const g = GAME_TYPE_MAP[t]
+                        return g ? <Badge key={idx} className={`${g.color} text-white text-xs`}>{g.name}</Badge> : null
+                      })}
+                      {request.item?.itemCode && (
+                        <span className="text-xs text-muted-foreground">{request.item.itemCode}</span>
+                      )}
+                    </div>
                     {request.note && (
-                      <p className="text-sm text-muted-foreground mt-1" style={{ color: 'hsl(220 30% 50%)' }}>{request.note}</p>
+                      <p className="text-sm text-muted-foreground mt-1">{request.note}</p>
                     )}
                     <div className="flex items-center gap-2 mt-2 flex-wrap">
-                      <Badge variant="outline" className="text-xs" style={{ borderColor: 'hsl(220 40% 30%)', color: 'hsl(220 30% 60%)' }}>
+                      <Badge variant="outline" className="text-xs">
                         数量：{request.quantity}
                       </Badge>
                       <Badge className={`text-xs ${
-                        request.status === 'pending' ? 'bg-yellow-500/20 text-yellow-400' :
-                        request.status === 'approved' ? 'bg-green-500/20 text-green-400' :
-                        'bg-red-500/20 text-red-400'
+                        request.status === 'pending' ? 'bg-yellow-500/20 text-yellow-600' :
+                        request.status === 'approved' ? 'bg-green-500/20 text-green-600' :
+                        'bg-red-500/20 text-red-600'
                       }`}>
                         {request.status === 'pending' ? '待审批' :
                          request.status === 'approved' ? '已批准' : '已拒绝'}
                       </Badge>
                       {request.requestDate && (
-                        <p className="text-xs mt-2" style={{ color: 'hsl(220 30% 50%)' }}>
+                        <p className="text-xs mt-2 text-muted-foreground">
                           申请时间：{new Date(request.requestDate).toLocaleString()}
                         </p>
                       )}
                     </div>
-                    <div className="mt-2 text-xs" style={{ color: 'hsl(220 30% 50%)' }}>
+                    <div className="mt-2 text-xs text-muted-foreground">
                       申请人：{request.requestedBy?.username || '未知用户'}
                     </div>
                     {request.returnDate && (
-                      <div className="text-xs mt-1" style={{ color: 'hsl(220 30% 50%)' }}>
+                      <div className="text-xs mt-1 text-muted-foreground">
                         预计归还：{new Date(request.returnDate).toLocaleDateString()}
                       </div>
                     )}
@@ -688,9 +764,12 @@ export function TeamInventoryPage() {
                     <Button
                       size="sm"
                       onClick={() => {
-                        if (window.confirm('确定要批准这个借用申请吗？')) {
-                          handleBorrowRequestMutation.mutate({ requestId: request._id, action: 'approve' })
-                        }
+                        openConfirm({
+                          title: '批准借用申请',
+                          description: `确定批准「${request.itemName}」的借用申请吗？批准后物品将借出并加入借用人卡册。`,
+                          confirmText: '确认批准',
+                          variant: 'success',
+                        }, () => handleBorrowRequestMutation.mutate({ requestId: request._id, action: 'approve' }))
                       }}
                       className="bg-green-600 hover:bg-green-700"
                     >
@@ -701,9 +780,12 @@ export function TeamInventoryPage() {
                       size="sm"
                       variant="outline"
                       onClick={() => {
-                        if (window.confirm('确定要拒绝这个借用申请吗？')) {
-                          handleBorrowRequestMutation.mutate({ requestId: request._id, action: 'reject' })
-                        }
+                        openConfirm({
+                          title: '拒绝借用申请',
+                          description: `确定拒绝「${request.itemName}」的借用申请吗？`,
+                          confirmText: '确认拒绝',
+                          variant: 'danger',
+                        }, () => handleBorrowRequestMutation.mutate({ requestId: request._id, action: 'reject' }))
                       }}
                       className="text-red-500 border-red-500 hover:border-red-600"
                     >
@@ -723,10 +805,10 @@ export function TeamInventoryPage() {
   const renderBorrowRecords = () => {
     if (!borrowRecords || borrowRecords.length === 0) {
       return (
-        <Card className="border-0 py-16" style={{ background: 'hsl(220 35% 12%)' }}>
+        <Card className="border-0 py-16">
           <CardContent className="text-center">
-            <Clock className="w-16 h-16 mx-auto mb-4 opacity-30" style={{ color: 'hsl(220 40% 40%)' }} />
-            <p className="text-lg font-medium mb-2" style={{ color: 'hsl(220 30% 50%)' }}>暂无借用记录</p>
+            <Clock className="w-16 h-16 mx-auto mb-4 opacity-30 text-muted-foreground" />
+            <p className="text-lg font-medium mb-2 text-muted-foreground">暂无借用记录</p>
           </CardContent>
         </Card>
       )
@@ -735,46 +817,54 @@ export function TeamInventoryPage() {
     return (
       <div className="space-y-4">
         {borrowRecords.map((record) => (
-          <Card key={record._id} className="border-0 shadow-xl" style={{ background: 'linear-gradient(135deg, hsl(220 35% 12%), hsl(220 30% 15%))' }}>
+          <Card key={record._id} className="border-0 shadow-sm">
             <CardContent className="p-4">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-start gap-3 flex-1">
-                  {record.item && (
-                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold ${getRarityColor(record.item.rarity)}`}>
-                      {record.item.itemType === 'card' ? 'C' : record.item.itemType === 'booster' ? 'B' : 'P'}
-                    </div>
-                  )}
+                  <ItemThumb item={record.item} />
                   <div className="flex-1 min-w-0">
-                    <h4 className="font-medium text-white">{record.itemName}</h4>
+                    <h4 className="font-medium">{record.itemName}</h4>
+                    <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                      {record.item?.rarity && (
+                        <Badge variant="outline" className="text-xs">{getRarityDisplay(record.item)}</Badge>
+                      )}
+                      {getGameTypes(record.item?.gameType).map((t, idx) => {
+                        const g = GAME_TYPE_MAP[t]
+                        return g ? <Badge key={idx} className={`${g.color} text-white text-xs`}>{g.name}</Badge> : null
+                      })}
+                      {record.item?.itemCode && (
+                        <span className="text-xs text-muted-foreground">{record.item.itemCode}</span>
+                      )}
+                    </div>
                     {record.note && (
-                      <p className="text-sm text-muted-foreground mt-1" style={{ color: 'hsl(220 30% 50%)' }}>{record.note}</p>
+                      <p className="text-sm text-muted-foreground mt-1">{record.note}</p>
                     )}
                     <div className="flex items-center gap-2 mt-2 flex-wrap">
-                      <Badge variant="outline" className="text-xs" style={{ borderColor: 'hsl(220 40% 30%)', color: 'hsl(220 30% 60%)' }}>
+                      <Badge variant="outline" className="text-xs">
                         数量：{record.quantity}
                       </Badge>
                       <Badge className={`text-xs ${
-                        record.status === 'borrowed' ? 'bg-yellow-500/20 text-yellow-400' :
-                        record.status === 'returned' ? 'bg-green-500/20 text-green-400' :
-                        'bg-gray-500/20 text-gray-400'
+                        record.status === 'borrowed' ? 'bg-yellow-500/20 text-yellow-600' :
+                        record.status === 'returned' ? 'bg-green-500/20 text-green-600' :
+                        'bg-gray-500/20 text-gray-600'
                       }`}>
                         {record.status === 'borrowed' ? '借用中' :
                          record.status === 'returned' ? '已归还' : record.status}
                       </Badge>
                     </div>
-                    <div className="mt-2 text-xs" style={{ color: 'hsl(220 30% 50%)' }}>
+                    <div className="mt-2 text-xs text-muted-foreground">
                       借用人：{record.borrowedBy?.username || '未知用户'}
                     </div>
-                    <div className="text-xs mt-1" style={{ color: 'hsl(220 30% 50%)' }}>
+                    <div className="text-xs mt-1 text-muted-foreground">
                       借用时间：{new Date(record.borrowedAt).toLocaleString()}
                     </div>
                     {record.returnDate && (
-                      <div className="text-xs mt-1" style={{ color: 'hsl(220 30% 50%)' }}>
+                      <div className="text-xs mt-1 text-muted-foreground">
                         预计归还：{new Date(record.returnDate).toLocaleDateString()}
                       </div>
                     )}
                     {record.returnedAt && (
-                      <div className="text-xs mt-1" style={{ color: 'hsl(140 40% 60%)' }}>
+                      <div className="text-xs mt-1 text-green-600">
                         实际归还：{new Date(record.returnedAt).toLocaleString()}
                       </div>
                     )}
@@ -786,9 +876,12 @@ export function TeamInventoryPage() {
                   <Button
                     size="sm"
                     onClick={() => {
-                      if (window.confirm('确定要归还这个物品吗？')) {
-                        returnItemFromRecordMutation.mutate(record._id)
-                      }
+                      openConfirm({
+                        title: '确认归还物品',
+                        description: `确定要归还「${record.itemName}」吗？归还后物品将从您的卡册中扣回。`,
+                        confirmText: '确认归还',
+                        variant: 'default',
+                      }, () => returnItemFromRecordMutation.mutate(record._id))
                     }}
                     className="bg-blue-600 hover:bg-blue-700"
                   >
@@ -1089,6 +1182,20 @@ export function TeamInventoryPage() {
             </div>
           </DialogContent>
         </Dialog>
+      )}
+
+      {/* 通用确认弹窗：替换浏览器原生 confirm */}
+      {confirmConfig && (
+        <ConfirmDialog
+          open={!!confirmConfig}
+          onOpenChange={(open) => { if (!open) { setConfirmConfig(null); setConfirmAction(null) } }}
+          onConfirm={handleConfirm}
+          title={confirmConfig.title}
+          description={confirmConfig.description}
+          confirmText={confirmConfig.confirmText}
+          cancelText={confirmConfig.cancelText}
+          variant={confirmConfig.variant}
+        />
       )}
     </div>
   )

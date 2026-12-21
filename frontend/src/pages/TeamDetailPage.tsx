@@ -1,5 +1,6 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import { useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -7,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
-import { ArrowLeft, Users, Crown, X, Search, Send, Boxes, Edit2, Check, UserPlus, Coins, Clock, DollarSign, PlusCircle, Gift, Key, MessageSquare, UsersRound, Briefcase, Edit, UserX, FileText, Download, Layers } from 'lucide-react';
+import { ArrowLeft, Users, Crown, X, Search, Send, Boxes, Edit2, Check, UserPlus, Coins, Clock, DollarSign, PlusCircle, Gift, Key, MessageSquare, UsersRound, Briefcase, Edit, UserX, FileText, Download, Layers, Store } from 'lucide-react';
 import { teamService, teamInventoryService, shopService, Team, DonationRecord, InvestmentRecord } from '@/services/api'
 import { SigningManagementDialog } from '@/components/teams/SigningManagementDialog'
 import { SignPlayerDialog } from '@/components/teams/SignPlayerDialog'
@@ -16,13 +17,19 @@ import { SignTeamDialog } from '@/components/shops/SignTeamDialog'
 import { TeamFormDialog } from '@/components/teams/TeamFormDialog'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
+import { ProxiedCardImage } from '@/components/ProxiedCardImage'
+import { GAME_TYPE_MAP, getGameTypes, getRarityDisplay, getBackgroundGradient } from '@/lib/inventory-display'
 
 export function TeamDetailPage() {
+  const confirm = useConfirm()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { user, setUser } = useAuth()
   const [inviteEmail, setInviteEmail] = useState('')
-  const [activeTab, setActiveTab] = useState<'members' | 'requests' | 'invites' | 'inventory' | 'decks' | 'donations' | 'funds' | 'borrowRecords' | 'signing'>('members');
+  const [activeTab, setActiveTab] = useState<'members' | 'requests' | 'invites' | 'inventory' | 'decks' | 'donations' | 'funds' | 'borrowRecords' | 'signing'>(
+    (searchParams.get('tab') as any) || 'members'
+  );
   const [activeRequestTab, setActiveRequestTab] = useState<'join' | 'donation' | 'borrow'>('join')
   const [showDonateDialog, setShowDonateDialog] = useState(false)
   const [donateAmount, setDonateAmount] = useState('')
@@ -63,9 +70,52 @@ export function TeamDetailPage() {
     enabled: !!id && activeTab === 'signing',
   });
 
+  const { data: pendingSignData, refetch: refetchPendingSign } = useQuery({
+    queryKey: ['team-pending-sign-requests', id],
+    queryFn: () => teamService.getPendingSignRequests(id!),
+    enabled: !!id && activeTab === 'signing',
+  });
+
   const signedPlayers = signedPlayersData?.data || [];
   const sponsors = sponsorsData?.data || [];
   const signedShops = signedShopsData?.data || [];
+  const pendingSignRequests = pendingSignData?.data || [];
+
+  // 审批店铺签约申请
+  const approveSignMutation = useMutation({
+    mutationFn: ({ shopId }: { shopId: string }) => teamService.approveSignRequest(shopId, id!),
+    onSuccess: () => {
+      toast.success('已同意签约，合作正式生效')
+      refetchPendingSign(); refetchSignedShops(); refetchSignedPlayers();
+    },
+    onError: (error: any) => toast.error(error?.response?.data?.message || '操作失败'),
+  })
+  const rejectSignMutation = useMutation({
+    mutationFn: ({ shopId, reason }: { shopId: string; reason?: string }) => teamService.rejectSignRequest(shopId, id!, reason),
+    onSuccess: () => {
+      toast.success('已拒绝签约申请')
+      refetchPendingSign();
+    },
+    onError: (error: any) => toast.error(error?.response?.data?.message || '操作失败'),
+  })
+  // 审批店铺续签申请
+  const approveRenewalMutation = useMutation({
+    mutationFn: ({ shopId }: { shopId: string }) => teamService.approveRenewalRequest(shopId, id!),
+    onSuccess: () => {
+      toast.success('已同意续签，合同期限已延长')
+      refetchPendingSign(); refetchSignedShops();
+    },
+    onError: (error: any) => toast.error(error?.response?.data?.message || '操作失败'),
+  })
+  const rejectRenewalMutation = useMutation({
+    mutationFn: ({ shopId, reason }: { shopId: string; reason?: string }) => teamService.rejectRenewalRequest(shopId, id!, reason),
+    onSuccess: () => {
+      toast.success('已拒绝续签申请')
+      refetchPendingSign();
+    },
+    onError: (error: any) => toast.error(error?.response?.data?.message || '操作失败'),
+  })
+  const [rejectReasonMap, setRejectReasonMap] = useState<Record<string, string>>({})
 
   // 删除签约选手突变
   const releasePlayerMutation = useMutation({
@@ -496,8 +546,8 @@ export function TeamDetailPage() {
               variant="outline" 
               size="sm" 
               className="text-red-500"
-              onClick={() => {
-                if (window.confirm('确定要退出战队吗？')) {
+              onClick={async () => {
+                if (await confirm('确定要退出战队吗？')) {
                   leaveTeamMutation.mutate();
                 }
               }}
@@ -1090,28 +1140,51 @@ export function TeamDetailPage() {
               {(donationsData?.data || []).map((donation: DonationRecord) => {
                 const donor = typeof donation.donor === 'object' ? donation.donor : { username: '未知用户' }
                 const isPointsDonation = donation.type === 'points'
+                const itemObj = typeof donation.item === 'object' ? donation.item : null
+                const itemName = donation.itemName || itemObj?.itemName || itemObj?.name || '物品'
+                const itemImage = itemObj?.images?.[0]
+                const itemGames = getGameTypes(itemObj?.gameType).map(t => GAME_TYPE_MAP[t]).filter(Boolean)
                 return (
                   <Card key={donation._id || String(Math.random())}>
                     <CardContent className="p-4">
-                      <div className="flex items-start justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className={`w-12 h-12 rounded-full flex items-center justify-center ${
-                            isPointsDonation ? 'bg-primary/10' : 'bg-emerald-100'
-                          }`}>
-                            {isPointsDonation ? (
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          {isPointsDonation ? (
+                            <div className="w-12 h-12 rounded-full flex items-center justify-center bg-primary/10 flex-shrink-0">
                               <Coins className="w-6 h-6 text-primary" />
-                            ) : (
+                            </div>
+                          ) : itemImage ? (
+                            <div className={`w-14 h-[74px] rounded-md overflow-hidden flex-shrink-0 bg-gradient-to-br ${getBackgroundGradient(itemObj?.gameType)} border border-border`}>
+                              <ProxiedCardImage src={itemImage} alt={itemName} className="object-contain" />
+                            </div>
+                          ) : (
+                            <div className="w-14 h-[74px] rounded-md flex items-center justify-center bg-emerald-100 flex-shrink-0">
                               <Gift className="w-6 h-6 text-emerald-600" />
-                            )}
-                          </div>
-                          <div>
-                            <h4 className="font-medium flex items-center gap-2">
-                              {donor.username}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <h4 className="font-medium flex items-center gap-2 flex-wrap">
+                              <span className="truncate">{donor.username}</span>
                               <Badge variant="outline" className={isPointsDonation ? '' : 'bg-emerald-50'}>
                                 {isPointsDonation ? '积分' : '物品'}
                               </Badge>
                             </h4>
-                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                            {!isPointsDonation && (
+                              <>
+                                <div className="font-medium text-emerald-700 mt-0.5 truncate" title={itemName}>
+                                  {itemName}
+                                </div>
+                                <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                                  {itemObj?.rarity && (
+                                    <Badge variant="outline" className="text-xs">{getRarityDisplay(itemObj)}</Badge>
+                                  )}
+                                  {itemGames.map((g, idx) => (
+                                    <Badge key={idx} className={`${g.color} text-white text-xs`}>{g.name}</Badge>
+                                  ))}
+                                </div>
+                              </>
+                            )}
+                            <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
                               <Clock className="w-4 h-4" />
                               {new Date(donation.donatedAt).toLocaleString('zh-CN')}
                             </div>
@@ -1122,7 +1195,7 @@ export function TeamDetailPage() {
                             )}
                           </div>
                         </div>
-                        <div className="text-right">
+                        <div className="text-right flex-shrink-0">
                           {isPointsDonation ? (
                             <>
                               <div className="text-2xl font-bold text-primary">
@@ -1132,13 +1205,10 @@ export function TeamDetailPage() {
                             </>
                           ) : (
                             <>
-                              <div className="text-lg font-medium text-emerald-700">
-                                {donation.itemName || 
-                                 (typeof donation.item === 'object' ? donation.item.name : '物品')}
-                              </div>
-                              <div className="text-sm text-muted-foreground">
+                              <div className="text-2xl font-bold text-emerald-700">
                                 x{donation.quantity || 1}
                               </div>
+                              <p className="text-sm text-muted-foreground">数量</p>
                             </>
                           )}
                         </div>
@@ -1355,7 +1425,15 @@ export function TeamDetailPage() {
       {activeTab === 'signing' && isOwner && (
         <div className="space-y-6">
           {/* 统计卡片 */}
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">待审批申请</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-orange-600">{pendingSignRequests.length}</div>
+              </CardContent>
+            </Card>
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">签约选手</CardTitle>
@@ -1381,6 +1459,123 @@ export function TeamDetailPage() {
               </CardContent>
             </Card>
           </div>
+
+          {/* 待审批的店铺签约申请 */}
+          <Card>
+            <CardHeader>
+              <CardTitle>待审批的签约申请</CardTitle>
+              <CardDescription>店铺发起的签约与续签申请，需战队同意后生效</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {pendingSignRequests.length === 0 ? (
+                <div className="text-center py-6">
+                  <Briefcase className="w-10 h-10 mx-auto mb-2 text-muted-foreground opacity-50" />
+                  <p className="text-muted-foreground">暂无待审批的签约申请</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {pendingSignRequests.map((req: any) => {
+                    const isRenewal = req.kind === 'renewal'
+                    return (
+                    <div key={req._id} className="p-4 border rounded-lg space-y-3">
+                      <div className="flex items-start justify-between gap-2 flex-wrap">
+                        <div>
+                          <h4 className="font-medium flex items-center gap-2">
+                            <Store className="w-4 h-4" />
+                            {req.shopName}
+                          </h4>
+                          <p className="text-sm text-muted-foreground mt-1">
+                            {isRenewal ? (
+                              <>
+                                续约期限：<span className="font-medium text-blue-600">{req.renewalDays} 天</span> ·
+                                当前到期日：{req.contractEnd ? new Date(req.contractEnd).toLocaleDateString() : '-'} ·
+                                申请时间：{req.renewalRequestedAt ? new Date(req.renewalRequestedAt).toLocaleDateString() : '-'}
+                              </>
+                            ) : (
+                              <>
+                                赞助金额：¥{(req.sponsorshipAmount || 0).toLocaleString()} ·
+                                类型：{({ cash: '现金', product: '产品', service: '服务', mixed: '混合' } as Record<string, string>)[req.sponsorshipType] || req.sponsorshipType} ·
+                                申请时间：{req.signedDate ? new Date(req.signedDate).toLocaleDateString() : '-'}
+                              </>
+                            )}
+                          </p>
+                        </div>
+                        <Badge className={isRenewal ? 'bg-blue-100 text-blue-800' : 'bg-orange-100 text-orange-800'}>
+                          {isRenewal ? '待审批续签' : '待审批'}
+                        </Badge>
+                      </div>
+                      {isRenewal && (
+                        <p className="text-sm text-blue-700 bg-blue-50 border border-blue-200 rounded p-2">
+                          同意后将按选定续约期限（{req.renewalDays} 天）从当前到期日直接延长合同期限。
+                        </p>
+                      )}
+                      {req.contractDocument && (
+                        <div className="flex items-center gap-2 text-sm">
+                          <FileText className="w-4 h-4 text-blue-600" />
+                          <span className="text-blue-700">合约：{req.contractFileName || req.contractDocument.replace(/^private:/, '').split('/').pop()}</span>
+                          <Button
+                            variant="link"
+                            size="sm"
+                            className="h-auto p-0 text-blue-600"
+                            onClick={async () => {
+                              try {
+                                const res = await teamService.downloadTeamContract(id!, req.shopId)
+                                const url = window.URL.createObjectURL(new Blob([res.data]))
+                                const link = document.createElement('a')
+                                link.href = url
+                                link.setAttribute('download', req.contractFileName || 'contract.pdf')
+                                document.body.appendChild(link)
+                                link.click()
+                                link.remove()
+                                window.URL.revokeObjectURL(url)
+                              } catch (e: any) {
+                                toast.error(e?.response?.data?.message || '合约下载失败')
+                              }
+                            }}
+                          >
+                            下载
+                          </Button>
+                        </div>
+                      )}
+                      {req.benefits && <p className="text-sm text-muted-foreground">权益：{req.benefits}</p>}
+                      {req.notes && <p className="text-sm text-muted-foreground">备注：{req.notes}</p>}
+                      <div className="flex items-center gap-2 flex-wrap pt-1">
+                        <Input
+                          className="max-w-[240px] h-9"
+                          placeholder="拒绝原因（可选）"
+                          value={rejectReasonMap[req._id] || ''}
+                          onChange={(e) => setRejectReasonMap(prev => ({ ...prev, [req._id]: e.target.value }))}
+                        />
+                        <Button
+                          size="sm"
+                          disabled={approveSignMutation.isPending || approveRenewalMutation.isPending}
+                          onClick={() => isRenewal
+                            ? approveRenewalMutation.mutate({ shopId: req.shopId })
+                            : approveSignMutation.mutate({ shopId: req.shopId })}
+                        >
+                          <Check className="w-4 h-4 mr-1" />
+                          {isRenewal ? '同意续签' : '同意签约'}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-red-500"
+                          disabled={rejectSignMutation.isPending || rejectRenewalMutation.isPending}
+                          onClick={() => isRenewal
+                            ? rejectRenewalMutation.mutate({ shopId: req.shopId, reason: rejectReasonMap[req._id] })
+                            : rejectSignMutation.mutate({ shopId: req.shopId, reason: rejectReasonMap[req._id] })}
+                        >
+                          <X className="w-4 h-4 mr-1" />
+                          拒绝
+                        </Button>
+                      </div>
+                    </div>
+                    )
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           {/* 签约选手部分 */}
           <Card>
@@ -1439,8 +1634,8 @@ export function TeamDetailPage() {
                               variant="outline"
                               size="sm"
                               className="text-red-500 hover:text-red-600"
-                              onClick={() => {
-                                if (window.confirm('确定要解约该选手吗？')) {
+                              onClick={async () => {
+                                if (await confirm('确定要解约该选手吗？')) {
                                   releasePlayerMutation.mutate(player._id);
                                 }
                               }}
@@ -1504,8 +1699,8 @@ export function TeamDetailPage() {
                           variant="outline"
                           size="sm"
                           className="text-red-500 hover:text-red-600"
-                          onClick={() => {
-                            if (window.confirm('确定要移除该赞助商吗？')) {
+                          onClick={async () => {
+                            if (await confirm('确定要移除该赞助商吗？')) {
                               removeSponsorMutation.mutate(sponsor._id);
                             }
                           }}
@@ -1572,8 +1767,8 @@ export function TeamDetailPage() {
                                 variant="outline"
                                 size="sm"
                                 className="text-red-500 hover:text-red-600"
-                                onClick={() => {
-                                  if (window.confirm('确定要终止该店铺的签约吗？')) {
+                                onClick={async () => {
+                                  if (await confirm('确定要终止该店铺的签约吗？')) {
                                     terminateShopSigningMutation.mutate(shopSigning.shop?._id);
                                   }
                                 }}

@@ -9,16 +9,19 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
-import { Search, Grid3X3, List, Edit, SlidersHorizontal, Eye, EyeOff, Trash2, AlertTriangle, Store } from 'lucide-react'
+import { Search, Grid3X3, List, Edit, SlidersHorizontal, Eye, EyeOff, Trash2, AlertTriangle, Store, ScanLine } from 'lucide-react'
 import { inventoryService, InventoryItem } from '@/services/inventory'
 import { deckService, tradeService } from '@/services/api'
 import { formatCurrency } from '@/lib/utils'
-import { isGameVisible } from '@/config/features'
+import { canUseInventoryRecognition, canViewGameType, isAdminRole } from '@/config/features'
+import { useAuth } from '@/contexts/AuthContext'
 import { toast } from 'sonner'
 import { InventoryFilterDialog } from '@/components/inventory/InventoryFilterDialog'
 import { UserInventoryEditDialog } from '@/components/inventory/UserInventoryEditDialog'
 import { InventoryViewRequestDialog } from '@/components/inventory/InventoryViewRequestDialog'
 import { QuickListDialog } from '@/components/inventory/QuickListDialog'
+import { CardRecognitionDialog } from '@/components/recognition/CardRecognitionDialog'
+import { type RecognizedCandidate } from '@/services/recognition'
 import { hasMightToken, isRiftbound, renderCardDescription } from '@/components/inventory/CardDescription'
 import {
   GAME_TYPES,
@@ -45,6 +48,7 @@ interface FilterState {
   profession: string[];
   setName: string;
   rarityCode: string[];
+  manaCost: string[];
 }
 
 // 展示映射与格式化统一来自 @/lib/inventory-display，与战队库存/捐赠对话框共用一套。
@@ -52,6 +56,11 @@ interface FilterState {
 const getRarityDisplayForItem = (item: InventoryItem) => getRarityDisplay(item)
 
 export function InventoryPage() {
+  const { user } = useAuth()
+  const canUseRecognition = canUseInventoryRecognition(user?.role)
+  const isAdmin = isAdminRole(user?.role)
+  // 「物料」为管理员专属品类，仅管理员看到入口
+  const visibleGameTypes = GAME_TYPES.filter(game => canViewGameType(game.id, user?.role))
   const [searchParams] = useSearchParams()
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [searchTerm, setSearchTerm] = useState('')
@@ -72,6 +81,7 @@ export function InventoryPage() {
     colorIdentity: [],
     profession: [],
     setName: '',
+    manaCost: [],
   })
   const [page, setPage] = useState(1)
   const [sortBy, setSortBy] = useState<'userQuantity' | 'userValue' | 'runeCardInfo.cardNumber' | 'createdAt'>('createdAt')
@@ -84,6 +94,12 @@ export function InventoryPage() {
   const [pendingUpdates, setPendingUpdates] = useState<Record<string, number>>({})
   const [pendingItemIds, setPendingItemIds] = useState<Set<string>>(new Set())
   const [detailItem, setDetailItem] = useState<InventoryItem | null>(null)
+  // 图片识别：以图搜卡 / 拍照入库
+  const [recognitionMode, setRecognitionMode] = useState<'search' | 'add' | null>(null)
+  const [addCandidate, setAddCandidate] = useState<RecognizedCandidate | null>(null)
+  const [addQuantity, setAddQuantity] = useState('1')
+  const [addCurrentQuantity, setAddCurrentQuantity] = useState(0)
+  const [adding, setAdding] = useState(false)
 
   // Debounced search
   useEffect(() => {
@@ -93,6 +109,11 @@ export function InventoryPage() {
     }, 300)
     return () => clearTimeout(timer)
   }, [searchTerm])
+
+  // 普通玩家即使从 URL 参数带入物料品类，也回退到「全部游戏」
+  useEffect(() => {
+    if (!isAdmin && selectedGame === 'material') setSelectedGame('')
+  }, [isAdmin, selectedGame])
 
   // 筛选条件变化时回到第一页，避免末页收紧筛选后显示空列表
   useEffect(() => {
@@ -114,6 +135,7 @@ export function InventoryPage() {
         colorIdentity: [],
         profession: [],
         setName: '',
+        manaCost: [],
       })
     }
   }, [selectedGame])
@@ -143,6 +165,7 @@ export function InventoryPage() {
     JSON.stringify(filters.cardProperty),
     JSON.stringify(filters.colorIdentity),
     JSON.stringify(filters.profession),
+    JSON.stringify(filters.manaCost),
     showZeroQuantity,
     sortBy,
     sortOrder,
@@ -166,6 +189,7 @@ export function InventoryPage() {
       cardProperty: filters.cardProperty.length > 0 ? filters.cardProperty.join(',') : undefined,
       colorIdentity: filters.colorIdentity.length > 0 ? filters.colorIdentity.join(',') : undefined,
       profession: filters.profession.length > 0 ? filters.profession.join(',') : undefined,
+      manaCost: filters.manaCost.length > 0 ? filters.manaCost.join(',') : undefined,
       showZeroQuantity: showZeroQuantity ? 'true' : 'false',
       sort: sortBy,
       order: sortOrder,
@@ -273,6 +297,66 @@ export function InventoryPage() {
     updateQuantityMutation.mutate({ itemId, quantity: newQuantity })
   }
 
+  // ===== 图片识别：以图搜卡 / 拍照入库（暂仅管理员可用） =====
+  const openRecognition = (mode: 'search' | 'add') => {
+    if (!canUseRecognition) {
+      toast.error('以图搜卡/拍照入库暂未开放')
+      return
+    }
+    setRecognitionMode(mode)
+  }
+
+  const handleRecognitionConfirm = (picked: RecognizedCandidate[]) => {
+    if (!canUseRecognition) {
+      toast.error('以图搜卡/拍照入库暂未开放')
+      setRecognitionMode(null)
+      return
+    }
+    const first = picked[0]
+    if (!first) return
+    if (recognitionMode === 'search') {
+      // 以图搜卡：把识别到的卡名填入搜索框并切到对应 IP，定位到该卡
+      setSearchTerm(first.itemName)
+      setSelectedGame(first.gameType?.[0] || '')
+      setPage(1)
+      toast.success(`已定位到：${first.itemName}`)
+    } else if (recognitionMode === 'add') {
+      // 拍照入库：读取当前库存仅用于展示，输入框填写的是本次新增数量
+      if (!first.inventoryId) {
+        toast.error('该卡无法直接入库，请手动搜索添加')
+        return
+      }
+      const existing = (inventoryData?.data || []).find(
+        (it: InventoryItem) => (it._id?.toString() || String(it.id)) === first.inventoryId
+      )
+      const current = existing
+        ? (pendingUpdates[first.inventoryId] ?? existing.userQuantity ?? existing.quantity ?? 0)
+        : 0
+      setAddCandidate(first)
+      setAddCurrentQuantity(current)
+      setAddQuantity('1')
+    }
+  }
+
+  const handleAddFromRecognition = async () => {
+    if (!addCandidate?.inventoryId) return
+    const qty = Number(addQuantity)
+    if (!Number.isInteger(qty) || qty <= 0) { toast.error('新增数量必须为正整数'); return }
+    setAdding(true)
+    try {
+      const result = await inventoryService.incrementUserInventory(addCandidate.inventoryId, qty)
+      const total = result?.data?.quantity ?? addCurrentQuantity + qty
+      toast.success(`「${addCandidate.itemName}」新增 ${qty} 张，当前库存 ${total} 张`)
+      queryClient.invalidateQueries({ queryKey: ['inventory'] })
+      queryClient.invalidateQueries({ queryKey: ['inventoryStats'] })
+      setAddCandidate(null)
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || '入库失败')
+    } finally {
+      setAdding(false)
+    }
+  }
+
   // 卡册中实际剩余数量：卡组构筑与星网挂单在创建时已从此数量中扣减
   const getRemainingQuantity = (item: InventoryItem) => {
     const itemId = item._id?.toString() || String(item.id)
@@ -295,11 +379,11 @@ export function InventoryPage() {
     setQuickListOpen(true)
   }
 
-  // 防御性过滤暂时隐藏的游戏 IP（后端列表接口已默认过滤）
+  // 防御性过滤隐藏 IP 与管理员专属品类（后端列表接口已默认过滤）
   const items: InventoryItem[] = (inventoryData?.data || []).filter((item: InventoryItem) =>
     Array.isArray(item.gameType)
-      ? item.gameType.some(g => isGameVisible(g))
-      : isGameVisible(item.gameType)
+      ? item.gameType.some(g => canViewGameType(g, user?.role))
+      : canViewGameType(item.gameType, user?.role)
   )
   const stats = statsData?.data
 
@@ -404,7 +488,7 @@ export function InventoryPage() {
         >
           全部游戏
         </Button>
-        {GAME_TYPES.map((game) => (
+        {visibleGameTypes.map((game) => (
           <Button
             key={game.id}
             variant={selectedGame === game.id ? 'default' : 'outline'}
@@ -416,6 +500,28 @@ export function InventoryPage() {
           </Button>
         ))}
         <div className="flex-1" />
+        {canUseRecognition && (
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => openRecognition('search')}
+              className="border-emerald-500/50 text-emerald-600 hover:bg-emerald-50"
+            >
+              <ScanLine className="w-4 h-4 mr-1" />
+              以图搜卡
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => openRecognition('add')}
+              className="border-purple-500/50 text-purple-600 hover:bg-purple-50"
+            >
+              <ScanLine className="w-4 h-4 mr-1" />
+              拍照入库
+            </Button>
+          </>
+        )}
         <Button
           variant={showZeroQuantity ? 'default' : 'outline'}
           size="sm"
@@ -445,6 +551,7 @@ export function InventoryPage() {
               onFilter={setFilters} 
               currentFilters={filters}
               selectedGame={selectedGame}
+              isAdmin={isAdmin}
             />
             <div className="flex items-center gap-2">
               <Select
@@ -496,7 +603,7 @@ export function InventoryPage() {
           </div>
 
           {/* Active filters */}
-          {(filters.rarity.length > 0 || filters.rarityCode.length > 0 || filters.setName || filters.itemType.length > 0 || filters.profession.length > 0 || filters.priceMin || filters.priceMax) && (
+          {(filters.rarity.length > 0 || filters.rarityCode.length > 0 || filters.setName || filters.itemType.length > 0 || filters.profession.length > 0 || filters.manaCost.length > 0 || filters.priceMin || filters.priceMax) && (
             <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t">
               <Badge variant="outline" className="flex items-center gap-1">
                 <SlidersHorizontal className="w-3 h-3" />
@@ -519,6 +626,9 @@ export function InventoryPage() {
               ))}
               {filters.profession.map(p => (
                 <Badge key={p} variant="secondary">职业/联动: {p}</Badge>
+              ))}
+              {filters.manaCost.map(c => (
+                <Badge key={c} variant="secondary">费用: {c === 'unspecified' ? '未标注' : `${c} 费`}</Badge>
               ))}
               {filters.priceMin && (
                 <Badge key="priceMin" variant="secondary">最低: ¥{filters.priceMin}</Badge>
@@ -938,6 +1048,64 @@ export function InventoryPage() {
         open={viewRequestOpen}
         onOpenChange={setViewRequestOpen}
       />
+
+      {/* 图片识别：以图搜卡 / 拍照入库，共用识别弹窗；暂仅管理员可用 */}
+      {canUseRecognition && (
+        <CardRecognitionDialog
+          open={recognitionMode !== null}
+          onOpenChange={(v) => { if (!v) setRecognitionMode(null) }}
+          title={recognitionMode === 'add' ? '拍照识别入库' : '以图搜卡'}
+          description={recognitionMode === 'add'
+            ? '上传卡牌图片，识别后选择卡牌并填入数量加入卡册'
+            : '上传卡牌图片或截图，识别后在卡册中定位该卡'}
+          confirmText={recognitionMode === 'add' ? '去入库' : '定位卡牌'}
+          gameType={selectedGame || undefined}
+          onConfirm={handleRecognitionConfirm}
+        />
+      )}
+
+      {/* 拍照入库：数量确认 */}
+      <Dialog open={addCandidate !== null} onOpenChange={(v) => { if (!v) setAddCandidate(null) }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>确认入库数量</DialogTitle>
+            <DialogDescription>填写本次新增数量，将在现有库存上累加</DialogDescription>
+          </DialogHeader>
+          {addCandidate && (
+            <div className="space-y-4 py-2">
+              <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                <div className="w-12 h-16 rounded bg-muted overflow-hidden shrink-0">
+                  {addCandidate.imageUrl && (
+                    <ProxiedCardImage src={addCandidate.imageUrl} alt={addCandidate.itemName} wrapperClassName="h-full w-full" className="h-full w-full object-cover" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="font-medium truncate">{addCandidate.itemName}</div>
+                  <div className="text-xs text-muted-foreground truncate">{addCandidate.itemNo}</div>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <div className="text-sm text-muted-foreground">当前库存：{addCurrentQuantity} 张</div>
+                <label className="text-sm font-medium">本次新增数量</label>
+                <Input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={addQuantity}
+                  onChange={(e) => setAddQuantity(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">填写新拍到的张数，确认后自动累加到当前库存</p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setAddCandidate(null)}>取消</Button>
+                <Button onClick={handleAddFromRecognition} disabled={adding}>
+                  {adding ? '处理中…' : '确认入库'}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* 清空库存确认对话框 */}
       <Dialog open={clearConfirmOpen} onOpenChange={setClearConfirmOpen}>

@@ -28,7 +28,8 @@ import {
   AlertCircle,
   Coins,
   Sword,
-  ScrollText
+  ScrollText,
+  Search
 } from 'lucide-react'
 import { bountyService, type Bounty } from '@/services/api'
 import { toast } from 'sonner'
@@ -99,6 +100,7 @@ export function BountyManagementPage() {
   const [editingBounty, setEditingBounty] = useState<Bounty | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Bounty | null>(null)
   const [createForm, setCreateForm] = useState<Partial<Bounty>>(defaultFormData)
+  const [searchTerm, setSearchTerm] = useState('')
 
   const { data: bountiesData, isLoading, error, refetch } = useQuery({
     queryKey: ['adminBounties'],
@@ -121,7 +123,14 @@ export function BountyManagementPage() {
     }
   }, [bountiesData])
 
-  const bounties = (bountiesData?.data || []) as Bounty[]
+  const allBounties = (bountiesData?.data || []) as Bounty[]
+  const keyword = searchTerm.trim().toLowerCase()
+  const bounties = keyword
+    ? allBounties.filter((bounty) =>
+        bounty.title?.toLowerCase().includes(keyword) ||
+        bounty.description?.toLowerCase().includes(keyword)
+      )
+    : allBounties
 
   const createMutation = useMutation({
     mutationFn: (data: Partial<Bounty>) => {
@@ -379,6 +388,16 @@ export function BountyManagementPage() {
         </div>
       </div>
 
+      <div className="relative max-w-sm">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+        <Input
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          placeholder="搜索悬赏令标题或描述"
+          className="pl-9"
+        />
+      </div>
+
       {isLoading ? (
         <div className="flex justify-center py-12">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
@@ -389,7 +408,7 @@ export function BountyManagementPage() {
             {bounties.length === 0 ? (
               <div className="p-8 text-center text-muted-foreground">
                 <ScrollText className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                <p>暂无悬赏令</p>
+                <p>{keyword ? '没有匹配的悬赏令' : '暂无悬赏令'}</p>
               </div>
             ) : (
               renderBountyTable(bounties)

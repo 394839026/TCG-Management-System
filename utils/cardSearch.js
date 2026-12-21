@@ -144,11 +144,36 @@ function matchesCardSearch(card, raw) {
   });
 }
 
+/**
+ * 费用档位筛选片段：0-6 / 7+ / 未标注，多选取并集。
+ * 返回 null 表示无有效档位调用方应忽略该筛选。
+ */
+function buildManaCostBucketQuery(raw) {
+  if (!raw || raw === 'all') return null;
+  const buckets = [];
+  String(raw).split(',').filter(Boolean).forEach((value) => {
+    if (value === 'unspecified') {
+      buckets.push({ $or: [{ manaCost: { $exists: false } }, { manaCost: null }] });
+      return;
+    }
+    if (value === '7+') {
+      buckets.push({ manaCost: { $gte: 7 } });
+      return;
+    }
+    const cost = Number(value);
+    if (Number.isFinite(cost) && cost >= 0 && cost < 7) {
+      buckets.push({ manaCost: { $gte: cost, $lt: cost + 1 } });
+    }
+  });
+  return buckets.length ? { $or: buckets } : null;
+}
+
 module.exports = {
   FIELD_ALIASES,
   DEFAULT_SEARCH_FIELDS,
   parseCardSearch,
   buildSearchFragment,
   applyCardSearch,
-  matchesCardSearch
+  matchesCardSearch,
+  buildManaCostBucketQuery
 };

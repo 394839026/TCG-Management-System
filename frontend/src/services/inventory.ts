@@ -112,6 +112,7 @@ export const inventoryService = {
     profession?: string;
     setName?: string;
     rarityCode?: string;
+    manaCost?: string;
   }) => {
     const response = await apiClient.get('/user-inventory', { params })
     return response.data
@@ -187,6 +188,12 @@ export const inventoryService = {
     acquisitionDate?: string;
   }) => {
     const response = await apiClient.put(`/user-inventory/${itemId}`, data)
+    return response.data
+  },
+
+  /** 拍照入库：填写本次新增数量，由后端在原库存上原子累加 */
+  incrementUserInventory: async (itemId: string, quantity: number) => {
+    const response = await apiClient.put(`/user-inventory/${itemId}/increment`, { quantity })
     return response.data
   },
 

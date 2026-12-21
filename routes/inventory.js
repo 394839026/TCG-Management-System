@@ -2,11 +2,18 @@ const express = require('express');
 const router = express.Router();
 const { body, validationResult } = require('express-validator');
 const multer = require('multer');
-const xlsx = require('xlsx');
+// 使用社区维护版 @e965/xlsx（API 与原 xlsx 兼容，已修复原型污染/ReDoS 高危漏洞）
+const xlsx = require('@e965/xlsx');
 const InventoryItem = require('../models/Inventory');
 const User = require('../models/User');
 const { protect, authorize } = require('../middleware/auth');
-const { HIDDEN_GAMES, SVE_LINKAGE_IP_SETS } = require('../utils/constants');
+const {
+  HIDDEN_GAMES,
+  SVE_LINKAGE_IP_SETS,
+  isAdminRole,
+  isGameAllowedForUser,
+  buildAdminOnlyGameExclusion
+} = require('../utils/constants');
 const { broadcast } = require('../utils/eventBus');
 const { parsePagination } = require('../utils/pagination');
 const { hasPrototypePollutionKey } = require('../utils/security');
@@ -61,6 +68,11 @@ const imageUpload = multer({
 router.get('/', protect, async (req, res) => {
   try {
     const { itemType, search, sort = 'createdAt', order = 'desc', page = 1, limit = 50, rarity, gameType, priceMin, priceMax, showZeroQuantity, version, cardProperty, colorIdentity, profession, allTemplates } = req.query;
+
+    // 「物料」为管理员专属品类，普通玩家显式查询时也直接拒绝
+    if (gameType && gameType !== 'all' && !isGameAllowedForUser(gameType, req.user)) {
+      return res.status(403).json({ message: '无权访问物料品类' });
+    }
     
     // 如果请求获取所有模板（allTemplates=true），则查找 isTemplate 为 true 的
     const query = {};
@@ -156,6 +168,11 @@ router.get('/', protect, async (req, res) => {
       query.quantity = { $gt: 0 };
     }
 
+    // 普通玩家在任何查询条件下都看不到管理员专属的物料品类
+    if (!isAdminRole(req.user)) {
+      query.$and = (query.$and || []).concat([buildAdminOnlyGameExclusion()]);
+    }
+
     const sortOrder = order === 'asc' ? 1 : -1;
     const sortOptions = { [sort]: sortOrder };
     const { page: safePage, limit: safeLimit, skip } = parsePagination(req.query, 50, 200);
@@ -181,8 +198,9 @@ router.get('/', protect, async (req, res) => {
 
 router.get('/stats', protect, async (req, res) => {
   try {
+    const visibilityMatch = isAdminRole(req.user) ? {} : buildAdminOnlyGameExclusion();
     const stats = await InventoryItem.aggregate([
-      { $match: { userId: req.user._id } },
+      { $match: { userId: req.user._id, ...visibilityMatch } },
       {
         $group: {
           _id: '$itemType',
@@ -193,7 +211,7 @@ router.get('/stats', protect, async (req, res) => {
       }
     ]);
 
-    const allItems = await InventoryItem.find({ userId: req.user._id })
+    const allItems = await InventoryItem.find({ userId: req.user._id, ...visibilityMatch })
       .select('quantity value gameType')
       .lean();
     const totalItems = allItems.reduce((sum, item) => sum + item.quantity, 0);
@@ -840,8 +858,14 @@ router.get('/versions', protect, async (req, res) => {
 router.get('/card-pool', protect, async (req, res) => {
   try {
     const { gameType, search } = req.query;
+    if (gameType && gameType !== 'all' && !isGameAllowedForUser(gameType, req.user)) {
+      return res.status(403).json({ message: '无权访问物料品类' });
+    }
     const query = {};
     if (gameType && gameType !== 'all') query.gameType = gameType;
+    if (!isAdminRole(req.user)) {
+      query.$and = (query.$and || []).concat([buildAdminOnlyGameExclusion()]);
+    }
 
     const items = await InventoryItem.find(query).lean();
     const map = new Map();
@@ -961,6 +985,10 @@ router.get('/:id', protect, async (req, res) => {
       return res.status(404).json({ message: '物品不存在' });
     }
 
+    if (!isGameAllowedForUser(item.gameType, req.user)) {
+      return res.status(403).json({ message: '无权访问物料品类' });
+    }
+
     // 只有当物品有 userId 且不是当前用户时才拒绝访问
     if (
       item.userId &&
@@ -1003,6 +1031,10 @@ router.post('/',
       // 全局卡牌模板会影响所有玩家，仅管理员可创建
       if (isGlobalTemplate && !['admin', 'superadmin'].includes(req.user.role)) {
         return res.status(403).json({ message: '只有管理员可以创建全局卡牌模板' });
+      }
+
+      if (!isGameAllowedForUser(gameType, req.user)) {
+        return res.status(403).json({ message: '只有管理员可以创建物料品类' });
       }
 
       const newItem = await InventoryItem.create({
@@ -1050,6 +1082,10 @@ router.put('/:id',
 
       if (!item) {
         return res.status(404).json({ message: '物品不存在' });
+      }
+
+      if (!isGameAllowedForUser(item.gameType, req.user)) {
+        return res.status(403).json({ message: '无权操作物料品类' });
       }
 
       const isAdmin = req.user.role === 'admin' || req.user.role === 'superadmin';
@@ -1123,6 +1159,10 @@ router.delete('/:id', protect, async (req, res) => {
 
     if (!item) {
       return res.status(404).json({ message: '物品不存在' });
+    }
+
+    if (!isGameAllowedForUser(item.gameType, req.user)) {
+      return res.status(403).json({ message: '无权操作物料品类' });
     }
 
     const isAdmin = req.user.role === 'admin' || req.user.role === 'superadmin';

@@ -12,7 +12,7 @@ import { toast } from 'sonner'
 
 const getShopTypeLabel = (type: ShopType) => {
   const labels = {
-    physical: '真实店铺',
+    physical: '线下店铺',
     online: '线上店铺',
     virtual: '虚拟店铺'
   }
@@ -21,7 +21,7 @@ const getShopTypeLabel = (type: ShopType) => {
 
 const getShopTypeDescription = (type: ShopType) => {
   const descriptions = {
-    physical: '有实体地址和营业时间的真实店铺',
+    physical: '有实体地址和营业时间的线下店铺',
     online: '线上店铺，不需要地址和营业时间',
     virtual: '虚拟店铺，有特殊用途'
   }
@@ -183,7 +183,7 @@ export function ShopFormDialog({ open, onOpenChange, shop }: ShopFormDialogProps
                   <SelectValue placeholder="选择店铺类型" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="physical">真实店铺</SelectItem>
+                  <SelectItem value="physical">线下店铺</SelectItem>
                   <SelectItem value="online">线上店铺</SelectItem>
                   <SelectItem value="virtual">虚拟店铺</SelectItem>
                 </SelectContent>
@@ -244,7 +244,7 @@ export function ShopFormDialog({ open, onOpenChange, shop }: ShopFormDialogProps
                 />
               </div>
               
-              {/* 地址信息只在真实店铺和虚拟店铺显示 */}
+              {/* 地址信息只在线下店铺和虚拟店铺显示 */}
               {shopType !== 'online' && (
                 <>
                   <div className="grid gap-2">

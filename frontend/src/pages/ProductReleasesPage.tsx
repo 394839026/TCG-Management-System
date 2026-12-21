@@ -1,3 +1,4 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -47,6 +48,7 @@ const emptyForm = {
 }
 
 export function ProductReleasesPage() {
+  const confirm = useConfirm()
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin' || user?.role === 'superadmin'
@@ -253,7 +255,7 @@ export function ProductReleasesPage() {
                               {isAdmin && (
                                 <>
                                   <Button variant="ghost" size="sm" onClick={() => openEdit(r)} title="编辑"><Pencil className="w-4 h-4" /></Button>
-                                  <Button variant="ghost" size="sm" onClick={() => { if (confirm('确定删除这条发售信息？')) deleteMutation.mutate(r._id) }} title="删除"><Trash2 className="w-4 h-4 text-destructive" /></Button>
+                                  <Button variant="ghost" size="sm" onClick={async () => { if (await confirm('确定删除这条发售信息？')) deleteMutation.mutate(r._id) }} title="删除"><Trash2 className="w-4 h-4 text-destructive" /></Button>
                                 </>
                               )}
                             </div>

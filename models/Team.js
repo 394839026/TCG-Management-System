@@ -326,7 +326,7 @@ const teamSchema = new mongoose.Schema({
     },
     action: {
       type: String,
-      enum: ['sign', 'renew', 'terminate', 'expire'],
+      enum: ['request', 'approve', 'reject', 'sign', 'renew', 'terminate', 'expire', 'terminate_request', 'terminate_cancel', 'renew_request', 'renew_approve', 'renew_reject', 'renew_cancel'],
       required: true
     },
     amount: {

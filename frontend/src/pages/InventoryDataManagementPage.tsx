@@ -1,3 +1,4 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import { useState, useRef, useMemo, useEffect } from 'react'
 import { ProxiedCardImage } from '@/components/ProxiedCardImage'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -14,6 +15,7 @@ import { InventoryTemplateDialog } from '@/components/inventory/InventoryTemplat
 const GAME_TYPES = [
   { id: 'rune', name: '符文战场', color: 'bg-red-600' },
   { id: 'shadowverse-evolve', name: '影之诗进化对决', color: 'bg-purple-600' },
+  { id: 'material', name: '物料', color: 'bg-amber-600' },
 ]
 
 const ITEM_TYPE_MAP: Record<string, string> = {
@@ -57,6 +59,7 @@ const getRarityDisplay = (rarity: string) => RARITY_MAP[rarity] || rarity
 const getItemTypeDisplay = (type: string) => ITEM_TYPE_MAP[type] || type
 
 export function InventoryDataManagementPage() {
+  const confirm = useConfirm()
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedGame, setSelectedGame] = useState<string>('')
@@ -157,8 +160,8 @@ export function InventoryDataManagementPage() {
     },
   })
 
-  const handleClearAll = () => {
-    if (window.confirm('⚠️ 警告：此操作将删除所有库存模板数据，且无法撤销。确定要继续吗？')) {
+  const handleClearAll = async () => {
+    if (await confirm('⚠️ 警告：此操作将删除所有库存模板数据，且无法撤销。确定要继续吗？')) {
       setClearing(true)
       clearMutation.mutate()
     }
