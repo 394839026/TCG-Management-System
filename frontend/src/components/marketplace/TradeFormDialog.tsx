@@ -6,8 +6,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
-import { tradeService, TradeListing } from '@/services/api'
-import { inventoryService, InventoryItem } from '@/services/inventory'
+import { tradeService, TradeListing, TradeAvailableInventoryItem } from '@/services/api'
+import type { InventoryItem } from '@/services/inventory'
 import { ProxiedCardImage } from '@/components/ProxiedCardImage'
 import { toast } from 'sonner'
 import { CardNameAutocomplete } from '@/components/common/CardNameAutocomplete'
@@ -43,7 +43,7 @@ function getRarityLabel(detail: TradeItemDetail): string {
   return (detail.rarity && RARITY_LABELS[detail.rarity]) || detail.rarity || ''
 }
 
-function detailFromInventory(item: InventoryItem): TradeItemDetail {
+function detailFromInventory(item: TradeAvailableInventoryItem | InventoryItem): TradeItemDetail {
   return {
     itemName: item.itemName || item.name,
     images: item.images,
@@ -82,20 +82,27 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
   })
   const [itemSearchTerm, setItemSearchTerm] = useState('')
 
-  const { data: inventoryData, isLoading: inventoryLoading, error: inventoryError, refetch } = useQuery({
-    queryKey: ['inventory'],
-    queryFn: () => inventoryService.getAll(),
+  // 只读取用户实际拥有的卡，避免被卡表分页截断；编辑时把当前挂单占用加回可用量
+  const excludedListingId = listing?._id || undefined
+  const { data: availableInventoryData, isLoading: inventoryLoading, error: inventoryError, refetch } = useQuery({
+    queryKey: ['tradeAvailableInventory', excludedListingId || 'new'],
+    queryFn: () => tradeService.getAvailableInventory(excludedListingId),
     enabled: open,
     refetchOnMount: true,
     refetchOnWindowFocus: true,
     staleTime: 0,
   })
 
-  const inventoryItems: InventoryItem[] = inventoryData?.data || []
+  const inventoryItems: TradeAvailableInventoryItem[] = availableInventoryData?.data || []
+
+  const getListableQuantity = (itemId: string) => {
+    const owned = inventoryItems.find(inv => (inv._id || inv.id) === itemId)
+    return owned?.listableQuantity || 0
+  }
 
   const filteredInventoryItems = useMemo(() => {
     return inventoryItems.filter(item => {
-      const hasStock = (item.userQuantity || 0) > 0
+      const hasStock = (item.listableQuantity || 0) > 0
       const matchesSearch = itemSearchTerm === '' || 
         (item.itemName || item.name || '').toLowerCase().includes(itemSearchTerm.toLowerCase())
       return hasStock && matchesSearch
@@ -173,6 +180,7 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tradeListings'] })
       queryClient.invalidateQueries({ queryKey: ['tradeUsage'] })
+      queryClient.invalidateQueries({ queryKey: ['tradeAvailableInventory'], exact: false })
       queryClient.invalidateQueries({ queryKey: ['inventory'], exact: false })
       toast.success('交易发布成功')
       onOpenChange(false)
@@ -190,6 +198,7 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tradeListings'] })
       queryClient.invalidateQueries({ queryKey: ['tradeUsage'] })
+      queryClient.invalidateQueries({ queryKey: ['tradeAvailableInventory'], exact: false })
       queryClient.invalidateQueries({ queryKey: ['inventory'], exact: false })
       toast.success('交易更新成功')
       onOpenChange(false)
@@ -222,10 +231,11 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
         requestedByItem.set(item.itemId, (requestedByItem.get(item.itemId) || 0) + item.quantity)
       }
       for (const [itemId, quantity] of requestedByItem) {
-        const owned = inventoryItems.find(inv => (inv._id?.toString() || String(inv.id)) === itemId)
-        const available = owned?.userQuantity ?? 0
+        const owned = inventoryItems.find(inv => (inv._id || inv.id) === itemId)
+        // 编辑时 listableQuantity 已包含当前挂单占用，所以未改数量不会被误判
+        const available = getListableQuantity(itemId)
         if (quantity > available) {
-          toast.error(`「${owned?.itemName || owned?.name || '卡牌'}」可用数量不足，当前可用 ${available} 张`)
+          toast.error(`「${owned?.itemName || owned?.name || '卡牌'}」可用数量不足，当前可挂单 ${available} 张`)
           return
         }
       }
@@ -322,14 +332,13 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
     const newArray = [...formData[array]]
     let nextQuantity = Math.max(1, newArray[index].quantity + delta)
     if (!isRequested && newArray[index].itemId) {
-      const owned = inventoryItems.find(inv => (inv._id?.toString() || String(inv.id)) === newArray[index].itemId)
-      const available = owned?.userQuantity ?? 0
+      const available = getListableQuantity(newArray[index].itemId)
       if (available <= 0) {
-        toast.error('该卡牌已无可用库存')
+        toast.error('该卡牌已无可挂单库存')
         return
       }
       if (nextQuantity > available) {
-        toast.error(`当前可用 ${available} 张`)
+        toast.error(`当前可挂单 ${available} 张`)
         nextQuantity = available
       }
     }
@@ -352,19 +361,19 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
   }
 
   const selectFromInventory = (index: number, itemId: string) => {
-    const inventoryItem = inventoryItems.find(inv => (inv._id?.toString() || inv.id.toString()) === itemId)
-    if (!inventoryItem) return
-    
+    const inventoryItem = inventoryItems.find(inv => (inv._id || inv.id) === itemId)
+    if (!inventoryItem || inventoryItem.listableQuantity <= 0) return
+
     // 检查是否其他位置已经选择了这个物品
     const otherIndex = formData.items.findIndex((item, i) => i !== index && item.itemId === itemId)
     if (otherIndex !== -1) {
       toast.error('该物品已在列表中')
       return
     }
-    
+
     const newItems = [...formData.items]
     newItems[index] = {
-      itemId: itemId,
+      itemId,
       itemName: inventoryItem.itemName || inventoryItem.name || '未命名物品',
       quantity: 1,
       value: inventoryItem.value,
@@ -501,6 +510,9 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
                   <Package className="w-8 h-8 mx-auto mb-2 opacity-50" />
                   <p>点击"添加物品"从库存中选择</p>
                   {inventoryLoading && <p className="text-sm mt-1">加载库存中...</p>}
+                  {!inventoryLoading && inventoryItems.length === 0 && (
+                    <p className="text-sm mt-1">未识别到可发布的库存卡牌，请先在电子卡册中添加数量</p>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -539,7 +551,8 @@ export function TradeFormDialog({ open, onOpenChange, listing }: TradeFormDialog
                             <SelectContent>
                               {filteredInventoryItems.map(inv => (
                                 <SelectItem key={inv._id || inv.id} value={inv._id?.toString() || inv.id.toString()}>
-                                  {inv.itemName || inv.name} (¥{inv.userValue ?? inv.value}) - 可用 x{inv.userQuantity || 0}
+                                  {inv.itemName || inv.name} (¥{inv.value}) - 可挂单 x{inv.listableQuantity}
+                                  {inv.reservedByCurrentListing > 0 ? `（含本单 ${inv.reservedByCurrentListing}）` : ''}
                                 </SelectItem>
                               ))}
                             </SelectContent>

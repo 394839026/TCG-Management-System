@@ -40,9 +40,20 @@ import {
   ScrollText,
   X,
   CalendarDays,
+  PackageCheck,
 } from 'lucide-react'
 
 const navigationGroups = [
+  {
+    id: 'system',
+    label: '系统',
+    icon: Settings,
+    items: [
+      { name: '公告中心', href: '/announcements', icon: Bell },
+      { name: '个人中心', href: '/dashboard', icon: LayoutDashboard },
+      { name: '产品发售日历', href: '/product-releases', icon: CalendarDays },
+    ],
+  },
   {
     id: 'cards',
     label: '我的卡牌',
@@ -69,16 +80,7 @@ const navigationGroups = [
       { name: '星网订单', href: '/marketplace', icon: Repeat },
       { name: '我的订单与收藏', href: '/favorites', icon: Heart },
       { name: '智库兑换中心', href: '/platform-store', icon: ShoppingCart },
-    ],
-  },
-  {
-    id: 'system',
-    label: '系统',
-    icon: Settings,
-    items: [
-      { name: '公告中心', href: '/announcements', icon: Bell },
-      { name: '个人中心', href: '/dashboard', icon: LayoutDashboard },
-      { name: '产品发售日历', href: '/product-releases', icon: CalendarDays },
+      { name: '寄存转交', href: '/consignments', icon: PackageCheck },
     ],
   },
 ]

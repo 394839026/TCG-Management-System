@@ -1,3 +1,4 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import { useState, useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
@@ -14,6 +15,8 @@ import { toast } from 'sonner'
 import { UserPlus, Users, Building2, Plus, Edit, Trash2, DollarSign, Calendar, User, Briefcase, ShieldCheck } from 'lucide-react'
 import apiClient from '@/lib/api'
 import { SignTeamDialog } from '@/components/shops/SignTeamDialog'
+import { AddSponsorDialog } from '@/components/teams/AddSponsorDialog'
+import { SignPlayerDialog } from '@/components/teams/SignPlayerDialog'
 
 interface SigningManagementDialogProps {
   open: boolean
@@ -87,7 +90,9 @@ const ROLE_OPTIONS = [
 ]
 
 const STATUS_OPTIONS = [
+  { value: 'pending', label: '待战队同意', color: 'bg-orange-500' },
   { value: 'active', label: '生效中', color: 'bg-green-500' },
+  { value: 'rejected', label: '已被拒绝', color: 'bg-gray-500' },
   { value: 'expired', label: '已到期', color: 'bg-yellow-500' },
   { value: 'terminated', label: '已解除', color: 'bg-red-500' }
 ]
@@ -112,17 +117,24 @@ interface SignedTeam {
   sponsorshipType: string
   contractStart?: string
   contractEnd?: string
-  status: 'active' | 'expired' | 'terminated'
+  status: 'pending' | 'active' | 'rejected' | 'expired' | 'terminated'
   benefits?: string
   notes?: string
+  rejectReason?: string
+  contractFileName?: string
   signedDate: string
 }
 
 export function SigningManagementDialog({ open, onOpenChange, teamId, shopId, type, onSuccess }: SigningManagementDialogProps) {
+  const confirm = useConfirm()
   const queryClient = useQueryClient()
-  const [activeTab, setActiveTab] = useState('players')
+  const [activeTab, setActiveTab] = useState(type === 'shop' ? 'teams' : 'players')
   const [signTeamDialogOpen, setSignTeamDialogOpen] = useState(false)
   const [editTeam, setEditTeam] = useState<any>(null)
+  const [addSponsorDialogOpen, setAddSponsorDialogOpen] = useState(false)
+  const [editSponsor, setEditSponsor] = useState<any>(null)
+  const [signPlayerDialogOpen, setSignPlayerDialogOpen] = useState(false)
+  const [editPlayer, setEditPlayer] = useState<any>(null)
 
   const entityId = teamId || shopId
 
@@ -210,8 +222,8 @@ export function SigningManagementDialog({ open, onOpenChange, teamId, shopId, ty
     setSignTeamDialogOpen(true)
   }
 
-  const handleDeleteTeam = (teamId: string) => {
-    if (confirm('确定要解除与该战队的签约吗？')) {
+  const handleDeleteTeam = async (teamId: string) => {
+    if (await confirm('确定要解除与该战队的签约吗？')) {
       deleteTeamMutation.mutate(teamId)
     }
   }
@@ -250,14 +262,14 @@ export function SigningManagementDialog({ open, onOpenChange, teamId, shopId, ty
     }
   })
 
-  const handleDeletePlayer = (playerId: string) => {
-    if (confirm('确定要解除该签约吗？')) {
+  const handleDeletePlayer = async (playerId: string) => {
+    if (await confirm('确定要解除该签约吗？')) {
       deletePlayerMutation.mutate(playerId)
     }
   }
 
-  const handleDeleteSponsor = (sponsorId: string) => {
-    if (confirm('确定要解除该赞助吗？')) {
+  const handleDeleteSponsor = async (sponsorId: string) => {
+    if (await confirm('确定要解除该赞助吗？')) {
       deleteSponsorMutation.mutate(sponsorId)
     }
   }
@@ -351,11 +363,12 @@ export function SigningManagementDialog({ open, onOpenChange, teamId, shopId, ty
           )}
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">赞助收入</CardTitle>
+              <CardTitle className="text-sm font-medium">当前有效赞助金额</CardTitle>
               <DollarSign className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{formatCurrency(stats.totalSponsorshipRevenue)}</div>
+              <p className="text-xs text-muted-foreground mt-1">仅统计生效中的赞助，解除后自动归零</p>
             </CardContent>
           </Card>
         </div>
@@ -388,11 +401,9 @@ export function SigningManagementDialog({ open, onOpenChange, teamId, shopId, ty
             <TabsContent value="players" className="space-y-4">
               <div className="flex justify-between items-center">
                 <h3 className="text-lg font-medium">签约选手列表</h3>
-                <Button asChild>
-                  <a href={`/teams/${teamId}/signing/player/new`}>
-                    <Plus className="w-4 h-4 mr-2" />
-                    签约新选手
-                  </a>
+                <Button onClick={() => { setEditPlayer(null); setSignPlayerDialogOpen(true) }}>
+                  <Plus className="w-4 h-4 mr-2" />
+                  签约新选手
                 </Button>
               </div>
 
@@ -444,14 +455,34 @@ export function SigningManagementDialog({ open, onOpenChange, teamId, shopId, ty
                           </TableCell>
                           <TableCell>{getStatusBadge(player.status)}</TableCell>
                           <TableCell className="text-right">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="text-red-500"
-                              onClick={() => handleDeletePlayer(player.player)}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setEditPlayer({
+                                    playerId: player.player,
+                                    signingFee: player.signingFee,
+                                    contractStart: player.contractStart,
+                                    contractEnd: player.contractEnd,
+                                    role: player.role,
+                                    monthlySalary: player.monthlySalary,
+                                    notes: player.notes,
+                                  })
+                                  setSignPlayerDialogOpen(true)
+                                }}
+                              >
+                                <Edit className="w-4 h-4" />
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="text-red-500"
+                                onClick={() => handleDeletePlayer(player.player)}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -527,21 +558,43 @@ export function SigningManagementDialog({ open, onOpenChange, teamId, shopId, ty
                           <TableCell>{getStatusBadge(signedTeam.status)}</TableCell>
                           <TableCell className="text-right">
                             <div className="flex justify-end gap-2">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleEditTeam(signedTeam)}
-                              >
-                                <Edit className="w-4 h-4" />
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="text-red-500"
-                                onClick={() => handleDeleteTeam(signedTeam.team)}
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </Button>
+                              {signedTeam.status === 'pending' ? (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={async () => {
+                                    if (await confirm('确定撤销该签约申请吗？')) {
+                                      try {
+                                        await apiClient.delete(`/shops/${entityId}/signing/team/${signedTeam.team}/request`)
+                                        toast.success('已撤销签约申请')
+                                        refetchSignedTeams()
+                                      } catch (e: any) {
+                                        toast.error(e?.response?.data?.message || '撤销失败')
+                                      }
+                                    }
+                                  }}
+                                >
+                                  撤销申请
+                                </Button>
+                              ) : (
+                                <>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => handleEditTeam(signedTeam)}
+                                  >
+                                    <Edit className="w-4 h-4" />
+                                  </Button>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="text-red-500"
+                                    onClick={() => handleDeleteTeam(signedTeam.team)}
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </Button>
+                                </>
+                              )}
                             </div>
                           </TableCell>
                         </TableRow>
@@ -556,11 +609,9 @@ export function SigningManagementDialog({ open, onOpenChange, teamId, shopId, ty
           <TabsContent value="sponsors" className="space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="text-lg font-medium">赞助商列表</h3>
-              <Button asChild>
-                <a href={`/${type === 'team' ? 'teams' : 'shops'}/${entityId}/signing/sponsor/new`}>
-                  <Plus className="w-4 h-4 mr-2" />
-                  添加赞助商
-                </a>
+              <Button onClick={() => { setEditSponsor(null); setAddSponsorDialogOpen(true) }}>
+                <Plus className="w-4 h-4 mr-2" />
+                添加赞助商
               </Button>
             </div>
 
@@ -610,14 +661,39 @@ export function SigningManagementDialog({ open, onOpenChange, teamId, shopId, ty
                         </TableCell>
                         <TableCell>{getStatusBadge(sponsor.status)}</TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="text-red-500"
-                            onClick={() => handleDeleteSponsor(sponsor._id)}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setEditSponsor({
+                                  sponsorId: sponsor._id,
+                                  name: sponsor.name,
+                                  logo: sponsor.logo || '',
+                                  contactPerson: sponsor.contactPerson || '',
+                                  contactPhone: sponsor.contactPhone || '',
+                                  contactEmail: sponsor.contactEmail || '',
+                                  sponsorshipAmount: sponsor.sponsorshipAmount,
+                                  sponsorshipType: sponsor.sponsorshipType || 'cash',
+                                  contractStart: sponsor.contractStart || '',
+                                  contractEnd: sponsor.contractEnd || '',
+                                  benefits: sponsor.benefits || '',
+                                  notes: sponsor.notes || '',
+                                })
+                                setAddSponsorDialogOpen(true)
+                              }}
+                            >
+                              <Edit className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="text-red-500"
+                              onClick={() => handleDeleteSponsor(sponsor._id)}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -696,6 +772,29 @@ export function SigningManagementDialog({ open, onOpenChange, teamId, shopId, ty
           }}
         />
       )}
+
+      {/* 内嵌签约/赞助表单：替代原先指向不存在路由的 <a href> 死链 */}
+      {type === 'team' && (
+        <SignPlayerDialog
+          open={signPlayerDialogOpen}
+          onOpenChange={(open) => {
+            setSignPlayerDialogOpen(open)
+            if (!open) setEditPlayer(null)
+          }}
+          teamId={entityId}
+          editData={editPlayer || undefined}
+        />
+      )}
+      <AddSponsorDialog
+        open={addSponsorDialogOpen}
+        onOpenChange={(open) => {
+          setAddSponsorDialogOpen(open)
+          if (!open) setEditSponsor(null)
+        }}
+        entityId={entityId}
+        entityType={type}
+        editData={editSponsor || undefined}
+      />
     </Dialog>
   )
 }

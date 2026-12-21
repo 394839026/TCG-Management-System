@@ -1,0 +1,30 @@
+{
+  "watch": [
+    "server.js",
+    "routes",
+    "models",
+    "middleware",
+    "services",
+    "config",
+    "utils",
+    "scripts"
+  ],
+  "ext": "js,json",
+  "ignore": [
+    "node_modules",
+    "frontend",
+    "public",
+    "private-uploads",
+    "output",
+    "docs",
+    "tests",
+    "logs",
+    "*.log",
+    ".git",
+    ".env"
+  ],
+  "delay": 1000,
+  "events": {
+    "restart": "node -e \"console.log('[nodemon] 服务端已重启')\""
+  }
+}

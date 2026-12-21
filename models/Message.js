@@ -24,6 +24,17 @@ const messageSchema = new mongoose.Schema({
     maxlength: [1000, '消息内容不能超过1000个字符'],
     trim: true
   },
+  // 图片消息异步识别出的卡牌标注（Top 候选，供前端在图片下方展示）
+  recognizedCards: {
+    type: [{
+      itemNo: String,
+      itemName: String,
+      imageUrl: String,
+      score: Number,
+      gameType: [String]
+    }],
+    default: undefined
+  },
   createdAt: { type: Date, default: Date.now }
 });
 

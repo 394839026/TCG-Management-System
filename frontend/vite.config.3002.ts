@@ -13,7 +13,12 @@ export default defineConfig({
     port: 3002,
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+      },
+      // 群聊图片等上传文件：转发到后端 express.static(public)
+      '/uploads': {
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
     },

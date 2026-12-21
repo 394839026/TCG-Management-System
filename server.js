@@ -8,11 +8,14 @@ const connectDB = require('./config/db');
 const { requireFeature } = require('./config/features');
 const { rateLimit, gachaLimiter } = require('./middleware/concurrencyControl');
 const { noSqlInject } = require('./middleware/noSqlInject');
+const { tryWithLock } = require('./services/sharedState');
 
 // 加载环境变量
 dotenv.config();
 
-// JWT 密钥安全检查：生产环境拒绝弱口令/占位符，开发环境仅告警
+// JWT 密钥安全检查：默认所有环境都拒绝弱口令/占位符。
+// 旧逻辑仅在生产拒绝，存在“生产误配 NODE_ENV=development 即放行弱密钥”的风险；
+// 现在开发/测试环境也默认拒绝，只有显式设置 ALLOW_WEAK_JWT_SECRET=true 才放行（便于本地临时调试）。
 const WEAK_JWT_SECRETS = [
   'local-dev-secret-for-testing-only', 'change-this', 'changeme',
   'random-secret', 'secret', 'test', 'dev'
@@ -23,12 +26,14 @@ const usesWeakSecret = !activeJwtSecret ||
   activeJwtSecret.length < 32 ||
   WEAK_JWT_SECRETS.some(weak => activeJwtSecret.toLowerCase().includes(weak));
 if (usesWeakSecret) {
+  const isProduction = process.env.NODE_ENV === 'production';
+  const explicitlyAllowed = String(process.env.ALLOW_WEAK_JWT_SECRET || '').toLowerCase() === 'true';
   const warning = '⚠️  JWT_SECRET 未设置或为弱口令，请设置为 32 字节以上随机值（openssl rand -hex 32）';
-  if (process.env.NODE_ENV === 'production') {
-    console.error(warning + '；生产环境拒绝启动。');
+  if (isProduction || !explicitlyAllowed) {
+    console.error(warning + '；拒绝启动（如需本地临时调试，请显式设置 ALLOW_WEAK_JWT_SECRET=true，生产环境不可用）。');
     process.exit(1);
   }
-  console.warn(warning + '；当前为非生产环境，已放行。');
+  console.warn(warning + '；已通过 ALLOW_WEAK_JWT_SECRET=true 显式放行，仅限本地开发，切勿用于任何对外环境。');
 }
 
 // 预加载所有模型（防止 Schema hasn't been registered 错误）
@@ -93,6 +98,12 @@ app.use('/api/events', require('./routes/events'));
 app.use(compression());
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+// 兜底：无请求体（尤其 DELETE 未带 Content-Type）时 req.body 可能为 undefined，
+// 统一补成空对象，避免各路由 `const { x } = req.body` 解构抛错。
+app.use((req, res, next) => {
+  if (req.body === undefined || req.body === null) req.body = {};
+  next();
+});
 // 统一拒绝 MongoDB 操作符键与原型污染键，防止 NoSQL 注入进入业务路由
 app.use(noSqlInject);
 
@@ -162,7 +173,9 @@ app.use('/api/sve-gacha', require('./routes/sveGacha'));
 app.use('/api/inventory-view-requests', require('./routes/inventoryViewRequests'));
 app.use('/api/music', require('./routes/music'));
 app.use('/api/backpack', require('./routes/backpack').router);
+app.use('/api/consignments', require('./routes/consignments'));
 app.use('/api/image-proxy', require('./routes/imageProxy'));
+app.use('/api/recognition', require('./routes/recognition'));
 
 // 根路由：前端由 Vite/Nginx 独立托管，后端只提供 API（public/index.html 不存在）
 app.get('/', (req, res) => {
@@ -213,6 +226,27 @@ async function bootstrap() {
     console.log('✅ 数据库索引检查完成');
   } catch (error) {
     console.error('❌ 索引创建失败:', error);
+  }
+
+  // 图片识别特征库：首次部署或索引缺失时自动后台补齐，避免识别功能因空特征库完全不可用。
+  // 已构建过的条目按 sourceHash 跳过，不会重复下载；只在差额较大时触发。
+  const autoPrewarm = !['false', '0', 'off', 'no'].includes(String(process.env.RECOGNITION_AUTO_PREWARM ?? 'true').toLowerCase());
+  if (autoPrewarm) {
+    setTimeout(async () => {
+      try {
+        const CardFeature = require('./models/CardFeature');
+        const recognition = require('./services/cardRecognition');
+        const catalog = await recognition.getCatalog();
+        const count = await CardFeature.countDocuments();
+        if (catalog.length > 0 && count < catalog.length) {
+          console.log(`[图片识别] 特征库 ${count}/${catalog.length}，后台开始补齐...`);
+          const result = await recognition.prewarmFeatures();
+          if (result?.started) console.log('[图片识别] 后台预处理已启动');
+        }
+      } catch (error) {
+        console.error('[图片识别] 自动预处理启动失败:', error.message);
+      }
+    }, 3000).unref();
   }
 }
 bootstrap();
@@ -319,19 +353,53 @@ async function cleanupExpiredGroupChats() {
   }
 }
 
+// 定时任务清单：每个任务通过分布式锁去重，多实例部署时同一时刻只有一个实例真正执行。
+// 锁 TTL 15 分钟（远大于任务间隔 1 小时），避免长任务跨周期重入；抢不到锁的实例直接跳过。
+const SCHEDULED_TASKS = [
+  { key: 'cron:group-chats', name: '过期群聊清理', run: cleanupExpiredGroupChats },
+  { key: 'cron:trade-listings', name: '过期挂单清理', run: cleanupExpiredTradeListings },
+  { key: 'cron:consignments', name: '寄存过期处理', run: expireConsignmentsTask },
+  { key: 'cron:signatures', name: '解除签约到期处理', run: processTerminatingSignaturesTask },
+  { key: 'cron:release-reminders', name: '发售提醒', run: sendProductReleaseReminders },
+];
+
+async function runScheduledTask(task) {
+  try {
+    const executed = await tryWithLock(task.key, task.run, 15 * 60 * 1000);
+    if (executed === undefined) {
+      // 未抢到锁（其它实例正在执行），跳过，避免重复通知/重复退回库存
+    }
+  } catch (error) {
+    console.error(`[定时任务] ${task.name}执行失败:`, error);
+  }
+}
+
 // 启动定时任务
 function startGroupChatCleanup() {
-  console.log('[定时任务] 启动过期群聊清理任务 (每小时执行一次)');
-  
-  // 立即执行一次
-  cleanupExpiredGroupChats();
-  cleanupExpiredTradeListings();
-  sendProductReleaseReminders();
+  console.log('[定时任务] 启动定时任务调度器（每小时执行一次，多实例通过分布式锁去重）');
 
-  // 设置定时器，每小时执行一次 (3600000 毫秒 = 1 小时)
-  setInterval(cleanupExpiredGroupChats, 3600000);
-  setInterval(cleanupExpiredTradeListings, 3600000);
-  setInterval(sendProductReleaseReminders, 3600000);
+  // 立即执行一次
+  SCHEDULED_TASKS.forEach(runScheduledTask);
+
+  // 每小时执行一次 (3600000 毫秒 = 1 小时)
+  setInterval(() => {
+    SCHEDULED_TASKS.forEach(runScheduledTask);
+  }, 3600000);
+}
+
+// 处理 7 天倒计时结束的解除签约，使其正式生效
+async function processTerminatingSignaturesTask() {
+  try {
+    const shopRoutes = require('./routes/shop');
+    if (typeof shopRoutes.processTerminatingSignatures === 'function') {
+      const result = await shopRoutes.processTerminatingSignatures();
+      if (result.expired > 0) {
+        console.log(`[定时任务] 解除签约倒计时到期处理：扫描 ${result.scanned} 条，已解除 ${result.expired} 条`);
+      }
+    }
+  } catch (error) {
+    console.error('[定时任务] 解除签约到期处理失败:', error);
+  }
 }
 
 // 产品发售提醒：关注者在发售前3天内/当天各收到一次站内通知（remindersSent 去重）
@@ -342,6 +410,21 @@ async function sendProductReleaseReminders() {
     if (result.sent > 0) console.log(`[定时任务] 发售提醒已发送 ${result.sent} 条（扫描 ${result.scanned} 条关注）`);
   } catch (error) {
     console.error('[定时任务] 发售提醒失败:', error);
+  }
+}
+
+// 处理到期未转交完成的寄存清单（退回卡册库存并标记过期）
+async function expireConsignmentsTask() {
+  try {
+    const consignmentRoutes = require('./routes/consignments');
+    if (typeof consignmentRoutes.expireConsignments === 'function') {
+      const result = await consignmentRoutes.expireConsignments();
+      if (result.expired > 0) {
+        console.log(`[定时任务] 寄存清单过期处理：扫描 ${result.scanned} 条，已过期 ${result.expired} 条，退回卡册 ${result.returned} 件`);
+      }
+    }
+  } catch (error) {
+    console.error('[定时任务] 寄存清单过期处理失败:', error);
   }
 }
 

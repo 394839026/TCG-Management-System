@@ -5,6 +5,7 @@ const Shop = require('../models/Shop');
 const Deck = require('../models/Deck');
 const User = require('../models/User');
 const { protect } = require('../middleware/auth');
+const { attachCardInfoToDecks } = require('../utils/deckCardInfo');
 
 // 判断用户对店铺的权限
 // isManager：店主 / 拥有 canManageInventory 权限的员工 / 超级管理员
@@ -54,7 +55,7 @@ router.get('/:shopId/decks', protect, async (req, res) => {
       ...sharedDecks.map(sd => sd.borrowedBy)
     ]);
 
-    const enrichedDecks = decks.map(deck => {
+    const baseDecks = decks.map(deck => {
       const info = sharedDecks.find(sd => sd.deck && sd.deck.toString() === deck._id.toString());
       return {
         ...deck.toObject(),
@@ -66,6 +67,9 @@ router.get('/:shopId/decks', protect, async (req, res) => {
         addedBy: info?.addedBy ? (userMap[info.addedBy.toString()] || info.addedBy) : undefined
       };
     });
+
+    // 附加快照，供共享卡组卡片/卡表弹窗直接展示卡名与卡图
+    const enrichedDecks = await attachCardInfoToDecks(baseDecks);
 
     const stats = {
       totalDecks: enrichedDecks.length,
@@ -239,11 +243,17 @@ router.get('/:shopId/deck-borrow-requests', protect, async (req, res) => {
       ...requests.map(r => r.requestedBy),
       ...requests.map(r => r.handledBy)
     ]);
+    // 批量取回卡组详情，供前端展示封面缩略图（与战队借用申请一致）
+    const deckIds = requests.map(r => r.deck).filter(Boolean);
+    const decks = deckIds.length
+      ? await Deck.find({ _id: { $in: deckIds } }).lean()
+      : [];
+    const deckById = new Map(decks.map(d => [d._id.toString(), d]));
 
     const enriched = requests.map(request => ({
       _id: request._id,
-      deck: request.deck,
-      deckName: request.deckName || '未知卡组',
+      deck: request.deck ? (deckById.get(request.deck.toString()) || request.deck) : null,
+      deckName: request.deckName || deckById.get(request.deck?.toString())?.name || '未知卡组',
       requestedBy: request.requestedBy
         ? (userMap[request.requestedBy.toString()] || request.requestedBy)
         : undefined,
@@ -354,10 +364,17 @@ router.get('/:shopId/deck-borrow-records', protect, async (req, res) => {
     if (status && status !== 'all') records = records.filter(r => r.status === status);
 
     const userMap = await loadUserBrief(records.map(r => r.borrowedBy));
+    // 批量取回卡组详情，供前端展示封面缩略图（与战队借用记录一致）
+    const deckIds = records.map(r => r.deck).filter(Boolean);
+    const decks = deckIds.length
+      ? await Deck.find({ _id: { $in: deckIds } }).lean()
+      : [];
+    const deckById = new Map(decks.map(d => [d._id.toString(), d]));
+
     const enriched = records.map(record => ({
       _id: record._id,
-      deck: record.deck,
-      deckName: record.deckName || '未知卡组',
+      deck: record.deck ? (deckById.get(record.deck.toString()) || record.deck) : null,
+      deckName: record.deckName || deckById.get(record.deck?.toString())?.name || '未知卡组',
       borrowedBy: record.borrowedBy
         ? (userMap[record.borrowedBy.toString()] || record.borrowedBy)
         : undefined,

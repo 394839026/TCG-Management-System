@@ -409,7 +409,7 @@ export function AnalyticsPage() {
                 skeletonRows={3}
               >
                 <ResponsiveContainer width="100%" height={200}>
-                  <BarChart data={overview.orders.byStatus.map((s: any) => ({ name: STATUS_LABELS[s._id] || s._id, count: s.count }))} margin={{ top: 8, right: 4, left: -22, bottom: 0 }}>
+                  <BarChart data={(overview?.orders?.byStatus ?? []).map((s: any) => ({ name: STATUS_LABELS[s._id] || s._id, count: s.count }))} margin={{ top: 8, right: 4, left: -22, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="4 4" stroke="hsl(var(--border))" vertical={false} />
                     <XAxis dataKey="name" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
                     <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
@@ -434,7 +434,7 @@ export function AnalyticsPage() {
                 skeletonRows={3}
               >
                 <ResponsiveContainer width="100%" height={200}>
-                  <BarChart data={overview.trades.byType.map((t: any) => ({ name: TRADE_LABELS[t._id] || t._id, count: t.count }))} margin={{ top: 8, right: 4, left: -22, bottom: 0 }}>
+                  <BarChart data={(overview?.trades?.byType ?? []).map((t: any) => ({ name: TRADE_LABELS[t._id] || t._id, count: t.count }))} margin={{ top: 8, right: 4, left: -22, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="4 4" stroke="hsl(var(--border))" vertical={false} />
                     <XAxis dataKey="name" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
                     <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />

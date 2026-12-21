@@ -1,18 +1,22 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { BookOpen, Heart, Eye, Trash2, Copy, Wand2 } from 'lucide-react'
+import { BookOpen, Heart, Eye, Trash2, Copy, Wand2, Lock, RotateCcw, ScanLine, ClipboardCopy, FileOutput } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { deckService, Deck } from '@/services/api'
+import { deckService, teamDeckService, shopDeckService, Deck, BorrowedDeck } from '@/services/api'
 import { inventoryService } from '@/services/inventory'
 import { toast } from 'sonner'
 import { DeckFormDialog } from '@/components/decks/DeckFormDialog'
 import { DeckBuilderWizard } from '@/components/decks/DeckBuilderWizard'
 import { ShadowverseBuilderWizard } from '@/components/decks/ShadowverseBuilderWizard'
 import { DeckFormatToggle } from '@/components/decks/DeckFormatToggle'
+import { DeckCardTable } from '@/components/decks/DeckCardTable'
+import { DeckScreenshotImportDialog } from '@/components/decks/DeckScreenshotImportDialog'
+import { DeckCodeDialog } from '@/components/decks/DeckCodeDialog'
 import { useAuth } from '@/contexts/AuthContext'
 import { ProxiedCardImage } from '@/components/ProxiedCardImage'
 import { AsyncState, PaginationInfo } from '@/components/common/AsyncState'
@@ -35,10 +39,14 @@ const IP_OPTIONS = [
   { id: 'pokemon', name: '宝可梦', desc: '即将支持构筑', available: false },
 ]
 
+const asBorrowedDeck = (deck: Deck): BorrowedDeck | null =>
+  (deck as BorrowedDeck).isBorrowed ? (deck as BorrowedDeck) : null
+
 type DeckTab = 'my' | 'public' | 'favorites'
 type FormMode = 'building' | 'collection'
 
 export function DeckCollectionPage() {
+  const confirm = useConfirm()
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
   const activeTab: DeckTab = tabParam === 'public' || tabParam === 'favorites'
@@ -51,9 +59,13 @@ export function DeckCollectionPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deletingDeckId, setDeletingDeckId] = useState<string | null>(null)
   const [wizardOpen, setWizardOpen] = useState(false)
+  const [screenshotImportOpen, setScreenshotImportOpen] = useState(false)
+  const [codeMode, setCodeMode] = useState<'export' | 'import' | null>(null)
+  const [codeTarget, setCodeTarget] = useState<Deck | null>(null)
   const [wizardDeck, setWizardDeck] = useState<Deck | null>(null)
   const [wizardGame, setWizardGame] = useState<string>('rune')
   const [ipSelectOpen, setIpSelectOpen] = useState(false)
+  const [selectedBorrowedDeck, setSelectedBorrowedDeck] = useState<BorrowedDeck | null>(null)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -67,14 +79,29 @@ export function DeckCollectionPage() {
     queryFn: () => activeTab === 'public' ? deckService.getPublic() : deckService.getAll(),
   })
 
+  // 借用卡组不复制数据，由后端聚合为只读条目，仅并入「我的卡组」
+  // 卡表依赖后端返回的 cardInfo 快照，不能被全局 5 分钟缓存挡住旧数据，
+  // 否则会出现「卡名/卡图不显示」。这里强制每次进入/聚焦都拉最新接口。
+  const { data: borrowedData, isLoading: borrowedLoading, refetch: refetchBorrowed } = useQuery({
+    queryKey: ['decks', 'borrowed'],
+    queryFn: () => deckService.getBorrowed(),
+    enabled: activeTab === 'my',
+    staleTime: 0,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
+  })
+
   const decks: Deck[] = useMemo(() => {
     const all = decksData?.data || []
     // 收藏页签只展示自己标记为收藏的卡组（收藏状态存于 deck.isFavorite）
     if (activeTab === 'favorites') {
       return all.filter((d: Deck) => (d as any).isFavorite === true)
     }
+    if (activeTab === 'my') {
+      return [...(borrowedData?.data || []), ...all]
+    }
     return all
-  }, [decksData, activeTab])
+  }, [decksData, borrowedData, activeTab])
 
   // 待删除卡组（用于删除确认弹窗按类型显示文案）
   const deckToDelete = decks.find(d => d._id === deletingDeckId)
@@ -106,17 +133,39 @@ export function DeckCollectionPage() {
   })
 
   const copyMutation = useMutation({
-    mutationFn: (id: string) => deckService.getById(id),
-    onSuccess: (data) => {
-      if (data?.data) {
-        const originalDeck = data.data
+    // 自有卡组按 ID 重新拉取；借用卡组是虚拟条目，直接使用列表中已聚合的完整数据
+    mutationFn: (source: string | Deck) =>
+      typeof source === 'string'
+        ? deckService.getById(source)
+        : Promise.resolve({ data: source }),
+    onSuccess: (data, source) => {
+      const originalDeck = data?.data || (typeof source !== 'string' ? source : null)
+      if (originalDeck) {
+        const {
+          _id: _ignoredId,
+          owner: _ignoredOwner,
+          likes: _ignoredLikes,
+          isPublic: _ignoredPublic,
+          isBorrowed: _ignoredBorrowed,
+          isReadonly: _ignoredReadonly,
+          borrowSource: _ignoredBorrowSource,
+          borrowSourceId: _ignoredBorrowSourceId,
+          borrowSourceName: _ignoredBorrowSourceName,
+          borrowRecordId: _ignoredBorrowRecordId,
+          borrowedAt: _ignoredBorrowedAt,
+          returnDate: _ignoredReturnDate,
+          borrowNote: _ignoredBorrowNote,
+          borrowedFromUser: _ignoredBorrowedFromUser,
+          sourceDeckId: _ignoredSourceDeckId,
+          ...rest
+        } = originalDeck as any
         const copiedDeck = {
-          ...originalDeck,
+          ...rest,
           _id: undefined,
           name: `${originalDeck.name} (副本)`,
           isPublic: false,
           likes: [],
-          // 复制是独立卡组，不继承原卡组的库存占用；保存副本时不得扣减卡册
+          // 复制是独立卡组，不继承原卡组（含借用卡组）的库存占用
           isCopy: true,
           builtFromInventory: false,
         }
@@ -128,6 +177,32 @@ export function DeckCollectionPage() {
     },
     onError: () => {
       toast.error('复制失败，请重试')
+    },
+  })
+
+  const returnBorrowMutation = useMutation({
+    mutationFn: (deck: BorrowedDeck) =>
+      deck.borrowSource === 'team'
+        ? teamDeckService.returnDeck(deck.borrowSourceId, deck.borrowRecordId)
+        : shopDeckService.returnDeck(deck.borrowSourceId, deck.borrowRecordId),
+    onSuccess: (_, deck) => {
+      queryClient.invalidateQueries({ queryKey: ['decks', 'borrowed'] })
+      queryClient.invalidateQueries({ queryKey: ['decks'] })
+      queryClient.invalidateQueries({
+        queryKey: deck.borrowSource === 'team'
+          ? ['deckBorrowRecords', deck.borrowSourceId]
+          : ['shopDeckBorrowRecords', deck.borrowSourceId]
+      })
+      queryClient.invalidateQueries({
+        queryKey: deck.borrowSource === 'shop'
+          ? ['shopDeckMyBorrows', deck.borrowSourceId]
+          : ['deckBorrowMyBorrows', deck.borrowSourceId]
+      })
+      toast.success('借用卡组已归还')
+      setSelectedBorrowedDeck(null)
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || '归还失败，请重试')
     },
   })
 
@@ -199,6 +274,14 @@ export function DeckCollectionPage() {
                 <Wand2 className="w-4 h-4 mr-2" />
                 新建构筑（向导）
               </Button>
+              <Button variant="outline" onClick={() => setScreenshotImportOpen(true)}>
+                <ScanLine className="w-4 h-4 mr-2" />
+                截图导入
+              </Button>
+              <Button variant="outline" onClick={() => { setCodeTarget(null); setCodeMode('import') }}>
+                <ClipboardCopy className="w-4 h-4 mr-2" />
+                导入卡组码
+              </Button>
             </>
           )}
         </div>
@@ -230,7 +313,7 @@ export function DeckCollectionPage() {
       </div>
 
       <AsyncState
-        loading={isLoading}
+        loading={isLoading || (activeTab === 'my' && borrowedLoading)}
         error={isError ? error : undefined}
         retry={() => refetch()}
         empty={decks.length === 0}
@@ -239,30 +322,45 @@ export function DeckCollectionPage() {
         skeletonRows={4}
       >
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {decks.map((deck: Deck) => (
+          {decks.map((deck: Deck) => {
+            const borrowed = asBorrowedDeck(deck)
+            return (
             <Card key={deck._id} className="card-hover">
               <CardHeader className="pb-3">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <CardTitle className="text-base">{deck.name}</CardTitle>
-                      <Badge variant="default" className={isInventoryDeck(deck) ? 'bg-blue-600' : 'bg-purple-600'}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 mb-1 min-w-0">
+                      <CardTitle className="text-base truncate">{deck.name}</CardTitle>
+                      <Badge variant="default" className={`shrink-0 ${isInventoryDeck(deck) ? 'bg-blue-600' : 'bg-purple-600'}`}>
                         {isInventoryDeck(deck) ? '卡组' : '构筑'}
                       </Badge>
+                      {borrowed && (
+                        <Badge variant="outline" className="shrink-0 border-amber-500 text-amber-600">
+                          <Lock className="w-3 h-3 mr-1" />借用中
+                        </Badge>
+                      )}
                     </div>
                     <CardDescription>
                       {GAME_TYPES[deck.game] || deck.game} ·{' '}
-                      <DeckFormatToggle deckId={deck._id} format={deck.format} editable={isDeckOwner(deck)} />
+                      <DeckFormatToggle deckId={deck._id} format={deck.format} editable={!borrowed && isDeckOwner(deck)} />
                     </CardDescription>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-[11px] text-muted-foreground">
-                      <span>创建者：{(deck.owner as any)?.username || '未知'}</span>
-                      <span>更新：{deck.updatedAt ? new Date(deck.updatedAt).toLocaleDateString('zh-CN') : '-'}</span>
+                      <span className="shrink-0">创建者：{(deck.owner as any)?.username || '未知'}</span>
+                      {borrowed && (
+                        <span
+                          className="min-w-0 max-w-[16rem] truncate"
+                          title={`来源：${borrowed.borrowSourceName}`}
+                        >
+                          来源：{borrowed.borrowSourceName}
+                        </span>
+                      )}
+                      <span className="shrink-0">更新：{deck.updatedAt ? new Date(deck.updatedAt).toLocaleDateString('zh-CN') : '-'}</span>
                     </div>
                   </div>
                   {deck.isPublic ? (
-                    <Badge variant="success">公开</Badge>
+                    <Badge variant="success" className="shrink-0 whitespace-nowrap">公开</Badge>
                   ) : (
-                    <Badge variant="secondary">私有</Badge>
+                    <Badge variant="secondary" className="shrink-0 whitespace-nowrap">私有</Badge>
                   )}
                 </div>
               </CardHeader>
@@ -299,50 +397,102 @@ export function DeckCollectionPage() {
                   </div>
 
                   <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                    <button
-                      className={`flex items-center gap-1 transition-colors disabled:opacity-60 ${isLiked(deck) ? 'text-red-500' : 'hover:text-primary'}`}
-                      onClick={() => likeMutation.mutate({ id: deck._id, liked: isLiked(deck) })}
-                      disabled={likeMutation.isPending && likeMutation.variables?.id === deck._id}
-                      title={likeMutation.isPending && likeMutation.variables?.id === deck._id ? '处理中…' : isLiked(deck) ? '取消点赞' : '点赞'}
-                    >
-                      <Heart className={`w-4 h-4 ${isLiked(deck) ? 'fill-current' : ''}`} />
-                      {likeMutation.isPending && likeMutation.variables?.id === deck._id
-                        ? '处理中…'
-                        : (deck.likes?.length || 0)}
-                    </button>
-                    <span className="flex items-center gap-1">
-                      <Eye className="w-4 h-4" />0
-                    </span>
+                    {borrowed ? (
+                      <span className="flex items-center gap-1"><Lock className="w-3 h-3" />借用期间只读</span>
+                    ) : (
+                      <>
+                        <button
+                          className={`flex items-center gap-1 transition-colors disabled:opacity-60 ${isLiked(deck) ? 'text-red-500' : 'hover:text-primary'}`}
+                          onClick={() => likeMutation.mutate({ id: deck._id, liked: isLiked(deck) })}
+                          disabled={likeMutation.isPending && likeMutation.variables?.id === deck._id}
+                          title={likeMutation.isPending && likeMutation.variables?.id === deck._id ? '处理中…' : isLiked(deck) ? '取消点赞' : '点赞'}
+                        >
+                          <Heart className={`w-4 h-4 ${isLiked(deck) ? 'fill-current' : ''}`} />
+                          {likeMutation.isPending && likeMutation.variables?.id === deck._id
+                            ? '处理中…'
+                            : (deck.likes?.length || 0)}
+                        </button>
+                        <span className="flex items-center gap-1">
+                          <Eye className="w-4 h-4" />0
+                        </span>
+                      </>
+                    )}
                   </div>
 
                   <div className="flex gap-2 pt-2 flex-wrap">
                     {isOwn ? (
-                      <>
-                        {deck.type === 'building' ? (
-                          <>
+                      borrowed ? (
+                        <>
+                          <Button
+                            size="sm"
+                            className="flex-1"
+                            onClick={async () => {
+                              // 打开前强制刷新一次，保证弹窗卡表拿到带 cardInfo 快照的最新数据
+                              const result = await refetchBorrowed()
+                              const fresh = (result.data?.data || []).find(
+                                (d: Deck) => d._id === deck._id
+                              ) as BorrowedDeck | undefined
+                              setSelectedBorrowedDeck((fresh || borrowed) as BorrowedDeck)
+                            }}
+                          >查看</Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="flex-1"
+                            onClick={() => copyMutation.mutate(borrowed)}
+                            disabled={copyMutation.isPending && copyMutation.variables === borrowed}
+                          >
+                            <Copy className="w-4 h-4 mr-1" />
+                            {copyMutation.isPending && copyMutation.variables === borrowed ? '处理中…' : '复制'}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="flex-1"
+                            onClick={async () => {
+                              if (await confirm(`确定要归还「${borrowed.name}」吗？归还后将不再显示在“我的卡组”。`)) {
+                                returnBorrowMutation.mutate(borrowed)
+                              }
+                            }}
+                            disabled={returnBorrowMutation.isPending && returnBorrowMutation.variables?._id === borrowed._id}
+                          >
+                            <RotateCcw className="w-4 h-4 mr-1" />归还
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          {deck.type === 'building' ? (
                             <Button variant="outline" size="sm" className="flex-1" onClick={() => openWizard(deck)}>
                               <Wand2 className="w-3 h-3 mr-1" />编辑
                             </Button>
-                          </>
-                        ) : (
-                          <Button variant="outline" size="sm" className="flex-1" onClick={() => openForm('collection', deck)}>
-                            编辑
+                          ) : (
+                            <Button variant="outline" size="sm" className="flex-1" onClick={() => openForm('collection', deck)}>
+                              编辑
+                            </Button>
+                          )}
+                          <Button size="sm" className="flex-1" onClick={() => navigate(`/decks/${deck._id}`)}>查看</Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="flex-1"
+                            onClick={() => { setCodeTarget(deck); setCodeMode('export') }}
+                          >
+                            <FileOutput className="w-4 h-4 mr-1" />导出码
                           </Button>
-                        )}
-                        <Button size="sm" className="flex-1" onClick={() => navigate(`/decks/${deck._id}`)}>查看</Button>
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          className="flex-1"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setDeletingDeckId(deck._id)
-                            setDeleteDialogOpen(true)
-                          }}
-                        >
-                          <Trash2 className="w-4 h-4 mr-1" />删除
-                        </Button>
-                      </>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            className="flex-1"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setDeletingDeckId(deck._id)
+                              setDeleteDialogOpen(true)
+                            }}
+                          >
+                            <Trash2 className="w-4 h-4 mr-1" />删除
+                          </Button>
+                        </>
+                      )
                     ) : (
                       <>
                         <Button size="sm" className="flex-1" onClick={() => navigate(`/decks/${deck._id}`)}>查看</Button>
@@ -362,13 +512,85 @@ export function DeckCollectionPage() {
                 </div>
               </CardContent>
             </Card>
-          ))}
+            )
+          })}
         </div>
       </AsyncState>
 
       <div className="flex justify-center mt-6">
         <PaginationInfo page={1} pages={1} total={decks.length} unit="个卡组" />
       </div>
+
+      {/* 借用卡组详情：借用期间只读，不进入普通卡组详情编辑链路 */}
+      <Dialog open={!!selectedBorrowedDeck} onOpenChange={(open) => { if (!open) setSelectedBorrowedDeck(null) }}>
+        <DialogContent className="sm:max-w-[680px] max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>借用卡组详情</DialogTitle>
+            <DialogDescription>该卡组归出借方所有，借用期间不可修改；可查看卡表，或复制为自有卡组后再编辑。</DialogDescription>
+          </DialogHeader>
+          {selectedBorrowedDeck && (
+            <div className="space-y-4 py-2">
+              <div className="flex gap-4">
+                <div className="w-24 shrink-0 flex justify-center">
+                  {findLegendImage(selectedBorrowedDeck) ? (
+                    <ProxiedCardImage
+                      src={findLegendImage(selectedBorrowedDeck)}
+                      alt={selectedBorrowedDeck.name}
+                      wrapperClassName="w-20"
+                      className="w-20 rounded-md"
+                    />
+                  ) : (
+                    <div className="w-20 aspect-[3/4] rounded-md bg-muted/50 flex items-center justify-center">
+                      <BookOpen className="w-8 h-8 opacity-30" />
+                    </div>
+                  )}
+                </div>
+                <div className="flex-1 space-y-2 text-sm">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-lg font-semibold">{selectedBorrowedDeck.name}</span>
+                    <Badge variant="outline" className="border-amber-500 text-amber-600">
+                      <Lock className="w-3 h-3 mr-1" />借用中
+                    </Badge>
+                  </div>
+                  <div>{GAME_TYPES[selectedBorrowedDeck.game] || selectedBorrowedDeck.game} · {countCards(selectedBorrowedDeck)} 张</div>
+                  <div>来源：{selectedBorrowedDeck.borrowSource === 'team' ? '战队' : '店铺'} · {selectedBorrowedDeck.borrowSourceName}</div>
+                  <div>出借人：{selectedBorrowedDeck.borrowedFromUser?.username || (selectedBorrowedDeck.owner as any)?.username || '未知'}</div>
+                  <div>借用时间：{selectedBorrowedDeck.borrowedAt ? new Date(selectedBorrowedDeck.borrowedAt).toLocaleString('zh-CN') : '-'}</div>
+                  <div>预计归还：{selectedBorrowedDeck.returnDate ? new Date(selectedBorrowedDeck.returnDate).toLocaleDateString('zh-CN') : '未设置'}</div>
+                  {selectedBorrowedDeck.borrowNote && <div>备注：{selectedBorrowedDeck.borrowNote}</div>}
+                </div>
+              </div>
+              <div className="border-t pt-3">
+                <div className="mb-2 text-sm font-semibold">卡表</div>
+                <div className="max-h-[46vh] overflow-y-auto pr-1">
+                  <DeckCardTable deck={selectedBorrowedDeck} />
+                </div>
+              </div>
+              <DialogFooter className="flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => copyMutation.mutate(selectedBorrowedDeck)}
+                  disabled={copyMutation.isPending && copyMutation.variables === selectedBorrowedDeck}
+                >
+                  <Copy className="w-4 h-4 mr-1" />复制为自有卡组
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={async () => {
+                    if (await confirm(`确定要归还「${selectedBorrowedDeck.name}」吗？`)) {
+                      returnBorrowMutation.mutate(selectedBorrowedDeck)
+                    }
+                  }}
+                  disabled={returnBorrowMutation.isPending && returnBorrowMutation.variables?._id === selectedBorrowedDeck._id}
+                >
+                  <RotateCcw className="w-4 h-4 mr-1" />归还
+                </Button>
+                <Button onClick={() => setSelectedBorrowedDeck(null)}>关闭</Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {formOpen && (
         <DeckFormDialog
@@ -451,6 +673,21 @@ export function DeckCollectionPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <DeckScreenshotImportDialog
+        open={screenshotImportOpen}
+        onOpenChange={setScreenshotImportOpen}
+      />
+
+      {codeMode && (
+        <DeckCodeDialog
+          open
+          onOpenChange={(v) => { if (!v) setCodeMode(null) }}
+          mode={codeMode}
+          deckId={codeTarget?._id}
+          deckName={codeTarget?.name}
+        />
+      )}
 
       {wizardOpen && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-background p-4 md:p-8">

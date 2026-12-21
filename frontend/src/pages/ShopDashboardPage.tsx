@@ -13,7 +13,7 @@ import { OrderDialog } from '@/components/shops/OrderDialog';
 
 const getShopTypeLabel = (type: ShopType) => {
   const labels = {
-    physical: '真实店铺',
+    physical: '线下店铺',
     online: '线上店铺',
     virtual: '虚拟店铺'
   }
@@ -165,7 +165,7 @@ export function ShopDashboardPage() {
                   {getShopTypeLabel(shop.type || 'physical')}
                 </Badge>
               </h1>
-              {/* 地址信息只在真实店铺和虚拟店铺显示 */}
+              {/* 地址信息只在线下店铺和虚拟店铺显示 */}
               {(shop.type !== 'online') && (
                 (shop.location?.province || shop.location?.city || shop.location?.address) && (
                   <p className="text-muted-foreground">
@@ -245,7 +245,7 @@ export function ShopDashboardPage() {
         )}
       </div>
       
-      {/* 营业时间只在真实店铺显示 */}
+      {/* 营业时间只在线下店铺显示 */}
       {shop.type === 'physical' && (shop.businessHours?.openTime || shop.businessHours?.closeTime) && (
         <Card>
           <CardHeader className="pb-2">

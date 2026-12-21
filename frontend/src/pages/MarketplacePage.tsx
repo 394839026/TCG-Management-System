@@ -1,3 +1,4 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import { useState, useEffect, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -104,6 +105,7 @@ function getItemView(item: any): { name: string; detail: ItemDetail | null; quan
 }
 
 export function MarketplacePage() {
+  const confirm = useConfirm()
   const [formOpen, setFormOpen] = useState(false)
   const [editingListing, setEditingListing] = useState<TradeListing | null>(null)
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
@@ -590,8 +592,8 @@ export function MarketplacePage() {
                           variant="outline" 
                           size="sm" 
                           className="text-red-500 hover:text-red-600"
-                          onClick={() => {
-                            if (confirm('确定要删除此交易吗？')) {
+                          onClick={async () => {
+                            if (await confirm('确定要删除此交易吗？')) {
                               deleteMutation.mutate(listing._id)
                             }
                           }}
@@ -612,8 +614,8 @@ export function MarketplacePage() {
                       variant="outline" 
                       size="sm" 
                       className="text-red-500 hover:text-red-600"
-                      onClick={() => {
-                        if (confirm('确定要永久删除此交易吗？')) {
+                      onClick={async () => {
+                        if (await confirm('确定要永久删除此交易吗？')) {
                           deleteMutation.mutate(listing._id)
                         }
                       }}
@@ -759,8 +761,8 @@ export function MarketplacePage() {
                                 variant="ghost" 
                                 size="sm" 
                                 className="text-red-500"
-                                onClick={() => {
-                                  if (confirm('确定要删除此交易吗？')) {
+                                onClick={async () => {
+                                  if (await confirm('确定要删除此交易吗？')) {
                                     deleteMutation.mutate(listing._id)
                                   }
                                 }}
@@ -781,8 +783,8 @@ export function MarketplacePage() {
                             variant="ghost" 
                             size="sm" 
                             className="text-red-500"
-                            onClick={() => {
-                              if (confirm('确定要永久删除此交易吗？')) {
+                            onClick={async () => {
+                              if (await confirm('确定要永久删除此交易吗？')) {
                                 deleteMutation.mutate(listing._id)
                               }
                             }}

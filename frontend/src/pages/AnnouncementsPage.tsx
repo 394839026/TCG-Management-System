@@ -1,3 +1,4 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -49,6 +50,7 @@ const PRIORITY_CONFIG: Record<string, { label: string; color: string }> = {
 }
 
 export function AnnouncementsPage() {
+  const confirm = useConfirm()
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const [selectedType, setSelectedType] = useState<string>('all')
@@ -156,8 +158,8 @@ export function AnnouncementsPage() {
     setEditDialogOpen(true)
   }
 
-  const handleDelete = (id: string) => {
-    if (confirm('确定要删除这条公告吗？')) {
+  const handleDelete = async (id: string) => {
+    if (await confirm('确定要删除这条公告吗？')) {
       deleteMutation.mutate(id)
     }
   }

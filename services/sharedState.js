@@ -76,6 +76,42 @@ async function withLock(key, handler, ttlMs = 15000) {
   }
 }
 
+/**
+ * 非阻塞抢锁：抢不到立即返回 null（不排队、不抛错），供定时任务多实例去重。
+ * Redis 用 SET NX PX，内存模式用进程内 locked 标志；两种模式语义一致。
+ */
+async function tryAcquireLock(key, ttlMs = 15 * 60 * 1000) {
+  if (redisCfg.isRedisEnabled()) {
+    try {
+      const redis = redisCfg.getRedis();
+      const token = crypto.randomBytes(16).toString('hex');
+      const ok = await redis.set(`lock:${key}`, token, 'PX', ttlMs, 'NX');
+      if (ok === 'OK') {
+        return async () => {
+          try { await redis.eval(RELEASE_LOCK_LUA, 1, `lock:${key}`, token); } catch (_) {}
+        };
+      }
+      return null; // 已有实例持有锁，本实例跳过
+    } catch (_) { /* Redis 临时故障降级到内存 */ }
+  }
+  const memKey = `mem:lock:${key}`;
+  const entry = memoryLocks.get(memKey);
+  if (entry && entry.locked) return null;
+  memoryLocks.set(memKey, { locked: true, waiters: [] });
+  return () => memRelease(memKey);
+}
+
+/** 带锁执行（非阻塞）：抢到锁才运行 handler，否则跳过并返回 undefined */
+async function tryWithLock(key, handler, ttlMs = 15 * 60 * 1000) {
+  const release = await tryAcquireLock(key, ttlMs);
+  if (!release) return undefined;
+  try {
+    return await handler();
+  } finally {
+    await release();
+  }
+}
+
 // ---------- 限流 ----------
 const RATE_LIMIT_LUA = `
 local key = KEYS[1]
@@ -174,6 +210,6 @@ function subscribe(handler) {
 }
 
 module.exports = {
-  acquireLock, withLock, createLimiter, publish, subscribe,
+  acquireLock, withLock, tryAcquireLock, tryWithLock, createLimiter, publish, subscribe,
   isRedisEnabled: redisCfg.isRedisEnabled,
 };

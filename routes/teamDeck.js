@@ -5,6 +5,7 @@ const Team = require('../models/Team');
 const Deck = require('../models/Deck');
 const User = require('../models/User');
 const { protect } = require('../middleware/auth');
+const { attachCardInfoToDecks } = require('../utils/deckCardInfo');
 
 const checkTeamMember = async (user, teamId) => {
   const team = await Team.findById(teamId);
@@ -41,7 +42,7 @@ router.get('/:teamId/decks', protect, async (req, res) => {
     const deckIds = team.sharedDecks.map(sd => sd.deck);
     const decks = await Deck.find({ _id: { $in: deckIds } });
 
-    const enrichedDecks = decks.map(deck => {
+    const baseDecks = decks.map(deck => {
       const sharedInfo = team.sharedDecks.find(
         sd => sd.deck.toString() === deck._id.toString()
       );
@@ -55,6 +56,9 @@ router.get('/:teamId/decks', protect, async (req, res) => {
         addedBy: sharedInfo?.addedBy
       };
     });
+
+    // 附加快照，供共享卡组卡片/卡表弹窗直接展示卡名与卡图
+    const enrichedDecks = await attachCardInfoToDecks(baseDecks);
 
     const stats = {
       totalDecks: enrichedDecks.length,

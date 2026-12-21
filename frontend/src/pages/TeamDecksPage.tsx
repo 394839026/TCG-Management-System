@@ -1,3 +1,4 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, useNavigate } from 'react-router-dom'
@@ -14,6 +15,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { toast } from 'sonner'
 import { Search, Plus, Trash2, ArrowLeft, Layers, CheckCircle2, XCircle, Clock, User, Check, X, Key, BookOpen } from 'lucide-react'
 import { ProxiedCardImage } from '@/components/ProxiedCardImage'
+import { DeckCardTable } from '@/components/decks/DeckCardTable'
 import { inventoryService } from '@/services/inventory'
 import {
   DECK_GAME_TYPES as GAME_TYPES,
@@ -24,6 +26,7 @@ import {
 } from '@/lib/deck-display'
 
 export function TeamDecksPage() {
+  const confirm = useConfirm()
   const { id: teamId } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -32,6 +35,7 @@ export function TeamDecksPage() {
   const [activeTab, setActiveTab] = useState<'decks' | 'borrowRequests' | 'borrowRecords'>('decks')
   const [showBorrowDialog, setShowBorrowDialog] = useState(false)
   const [selectedBorrowDeck, setSelectedBorrowDeck] = useState<TeamSharedDeck | null>(null)
+  const [selectedViewDeck, setSelectedViewDeck] = useState<TeamSharedDeck | null>(null)
   const [borrowNote, setBorrowNote] = useState('')
   const [borrowReturnDate, setBorrowReturnDate] = useState('')
   const [selectedDeckId, setSelectedDeckId] = useState('')
@@ -82,6 +86,20 @@ export function TeamDecksPage() {
       sve: coverSvePool?.data || [],
     })
 
+  // 申请/记录列表里的构筑封面缩略图（与卡组页一致取传奇/主战者卡图）
+  const renderDeckThumb = (deck: any, deckName: string) => {
+    const cover = deck ? findCoverImage(deck as Deck) : ''
+    return (
+      <div className="w-16 h-20 rounded-md overflow-hidden flex-shrink-0 bg-gradient-to-br from-purple-500/20 to-blue-500/20 border border-white/10 relative flex items-center justify-center">
+        {cover ? (
+          <ProxiedCardImage src={cover} alt={deckName} wrapperClassName="w-full h-full" className="object-contain" />
+        ) : (
+          <BookOpen className="w-7 h-7 text-purple-500/40" />
+        )}
+      </div>
+    )
+  }
+
   const addDeckMutation = useMutation({
     mutationFn: (deckId: string) => teamDeckService.addDeckToTeam(teamId!, deckId),
     onSuccess: () => {
@@ -114,6 +132,8 @@ export function TeamDecksPage() {
     }) => teamDeckService.createDeckBorrowRequest(teamId!, { deckId, note, returnDate }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['teamDecks', teamId] })
+      queryClient.invalidateQueries({ queryKey: ['deckBorrowRequests', teamId] })
+      queryClient.invalidateQueries({ queryKey: ['deckBorrowRecords', teamId] })
       setShowBorrowDialog(false)
       setSelectedBorrowDeck(null)
       setBorrowNote('')
@@ -339,6 +359,15 @@ export function TeamDecksPage() {
                 )}
 
                 <div className="flex gap-2 pt-2 flex-wrap">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="flex-1"
+                    onClick={() => setSelectedViewDeck(deck)}
+                  >
+                    <BookOpen className="w-4 h-4 mr-1" />
+                    查看卡表
+                  </Button>
                   {deck.isAvailable ? (
                     <Button
                       size="sm"
@@ -359,11 +388,11 @@ export function TeamDecksPage() {
                       size="sm"
                       variant="outline"
                       className="flex-1"
-                      onClick={() => {
+                      onClick={async () => {
                         const record = borrowRecords.find(
                           r => r.deck?._id === deck._id && r.status === 'borrowed'
                         )
-                        if (record && confirm('确定要归还这个构筑吗？')) {
+                        if (record && await confirm('确定要归还这个构筑吗？')) {
                           returnDeckMutation.mutate(record._id)
                         }
                       }}
@@ -378,8 +407,8 @@ export function TeamDecksPage() {
                       size="sm"
                       variant="ghost"
                       className="text-destructive hover:text-destructive"
-                      onClick={() => {
-                        if (window.confirm('确定要从战队共享移除此构筑吗？此操作不可撤销。')) {
+                      onClick={async () => {
+                        if (await confirm('确定要从战队共享移除此构筑吗？此操作不可撤销。')) {
                           removeDeckMutation.mutate(deck._id)
                         }
                       }}
@@ -415,11 +444,22 @@ export function TeamDecksPage() {
             <CardContent className="p-4">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-start gap-3 flex-1">
-                  <div className="w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold bg-gradient-to-br from-purple-500 to-blue-500">
-                    D
-                  </div>
+                  {renderDeckThumb(request.deck, request.deckName)}
                   <div className="flex-1 min-w-0">
-                    <h4 className="font-medium text-white">{request.deckName}</h4>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="font-medium text-white">{request.deckName}</h4>
+                      {request.deck && (
+                        <Badge className={`text-xs ${isInventoryDeck(request.deck as Deck) ? 'bg-blue-600' : 'bg-purple-600'}`}>
+                          {isInventoryDeck(request.deck as Deck) ? '卡组' : '构筑'}
+                        </Badge>
+                      )}
+                    </div>
+                    {request.deck && (
+                      <p className="text-xs mt-1" style={{ color: 'hsl(220 30% 50%)' }}>
+                        {GAME_TYPES[(request.deck as Deck).game] || (request.deck as Deck).game}
+                        {(request.deck as Deck).format && ` · ${FORMAT_TYPES[(request.deck as Deck).format] || (request.deck as Deck).format}`}
+                      </p>
+                    )}
                     {request.note && (
                       <p className="text-sm text-muted-foreground mt-1" style={{ color: 'hsl(220 30% 50%)' }}>{request.note}</p>
                     )}
@@ -453,8 +493,8 @@ export function TeamDecksPage() {
                   <div className="flex gap-2">
                     <Button
                       size="sm"
-                      onClick={() => {
-                        if (window.confirm('确定要批准这个借用申请吗？')) {
+                      onClick={async () => {
+                        if (await confirm('确定要批准这个借用申请吗？')) {
                           handleBorrowRequestMutation.mutate({ requestId: request._id, action: 'approve' })
                         }
                       }}
@@ -466,8 +506,8 @@ export function TeamDecksPage() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => {
-                        if (window.confirm('确定要拒绝这个借用申请吗？')) {
+                      onClick={async () => {
+                        if (await confirm('确定要拒绝这个借用申请吗？')) {
                           handleBorrowRequestMutation.mutate({ requestId: request._id, action: 'reject' })
                         }
                       }}
@@ -505,11 +545,22 @@ export function TeamDecksPage() {
             <CardContent className="p-4">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-start gap-3 flex-1">
-                  <div className="w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold bg-gradient-to-br from-purple-500 to-blue-500">
-                    D
-                  </div>
+                  {renderDeckThumb(record.deck, record.deckName)}
                   <div className="flex-1 min-w-0">
-                    <h4 className="font-medium text-white">{record.deckName}</h4>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="font-medium text-white">{record.deckName}</h4>
+                      {record.deck && (
+                        <Badge className={`text-xs ${isInventoryDeck(record.deck as Deck) ? 'bg-blue-600' : 'bg-purple-600'}`}>
+                          {isInventoryDeck(record.deck as Deck) ? '卡组' : '构筑'}
+                        </Badge>
+                      )}
+                    </div>
+                    {record.deck && (
+                      <p className="text-xs mt-1" style={{ color: 'hsl(220 30% 50%)' }}>
+                        {GAME_TYPES[(record.deck as Deck).game] || (record.deck as Deck).game}
+                        {(record.deck as Deck).format && ` · ${FORMAT_TYPES[(record.deck as Deck).format] || (record.deck as Deck).format}`}
+                      </p>
+                    )}
                     {record.note && (
                       <p className="text-sm text-muted-foreground mt-1" style={{ color: 'hsl(220 30% 50%)' }}>{record.note}</p>
                     )}
@@ -546,8 +597,8 @@ export function TeamDecksPage() {
                   (record.borrowedBy?._id?.toString() === userId?.toString() || canManage) && (
                   <Button
                     size="sm"
-                    onClick={() => {
-                      if (window.confirm('确定要归还这个构筑吗？')) {
+                    onClick={async () => {
+                      if (await confirm('确定要归还这个构筑吗？')) {
                         returnDeckMutation.mutate(record._id)
                       }
                     }}
@@ -780,6 +831,31 @@ export function TeamDecksPage() {
             >
               {createBorrowRequestMutation.isPending ? '申请中...' : '提交申请'}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 查看共享构筑卡表（只读） */}
+      <Dialog open={!!selectedViewDeck} onOpenChange={(open) => { if (!open) setSelectedViewDeck(null) }}>
+        <DialogContent className="sm:max-w-[680px] max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{selectedViewDeck?.name || '构筑卡表'}</DialogTitle>
+          </DialogHeader>
+          {selectedViewDeck && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <Badge variant="outline">{GAME_TYPES[selectedViewDeck.game] || selectedViewDeck.game}</Badge>
+                {selectedViewDeck.format && <Badge variant="outline">{FORMAT_TYPES[selectedViewDeck.format] || selectedViewDeck.format}</Badge>}
+                <span>共 {countDeckCards(selectedViewDeck)} 张</span>
+                {selectedViewDeck.owner && typeof selectedViewDeck.owner === 'object' && (
+                  <span>创建者：{(selectedViewDeck.owner as any).username || '未知'}</span>
+                )}
+              </div>
+              <DeckCardTable deck={selectedViewDeck} />
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSelectedViewDeck(null)}>关闭</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

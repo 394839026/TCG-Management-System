@@ -1,3 +1,4 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/services/api';
@@ -68,6 +69,7 @@ const STATUS_CONFIG = {
 };
 
 export function BackpackPage() {
+  const confirm = useConfirm()
   const [activeFilter, setActiveFilter] = useState<'all' | 'unused' | 'used' | 'expired'>('all');
   const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -139,14 +141,14 @@ export function BackpackPage() {
     });
   };
 
-  const handleUseItem = (itemId: string) => {
-    if (window.confirm('确定要使用这个兑换码吗？')) {
+  const handleUseItem = async (itemId: string) => {
+    if (await confirm('确定要使用这个兑换码吗？')) {
       useItemMutation.mutate(itemId);
     }
   };
 
-  const handleDeleteItem = (itemId: string) => {
-    if (window.confirm('确定要删除这个物品吗？此操作不可撤销。')) {
+  const handleDeleteItem = async (itemId: string) => {
+    if (await confirm('确定要删除这个物品吗？此操作不可撤销。')) {
       deleteItemMutation.mutate(itemId);
     }
   };

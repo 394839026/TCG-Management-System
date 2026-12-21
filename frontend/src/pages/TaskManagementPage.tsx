@@ -26,7 +26,8 @@ import {
   Clock,
   RefreshCw,
   AlertCircle,
-  Coins
+  Coins,
+  Search
 } from 'lucide-react'
 import { taskService, type Task } from '@/services/api'
 import { toast } from 'sonner'
@@ -62,6 +63,8 @@ export function TaskManagementPage() {
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Task | null>(null)
+  const [searchTerm, setSearchTerm] = useState('')
   const [createForm, setCreateForm] = useState<Partial<Task>>({
     name: '',
     description: '',
@@ -143,6 +146,7 @@ export function TaskManagementPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['adminTasks'] })
       toast.success('任务删除成功')
+      setDeleteTarget(null)
     },
     onError: (error: any) => {
       console.error('删除任务失败:', error)
@@ -197,10 +201,9 @@ export function TaskManagementPage() {
     setEditDialogOpen(true)
   }
 
-  const handleDelete = (id: string) => {
-    if (confirm('确定要删除这个任务吗？')) {
-      deleteMutation.mutate(id)
-    }
+  const handleDelete = (task: Task) => {
+    // 使用应用内确认弹窗，避免浏览器原生 confirm 在 iframe 预览环境中被拦截
+    setDeleteTarget(task)
   }
 
   const handleCreateSubmit = () => {
@@ -232,11 +235,18 @@ export function TaskManagementPage() {
     )
   }
 
-  // 按类型分组任务
-  const dailyTasks = tasks.filter((t: Task) => t.type === 'daily')
-  const weeklyTasks = tasks.filter((t: Task) => t.type === 'weekly')
-  const achievementTasks = tasks.filter((t: Task) => t.type === 'achievement')
-  const oneTimeTasks = tasks.filter((t: Task) => t.type === 'one-time')
+  // 按类型分组任务（先按关键词过滤）
+  const keyword = searchTerm.trim().toLowerCase()
+  const filteredTasks = keyword
+    ? tasks.filter((task: Task) =>
+        task.name?.toLowerCase().includes(keyword) ||
+        task.description?.toLowerCase().includes(keyword)
+      )
+    : tasks
+  const dailyTasks = filteredTasks.filter((t: Task) => t.type === 'daily')
+  const weeklyTasks = filteredTasks.filter((t: Task) => t.type === 'weekly')
+  const achievementTasks = filteredTasks.filter((t: Task) => t.type === 'achievement')
+  const oneTimeTasks = filteredTasks.filter((t: Task) => t.type === 'one-time')
 
   const renderTaskTable = (taskList: Task[]) => (
     <Table>
@@ -313,7 +323,7 @@ export function TaskManagementPage() {
                     variant="ghost"
                     size="sm"
                     className="text-red-500"
-                    onClick={() => handleDelete(task._id)}
+                    onClick={() => handleDelete(task)}
                   >
                     <Trash2 className="w-4 h-4" />
                   </Button>
@@ -374,6 +384,16 @@ export function TaskManagementPage() {
         </div>
       </div>
 
+      <div className="relative max-w-sm">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+        <Input
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          placeholder="搜索任务名称或描述"
+          className="pl-9"
+        />
+      </div>
+
       {isLoading ? (
         <div className="flex justify-center py-12">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
@@ -393,7 +413,7 @@ export function TaskManagementPage() {
                 {dailyTasks.length === 0 ? (
                   <div className="p-8 text-center text-muted-foreground">
                     <Clock className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                    <p>暂无每日任务</p>
+                    <p>{keyword ? '没有匹配的任务' : '暂无每日任务'}</p>
                   </div>
                 ) : (
                   renderTaskTable(dailyTasks)
@@ -408,7 +428,7 @@ export function TaskManagementPage() {
                 {weeklyTasks.length === 0 ? (
                   <div className="p-8 text-center text-muted-foreground">
                     <Clock className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                    <p>暂无每周任务</p>
+                    <p>{keyword ? '没有匹配的任务' : '暂无每周任务'}</p>
                   </div>
                 ) : (
                   renderTaskTable(weeklyTasks)
@@ -423,7 +443,7 @@ export function TaskManagementPage() {
                 {achievementTasks.length === 0 ? (
                   <div className="p-8 text-center text-muted-foreground">
                     <Trophy className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                    <p>暂无成就任务</p>
+                    <p>{keyword ? '没有匹配的任务' : '暂无成就任务'}</p>
                   </div>
                 ) : (
                   renderTaskTable(achievementTasks)
@@ -438,7 +458,7 @@ export function TaskManagementPage() {
                 {oneTimeTasks.length === 0 ? (
                   <div className="p-8 text-center text-muted-foreground">
                     <AlertCircle className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                    <p>暂无一次性任务</p>
+                    <p>{keyword ? '没有匹配的任务' : '暂无一次性任务'}</p>
                   </div>
                 ) : (
                   renderTaskTable(oneTimeTasks)
@@ -812,6 +832,27 @@ export function TaskManagementPage() {
             </Button>
             <Button onClick={handleEditSubmit} disabled={updateMutation.isPending}>
               {updateMutation.isPending ? '保存中...' : '保存修改'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleteTarget !== null} onOpenChange={(v) => { if (!v) setDeleteTarget(null) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>删除任务</DialogTitle>
+            <DialogDescription>
+              确定要删除「{deleteTarget?.name}」吗？此操作不可撤销。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>取消</Button>
+            <Button
+              variant="destructive"
+              disabled={deleteMutation.isPending}
+              onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget._id)}
+            >
+              {deleteMutation.isPending ? '删除中…' : '确认删除'}
             </Button>
           </DialogFooter>
         </DialogContent>

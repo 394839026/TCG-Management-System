@@ -1,3 +1,4 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
@@ -14,7 +15,7 @@ import { useAuth } from '@/contexts/AuthContext'
 
 const getShopTypeLabel = (type: ShopType) => {
   const labels = {
-    physical: '真实店铺',
+    physical: '线下店铺',
     online: '线上店铺',
     virtual: '虚拟店铺'
   }
@@ -45,6 +46,7 @@ const getShopTypeBadgeColor = (type: ShopType) => {
 
 
 export function ShopsPage() {
+  const confirm = useConfirm()
   const queryClient = useQueryClient()
   const [formOpen, setFormOpen] = useState(false)
   const [editingShop, setEditingShop] = useState<Shop | null>(null)
@@ -85,7 +87,7 @@ export function ShopsPage() {
         <div>
           <h1 className="text-3xl font-bold">店铺</h1>
           <p className="text-muted-foreground mt-1">
-            {isAdmin ? '经营你的卡牌帝国，创造商业传奇' : '浏览系统中的所有店铺'}
+            {isAdmin ? '平台合作店铺名单' : '浏览系统中的所有店铺'}
           </p>
         </div>
         {isAdmin && (
@@ -204,7 +206,7 @@ export function ShopsPage() {
                         </Badge>
                         <Badge className="text-xs">营业中</Badge>
                       </CardTitle>
-                      {/* 地址信息只在真实店铺和虚拟店铺显示 */}
+                      {/* 地址信息只在线下店铺和虚拟店铺显示 */}
                       {(shop.type !== 'online') && (
                         (shop.location?.province || shop.location?.city || shop.location?.address) && (
                           <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
@@ -238,8 +240,8 @@ export function ShopsPage() {
                         variant="ghost"
                         size="sm"
                         className="p-2 text-red-500 hover:text-red-600 hover:bg-red-500/10"
-                        onClick={() => {
-                          if (window.confirm('确定要删除这个店铺吗？')) {
+                        onClick={async () => {
+                          if (await confirm('确定要删除这个店铺吗？')) {
                             deleteMutation.mutate(String(shop._id))
                           }
                         }}
@@ -274,7 +276,7 @@ export function ShopsPage() {
                     </div>
                   )}
                   
-                  {/* 营业时间只在真实店铺显示 */}
+                  {/* 营业时间只在线下店铺显示 */}
                   {shop.type === 'physical' && (shop.businessHours?.openTime || shop.businessHours?.closeTime) && (
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                       <Users2 className="w-4 h-4" />

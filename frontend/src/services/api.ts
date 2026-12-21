@@ -65,7 +65,20 @@ export interface DonationRecord {
   type: 'points' | 'item'
   donor: { _id: string; username: string; avatar?: string } | string
   amount?: number
-  item?: string | { _id: string; name: string }
+  item?: string | {
+    _id: string
+    itemName?: string
+    name?: string
+    itemCode?: string
+    itemType?: string
+    rarity?: string
+    originalRarity?: string
+    gameType?: string | string[]
+    images?: string[]
+    colorIdentity?: string[]
+    profession?: string
+    runeCardInfo?: { cardNumber?: string; version?: string }
+  }
   itemName?: string
   quantity?: number
   message?: string
@@ -279,6 +292,36 @@ export const teamService = {
     return response.data
   },
 
+  // 获取待战队审批的签约申请
+  getPendingSignRequests: async (teamId: string) => {
+    const response = await apiClient.get(`/teams/${teamId}/signing/pending-requests`)
+    return response.data
+  },
+
+  // 同意店铺签约申请
+  approveSignRequest: async (shopId: string, teamId: string) => {
+    const response = await apiClient.post(`/shops/${shopId}/signing/team/${teamId}/approve`)
+    return response.data
+  },
+
+  // 拒绝店铺签约申请
+  rejectSignRequest: async (shopId: string, teamId: string, reason?: string) => {
+    const response = await apiClient.post(`/shops/${shopId}/signing/team/${teamId}/reject`, { reason })
+    return response.data
+  },
+
+  // 同意店铺续签申请
+  approveRenewalRequest: async (shopId: string, teamId: string) => {
+    const response = await apiClient.post(`/shops/${shopId}/signing/teams/${teamId}/renewal/approve`)
+    return response.data
+  },
+
+  // 拒绝店铺续签申请
+  rejectRenewalRequest: async (shopId: string, teamId: string, reason?: string) => {
+    const response = await apiClient.post(`/shops/${shopId}/signing/teams/${teamId}/renewal/reject`, { reason })
+    return response.data
+  },
+
   // 获取战队合约列表
   getTeamContracts: async (teamId: string) => {
     const response = await apiClient.get(`/teams/${teamId}/contracts`)
@@ -336,14 +379,43 @@ export interface TeamInventoryStats {
 
 export interface DonationRequest {
   _id: string
-  item: any
+  item: TeamInventoryItem | null
   itemId: string
-  addedBy: string
+  addedBy: { _id: string; username: string; email?: string } | string
   quantity: number
   requestDate: string
   status: 'pending' | 'approved' | 'rejected'
   handledBy?: string
   handledDate?: string
+  note?: string
+}
+
+// 战队库存借用申请 / 借用记录（后端已返回完整 item 与用户信息）
+export interface TeamBorrowRequest {
+  _id: string
+  item: TeamInventoryItem | null
+  itemName: string
+  quantity: number
+  requestedBy: { _id: string; username: string; email?: string } | string
+  requestDate: string
+  status: 'pending' | 'approved' | 'rejected'
+  handledBy?: { _id: string; username: string } | string
+  handledDate?: string
+  returnDate?: string
+  note?: string
+}
+
+export interface TeamBorrowRecord {
+  _id: string
+  item: TeamInventoryItem | null
+  itemName: string
+  quantity: number
+  borrowedBy: { _id: string; username: string; email?: string } | string
+  borrowedAt: string
+  returnedAt?: string
+  returnDate?: string
+  status: 'borrowed' | 'returned'
+  note?: string
 }
 
 export const teamInventoryService = {
@@ -690,8 +762,22 @@ export const shopService = {
     contractEnd?: string
     benefits?: string
     notes?: string
+    contract?: File
   }) => {
-    const response = await apiClient.post(`/shops/${shopId}/signing/team`, data)
+    const formData = new FormData()
+    Object.entries(data).forEach(([key, value]) => {
+      if (value === undefined || value === null || value === '') return
+      formData.append(key, value as any)
+    })
+    const response = await apiClient.post(`/shops/${shopId}/signing/team`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    return response.data
+  },
+
+  // 撤销待审批的签约申请
+  cancelSignTeamRequest: async (shopId: string, teamId: string) => {
+    const response = await apiClient.delete(`/shops/${shopId}/signing/team/${teamId}/request`)
     return response.data
   },
   
@@ -707,9 +793,27 @@ export const shopService = {
     return response.data
   },
   
-  // 解除签约战队
+  // 发起解除签约（7天倒计时）
   terminateSignedTeam: async (shopId: string, teamId: string, reason?: string) => {
     const response = await apiClient.delete(`/shops/${shopId}/signing/teams/${teamId}`, { data: { reason } })
+    return response.data
+  },
+
+  // 取消解除签约
+  cancelTermination: async (shopId: string, teamId: string) => {
+    const response = await apiClient.post(`/shops/${shopId}/signing/teams/${teamId}/cancel-termination`)
+    return response.data
+  },
+
+  // 发起一键续签
+  requestRenewal: async (shopId: string, teamId: string, renewalDays: number) => {
+    const response = await apiClient.post(`/shops/${shopId}/signing/teams/${teamId}/renewal`, { renewalDays })
+    return response.data
+  },
+
+  // 撤销续签申请
+  cancelRenewal: async (shopId: string, teamId: string) => {
+    const response = await apiClient.delete(`/shops/${shopId}/signing/teams/${teamId}/renewal`)
     return response.data
   },
 
@@ -760,10 +864,55 @@ export interface Deck {
   updatedAt: string;
 }
 
+/** 借用卡组卡表条目的卡牌快照（后端聚合时附带，避免前端卡池去重导致 ID 对不上） */
+export interface BorrowedCardInfo {
+  itemName: string
+  itemNo: string
+  itemCode: string
+  images: string[]
+  rarity: string
+  originalRarity: string
+  gameType: string[]
+  itemType: string
+  profession: string
+  cardProperty: string
+}
+
+/** 借用卡组分区条目：在通用条目基础上附带卡牌快照 */
+export type BorrowedDeckSlotEntry = { card: string; quantity: number; slot?: string; cardInfo?: BorrowedCardInfo | null }
+
+/** 借用卡组：后端聚合的只读虚拟条目，不复制原卡组 */
+export interface BorrowedDeck extends Deck {
+  legend?: BorrowedDeckSlotEntry[]
+  mainDeck?: BorrowedDeckSlotEntry[]
+  sideDeck?: BorrowedDeckSlotEntry[]
+  battlefield?: BorrowedDeckSlotEntry[]
+  runes?: BorrowedDeckSlotEntry[]
+  tokens?: BorrowedDeckSlotEntry[]
+  cards?: BorrowedDeckSlotEntry[]
+  sourceDeckId: string
+  isBorrowed: true
+  isReadonly: true
+  borrowSource: 'team' | 'shop'
+  borrowSourceId: string
+  borrowSourceName: string
+  borrowRecordId: string
+  borrowedAt: string
+  returnDate?: string
+  borrowNote?: string
+  borrowedFromUser?: { _id: string; username: string; avatar?: string } | null
+}
+
 export const deckService = {
   getAll: async (params?: { page?: number; limit?: number; game?: string }) => {
     const response = await apiClient.get('/decks', { params })
     return response.data
+  },
+
+  // 我借用的卡组（战队 + 店铺），以只读条目并入「我的卡组」
+  getBorrowed: async () => {
+    const response = await apiClient.get('/decks/borrowed')
+    return response.data as { success: boolean; data: BorrowedDeck[] }
   },
 
   getPublic: async (params?: { page?: number; limit?: number; game?: string; format?: string }) => {
@@ -779,6 +928,26 @@ export const deckService = {
   getById: async (id: string) => {
     const response = await apiClient.get(`/decks/${id}`)
     return response.data
+  },
+
+  // 导出卡组码（构筑与卡组通用）
+  getCode: async (id: string) => {
+    const response = await apiClient.get(`/decks/${id}/code`)
+    return response.data as { success: boolean; data: { code: string; name: string; game: string; type: string } }
+  },
+
+  // 解析卡组码为可创建的卡组数据
+  parseCode: async (code: string) => {
+    const response = await apiClient.post('/decks/parse-code', { code })
+    return response.data as {
+      success: boolean
+      data: {
+        deck: Partial<Deck>
+        resolvedCards: number
+        missingCards: string[]
+        totalCards: number
+      }
+    }
   },
 
   create: async (data: Partial<Deck>) => {
@@ -827,7 +996,7 @@ export interface ShopDeckStats {
 
 export interface ShopDeckBorrowRequest {
   _id: string
-  deck: string
+  deck: Deck | string | null
   deckName: string
   requestedBy: { _id: string; username: string } | string
   requestDate: string
@@ -840,7 +1009,7 @@ export interface ShopDeckBorrowRequest {
 
 export interface ShopDeckBorrowRecord {
   _id: string
-  deck: string
+  deck: Deck | string | null
   deckName: string
   borrowedBy: { _id: string; username: string } | string
   borrowedAt: string
@@ -908,6 +1077,29 @@ export const shopDeckService = {
     const response = await apiClient.get(`/shop-decks/${shopId}/decks/my-borrows`)
     return response.data as { success: boolean; data: Deck[] }
   },
+}
+
+/** 发布/编辑星网挂单时可选的库存条目 */
+export interface TradeAvailableInventoryItem {
+  _id: string
+  id: string
+  itemName: string
+  name?: string
+  itemType?: string
+  images?: string[]
+  rarity?: string
+  originalRarity?: string
+  gameType?: string[]
+  itemNo?: string
+  itemCode?: string
+  condition?: string
+  value: number
+  /** 剩余可自由挂单数量（已扣除其他挂单占用，且不含借用卡） */
+  availableQuantity: number
+  /** 编辑挂单时，当前这张挂单已占用的数量 */
+  reservedByCurrentListing: number
+  /** 编辑时可用于该表单的总数 = remaining + reserved */
+  listableQuantity: number
 }
 
 export interface TradeListing {
@@ -1031,6 +1223,14 @@ export const tradeService = {
   getStats: async () => {
     const response = await apiClient.get('/trade/stats')
     return response.data
+  },
+
+  // 发布/编辑挂单时可选的库存（只返回实际拥有的卡，编辑时加回当前挂单占用）
+  getAvailableInventory: async (excludeListingId?: string) => {
+    const response = await apiClient.get('/trade/available-inventory', {
+      params: excludeListingId ? { excludeListingId } : undefined
+    })
+    return response.data as { success: boolean; data: TradeAvailableInventoryItem[] }
   },
 
   // 当前用户被星网挂单占用的卡牌数量（编辑时排除自身挂单）
@@ -1226,7 +1426,7 @@ export const analyticsService = {
 export interface Notification {
   _id: string
   recipient: string
-  type: 'welcome' | 'friend_request' | 'friend_accepted' | 'system' | 'trade' | 'order_created' | 'order_cancelled' | 'order_confirmed' | 'order_completed' | 'group_invite' | 'team_invite' | 'inventory_view_request' | 'inventory_view_accepted' | 'inventory_view_rejected' | 'level_up' | 'check_in' | 'task_reward' | 'points_change' | 'bounty_reward' | 'trade_review_received' | 'product_release_reminder'
+  type: 'welcome' | 'friend_request' | 'friend_accepted' | 'system' | 'trade' | 'order_created' | 'order_cancelled' | 'order_confirmed' | 'order_completed' | 'group_invite' | 'team_invite' | 'inventory_view_request' | 'inventory_view_accepted' | 'inventory_view_rejected' | 'level_up' | 'check_in' | 'task_reward' | 'points_change' | 'bounty_reward' | 'trade_review_received' | 'product_release_reminder' | 'shop_sign_request' | 'shop_sign_accepted' | 'shop_sign_rejected' | 'shop_sign_terminate_request' | 'shop_sign_terminate_cancelled' | 'shop_sign_terminate_effective' | 'shop_sign_renew_request' | 'shop_sign_renew_accepted' | 'shop_sign_renew_rejected'
   title: string
   content: string
   isRead: boolean
@@ -1623,6 +1823,13 @@ export interface GroupMessage {
   content: string
   readBy: string[]
   type?: 'text' | 'image' | 'system'
+  recognizedCards?: Array<{
+    itemNo: string
+    itemName: string
+    imageUrl: string
+    score: number
+    gameType: string[]
+  }>
   createdAt: string
 }
 
@@ -1712,6 +1919,19 @@ export const groupChatService = {
   // 发送消息
   sendMessage: async (groupId: string, content: string) => {
     const response = await apiClient.post(`/group-chats/${groupId}/messages`, { content })
+    return response.data
+  },
+
+  // 发送图片（multipart/form-data，后端字段名为 image）
+  // 必须显式覆盖全局的 application/json 默认头，否则 axios 会把 FormData 当 JSON 处理，后端收不到文件
+  sendImage: async (groupId: string, file: File) => {
+    const formData = new FormData()
+    formData.append('image', file)
+    const response = await apiClient.post(`/group-chats/${groupId}/images`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    })
     return response.data
   },
 
@@ -2238,6 +2458,51 @@ export const cardTypeService = {
     const response = await apiClient.delete(`/card-types/${id}`)
     return response.data
   },
+
+  /** 下载 Excel 导入模板 */
+  downloadTemplate: async () => {
+    const response = await apiClient.get('/card-types/template', { responseType: 'blob' })
+    return response.data as Blob
+  },
+
+  /** 导出当前卡牌类型（可按游戏筛选） */
+  exportExcel: async (gameType?: string) => {
+    const response = await apiClient.get('/card-types/export', {
+      params: gameType ? { gameType } : undefined,
+      responseType: 'blob'
+    })
+    return response.data as Blob
+  },
+
+  /** 导入 Excel（仅超级管理员） */
+  importExcel: async (file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    const response = await apiClient.post('/card-types/import', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    return response.data as {
+      success: boolean
+      message: string
+      data: {
+        created: number
+        updated: number
+        unchanged: number
+        failed: number
+        errors: { row: number; error: string }[]
+      }
+    }
+  },
+
+  /** 同步系统现有卡牌类型到管理端（仅超级管理员） */
+  syncSystemTypes: async () => {
+    const response = await apiClient.post('/card-types/sync')
+    return response.data as {
+      success: boolean
+      message: string
+      data: { created: number; unchanged: number; total: number }
+    }
+  },
 }
 
 // ==================== 抽卡用户数据 ====================
@@ -2478,5 +2743,166 @@ export const userInventoryService = {
   getUserInventory: async (userId: string, params?: any) => {
     const response = await apiClient.get(`/user-inventory/user/${userId}`, { params })
     return response.data
+  },
+}
+
+// ==================== 玩家寄存转交 ====================
+export interface ConsignmentItem {
+  _id?: string
+  source: 'manual' | 'inventory' | 'deck'
+  inventoryItemId?: string
+  deckId?: string
+  deckCode?: string
+  deckGame?: string
+  deckType?: string
+  deckProfession?: string
+  deckTotalCards?: number
+  name: string
+  itemNo?: string
+  rarity?: string
+  itemType?: string
+  gameType?: string[]
+  images?: string[]
+  description?: string
+  quantity: number
+  transferredQuantity: number
+  // 凭码领取页返回的可领数量（quantity - transferredQuantity）
+  remaining?: number
+}
+
+export interface ConsignmentTransfer {
+  _id?: string
+  recipient?: string | null
+  recipientName?: string
+  items: Array<{ itemId: string; name: string; quantity: number; source?: string }>
+  note?: string
+  contact?: string
+  transferredBy: string
+  transferredByName?: string
+  transferredAt: string
+}
+
+export interface Consignment {
+  _id: string
+  consignmentNumber: string
+  pickupCode?: string | null
+  depositor: string
+  depositorName?: string
+  preferredRecipient?: string | null
+  preferredRecipientName?: string
+  items: ConsignmentItem[]
+  status: 'pending' | 'partial' | 'completed' | 'cancelled' | 'expired'
+  note?: string
+  contact?: string
+  deadlineDays?: number
+  expiresAt?: string | null
+  expiredAt?: string | null
+  transfers: ConsignmentTransfer[]
+  createdAt: string
+  updatedAt: string
+  cancelledAt?: string | null
+}
+
+export const consignmentService = {
+  // 创建寄存清单（玩家）
+  create: async (data: {
+    items: Array<{
+      source: 'manual' | 'inventory' | 'deck'
+      quantity: number
+      name?: string
+      inventoryItemId?: string
+      deckId?: string
+      itemNo?: string
+      rarity?: string
+      itemType?: string
+      gameType?: string[]
+      images?: string[]
+      description?: string
+    }>
+    note?: string
+    recipient?: string
+    contact?: string
+    deadlineDays?: number
+  }) => {
+    const response = await apiClient.post('/consignments', data)
+    return response.data as { success: boolean; message: string; data: Consignment }
+  },
+
+  // 系统内用户候选（创建时指定接收人 / 转交时选择共用）
+  getRecipients: async (q?: string) => {
+    const response = await apiClient.get('/consignments/recipients', { params: q ? { q } : undefined })
+    return response.data as {
+      success: boolean
+      data: Array<{ _id: string; username: string; avatar?: string }>
+    }
+  },
+
+  // 查询清单列表（玩家看自己，管理员看全部）
+  list: async (params?: { number?: string; status?: string; q?: string; page?: number; limit?: number }) => {
+    const response = await apiClient.get('/consignments', { params })
+    return response.data as {
+      success: boolean
+      data: Consignment[]
+      total: number
+      pagination: { page: number; limit: number; total: number }
+    }
+  },
+
+  // 按编号精确查询
+  getByNumber: async (number: string) => {
+    const response = await apiClient.get(`/consignments/number/${encodeURIComponent(number)}`)
+    return response.data as { success: boolean; data: Consignment }
+  },
+
+  // 管理员转交
+  transfer: async (id: string, data: {
+    items: Array<{ itemId: string; quantity: number }>
+    recipient?: string
+    recipientName?: string
+    note?: string
+    contact?: string
+  }) => {
+    const response = await apiClient.post(`/consignments/${id}/transfer`, data)
+    return response.data as { success: boolean; message: string; data: Consignment }
+  },
+
+  // 凭寄存码查询可领取的清单（领取页用）
+  getByCode: async (code: string) => {
+    const response = await apiClient.get(`/consignments/code/${encodeURIComponent(code)}`)
+    return response.data as {
+      success: boolean
+      data: Consignment & { items: Array<ConsignmentItem & { remaining: number }> }
+      canClaim: boolean
+      isOwner: boolean
+      isAdmin: boolean
+    }
+  },
+
+  // 凭寄存码自助领取（领取人=当前用户；管理员可指定 recipient 代领）
+  pickup: async (data: {
+    code: string
+    items: Array<{ itemId: string; quantity: number }>
+    recipient?: string
+    contact?: string
+    note?: string
+  }) => {
+    const response = await apiClient.post('/consignments/pickup', data)
+    return response.data as { success: boolean; message: string; data: Consignment }
+  },
+
+  // 管理员手动触发过期清单处理
+  runExpire: async () => {
+    const response = await apiClient.post('/consignments/expire/run')
+    return response.data as {
+      success: boolean
+      message: string
+      data: { scanned: number; expired: number; returned: number }
+    }
+  },
+
+  // 取消清单
+  cancel: async (id: string) => {
+    const response = await apiClient.post(`/consignments/${id}/cancel`)
+    return response.data as { success: boolean; message: string; data: Consignment }
   },
 }

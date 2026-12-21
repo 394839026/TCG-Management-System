@@ -13,19 +13,22 @@
 | 缓存/共享层 | ioredis（可选，未配置时内存降级） |
 | 认证 | JWT（Bearer，含 tokenVersion 失效机制）+ bcryptjs + express-validator |
 | 实时 | SSE 事件流 + 跨实例事件总线 |
-| 文件 | multer（本地磁盘）+ xlsx（导入导出） |
+| 文件 | multer（本地磁盘）+ @e965/xlsx（导入导出，已修复上游高危漏洞） |
 | 前端 | React 18 + TypeScript + Vite 6 + react-router-dom 7 |
 | 状态/请求 | @tanstack/react-query 5 + axios |
 | UI | Tailwind CSS 3 + Radix UI（shadcn/ui 模式）+ lucide-react + recharts + sonner |
-| 卡图识别 | tesseract.js OCR（影之诗主战者识别） |
+| 卡图识别 | tesseract.js OCR（文字/主战者）+ 网格切片 + pHash/颜色直方图特征匹配（官方卡组截图） |
+| 二维码 | qrcode（寄存领取凭证，支持浏览器打印） |
 
 ## 功能概览
 
 - **认证与权限**：注册/登录/修改密码，角色（user / admin / superadmin）+ 资源级 ABAC + 前端路由守卫；改密后旧令牌立即失效
 - **卡牌库存**：全局卡牌模板 + 电子卡册，Excel 导入导出，图片上传，库存查看授权，**卡册卡牌一键快速上架**
-- **卡组**：6 卡区构筑、公开/点赞/收藏、战队共享卡组借用、影之诗构筑器
+- **卡组**：6 卡区构筑、公开/点赞/收藏、战队共享卡组借用、影之诗构筑器、**卡组码导出导入**（`TCG1:` 紧凑格式）、**官方卡组截图识别导入**（网格切片 + 图像特征匹配，导入前人工校对）
 - **战队**：创建/邀请/申请、成员角色、共享库存、捐赠借用、资金池、签约选手/赞助商、战队群聊
-- **门店**：店铺 CRUD、员工权限、货架、销售看板、签约战队、合同 PDF 上传、店铺会话
+- **门店**：店铺 CRUD、员工权限、货架、销售看板、**签约战队（申请→战队同意→生效）**、合约随申请上传、合同 PDF 鉴权下载、**解除签约 7 天倒计时（可撤销）**、**到期前 30 天一键续签（战队同意后按选定天数续约）**、店铺会话
+- **寄存转交**：寄存货品/卡组清单、生成寄存二维码与 8 位取件码（可打印）、收件方凭码或扫码领取、指定接收人优先、领取全程库存原子过户 + 失败补偿、30 天默认期限倒计时、过期自动退回
+- **管理员专属品类**：游戏类型「物料」仅管理员可见/可操作，普通玩家查询与统计自动排除
 - **星网交易**：挂单/求购/交换、卡图与稀有度等详情展示、交易私信、响应者与确认成交
 - **交易信誉**：线下成交后双向评价（分项星级 + 留言）、信誉分自动重算（均分/好评率/成交数）、卖家星级展示、待评价列表、管理员隐藏差评
 - **订单**：店铺订单状态机、下单自动建群、取消归还库存
@@ -60,8 +63,11 @@ cp .env.example .env
 | `REDIS_URL` | Redis 连接串；多实例必填，留空则内存降级 | 空 |
 | `JWT_SECRET` | JWT 签名密钥 | 必填 |
 | `JWT_EXPIRE` | 令牌有效期 | `7d` |
-| `NODE_ENV` | `development` 自动建索引，`production` 关闭 | `development` |
+| `NODE_ENV` | `development` 自动建索引，`production` 关闭（弱 JWT 密钥会拒绝启动） | `development` |
 | `FEATURE_GACHA_ENABLED` | 抽卡相关接口开关 | `false` |
+| `RECOGNITION_ADMIN_ONLY` | 以图搜卡/拍照入库仅管理员可用；`false` 恢复全员 | `true` |
+| `RECOGNITION_AUTO_PREWARM` | 启动时自动补齐卡图特征索引 | `true` |
+| `CORS_ORIGIN` | 生产环境跨域白名单，逗号分隔 | 空 |
 
 ### 2. 安装依赖并启动后端
 
@@ -110,7 +116,7 @@ npm run demo       # 内存版演示服务，端口 3000，数据重启即清空
 | `npm run demo` | 启动内存演示服务（3000） |
 | `npm run quick` | 快速启动器（检测并拉起后端） |
 | `npm run migrate-indexes` | 修复历史索引并创建新索引（部署到已有数据库时执行） |
-| `npm test` | 运行测试套件（47 项） |
+| `npm test` | 运行测试套件（79 项） |
 | `node scripts/migrate-groupchats.js --run` | 将旧群聊迁移到 Conversation 新范式（默认 dry-run，`--cleanup` 删除旧数据） |
 | `node diagnose.js` | 诊断后端（8000）与前端（3001）状态 |
 | `cd frontend && npm run build` | 前端生产构建 |
@@ -120,7 +126,21 @@ npm run demo       # 内存版演示服务，端口 3000，数据重启即清空
 
 所有接口以 `/api` 为前缀，主要模块：
 
-`/auth`、`/dashboard`、`/inventory`、`/user-inventory`、`/teams`、`/team-inventory`、`/decks`、`/shops`、`/orders`、`/trade`、`/analytics`、`/friends`、`/activity`、`/favorites`、`/level-system`、`/notifications`、`/card-types`、`/shop-messages`、`/group-chats`、`/events`、`/announcements`、`/tasks`、`/bounties`、`/platform-store`、`/gacha`、`/gacha-probability`、`/gacha-user`、`/sve-gacha`、`/music`、`/backpack`
+`/auth`、`/dashboard`、`/inventory`、`/user-inventory`、`/teams`、`/team-inventory`、`/decks`、`/shops`、`/shop-deck`、`/team-deck`、`/shop-inventory`、`/orders`、`/trade`、`/analytics`、`/friends`、`/activity`、`/favorites`、`/level-system`、`/notifications`、`/card-types`、`/shop-messages`、`/group-chats`、`/events`、`/announcements`、`/tasks`、`/bounties`、`/platform-store`、`/gacha`、`/gacha-probability`、`/gacha-user`、`/sve-gacha`、`/music`、`/backpack`、`/consignments`、`/inventory-view-requests`、`/product-releases`、`/recognition`、`/image-proxy`
+
+寄存转交与签约审批的部分关键接口：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/consignments` | 创建寄存清单，生成寄存码 |
+| GET | `/consignments/code/:code` | 凭寄存码查询（对收件方隐藏敏感字段） |
+| POST | `/consignments/pickup` | 凭码/扫码领取（原子过户 + 补偿回滚） |
+| POST | `/consignments/expire/run` | 管理员触发过期扫描（定时任务每小时自动执行） |
+| POST | `/shops/:id/signing/team` | 店铺发起签约申请（可随附合约 PDF） |
+| POST | `/shops/:id/signing/team/:teamId/approve` | 战队同意签约/续签 |
+| POST | `/shops/:id/signing/team/:teamId/reject` | 战队拒绝申请 |
+| DELETE | `/shops/:id/signing/teams/:teamId` | 发起解除签约（7 天倒计时） |
+| GET | `/teams/:id/signing/pending-requests` | 战队待审批的签约/续签申请 |
 
 交易信誉相关接口（均挂在 `/api/trade` 下）：
 
@@ -140,20 +160,21 @@ npm run demo       # 内存版演示服务，端口 3000，数据重启即清空
 ```
 ├── config/               # db 连接 / redis 连接
 ├── middleware/           # auth / abac / concurrencyControl / noSqlInject / upload
-├── models/               # 39 个 Mongoose 模型（含 Conversation/Message/Review）
-├── routes/               # 34 个业务路由模块
-├── services/             # chatService / sharedState / queryCache / sveGachaEngine
-├── utils/                # security / pagination / eventBus / cardSearch 等
+├── models/               # 43 个 Mongoose 模型（含 Conversation/Message/Review/Consignment）
+├── routes/               # 38 个业务路由模块
+├── services/             # chatService / sharedState / queryCache / sveGachaEngine / cardRecognition
+├── utils/                # security / pagination / eventBus / cardSearch / deckCode / imageFeatures 等
+├── private-uploads/      # 合约 PDF 等私有文件（需鉴权下载，不对外静态暴露）
 ├── scripts/              # 迁移、索引、卡图库构建与诊断脚本
 ├── public/               # 后端静态资源
 ├── frontend/             # React + TypeScript 前端
 │   └── src/
-│       ├── pages/        # 40 个页面
-│       ├── components/   # 50 个组件（含 shadcn/ui 原语）
+│       ├── pages/        # 44 个页面
+│       ├── components/   # 57 个组件（含 shadcn/ui 原语与全局确认弹窗）
 │       ├── contexts/     # 认证上下文
 │       ├── hooks/        # 权限、实时同步等 hooks
 │       └── services/     # API 封装
-├── docs/                 # 设计、性能、经济对标、信誉系统方案
+├── docs/                 # 设计、性能、经济对标、信誉系统、风险评估
 ├── server.js             # 后端入口（:8000）
 ├── server-memory.js      # 内存演示服务（:3000）
 └── DEPLOYMENT_GUIDE.md   # 服务器部署手册
@@ -170,6 +191,7 @@ npm run demo       # 内存版演示服务，端口 3000，数据重启即清空
 - [EVE 经济系统对标与定位收敛](./docs/ECONOMY-EVE-COMPARISON.md)
 - [交易信誉系统技术方案](./docs/REPUTATION-SYSTEM-DESIGN.md)
 - [任务与路线](./docs/TASK.md)
+- [项目风险评估](./docs/RISK-ASSESSMENT.md)
 - [服务器部署手册](./DEPLOYMENT_GUIDE.md)
 
 ## 许可证

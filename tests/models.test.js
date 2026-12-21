@@ -101,3 +101,183 @@ test('InventoryItem 支持来源模板标记（抽卡领取去重）', () => {
   assert.equal(item.validateSync(), undefined);
   assert.equal(item.acquisitionSource, 'gacha');
 });
+
+// ==================== 玩家寄存转交模型 ====================
+const Consignment = require('../models/Consignment');
+const mongooseTypes = mongoose.Types;
+
+test('Consignment 支持手动与卡册两种来源的物品', () => {
+  const consignment = new Consignment({
+    consignmentNumber: 'CSP26010100000001',
+    depositor: new mongooseTypes.ObjectId(),
+    items: [
+      { source: 'manual', name: '手动物品', quantity: 2 },
+      { source: 'inventory', inventoryItemId: new mongooseTypes.ObjectId(), name: '卡册物品', quantity: 3 }
+    ]
+  });
+  assert.equal(consignment.validateSync(), undefined);
+  assert.equal(consignment.items[0].source, 'manual');
+  assert.equal(consignment.items[1].source, 'inventory');
+  assert.equal(consignment.status, 'pending');
+});
+
+test('Consignment 拒绝空物品清单', () => {
+  const consignment = new Consignment({
+    consignmentNumber: 'CSP26010100000002',
+    depositor: new mongooseTypes.ObjectId(),
+    items: []
+  });
+  const err = consignment.validateSync();
+  assert.ok(err);
+  assert.ok(err.errors['items']);
+});
+
+test('Consignment 拒绝非法状态与负数量', () => {
+  const consignment = new Consignment({
+    consignmentNumber: 'CSP26010100000003',
+    depositor: new mongooseTypes.ObjectId(),
+    status: 'unknown',
+    items: [{ source: 'manual', name: '物品', quantity: -1 }]
+  });
+  const err = consignment.validateSync();
+  assert.ok(err);
+  assert.ok(err.errors['status']);
+  assert.ok(err.errors['items.0.quantity']);
+});
+
+test('Consignment 转交记录保存接收人与明细', () => {
+  const itemId = new mongooseTypes.ObjectId();
+  const consignment = new Consignment({
+    consignmentNumber: 'CSP26010100000004',
+    depositor: new mongooseTypes.ObjectId(),
+    items: [{ source: 'manual', name: '物品', quantity: 2, transferredQuantity: 1 }],
+    transfers: [{
+      recipient: new mongooseTypes.ObjectId(),
+      recipientName: '接收人',
+      items: [{ itemId, name: '物品', quantity: 1 }],
+      transferredBy: new mongooseTypes.ObjectId()
+    }]
+  });
+  assert.equal(consignment.validateSync(), undefined);
+  assert.equal(consignment.transfers[0].recipientName, '接收人');
+  assert.equal(consignment.transfers[0].items[0].quantity, 1);
+});
+
+test('Consignment 支持卡组来源并保存卡组码快照', () => {
+  const consignment = new Consignment({
+    consignmentNumber: 'CSP26010100000005',
+    depositor: new mongooseTypes.ObjectId(),
+    items: [{
+      source: 'deck',
+      deckId: new mongooseTypes.ObjectId(),
+      deckCode: 'TCG1:WzEsIlx1NjIxMFx1NTY3NSIsInJ1bmUiLCJkZWNrIiwiIiwiIiwiIl0',
+      deckGame: 'rune',
+      deckType: 'deck',
+      deckTotalCards: 40,
+      name: '测试卡组',
+      quantity: 1
+    }]
+  });
+  const err = consignment.validateSync();
+  assert.equal(err, undefined);
+  assert.equal(consignment.items[0].source, 'deck');
+  assert.equal(consignment.items[0].deckTotalCards, 40);
+  assert.ok(consignment.items[0].deckCode.startsWith('TCG1:'));
+});
+
+test('Consignment 期限默认30天，可保存联系方式与到期时间', () => {
+  const expiresAt = new Date(Date.now() + 30 * 86400000);
+  const consignment = new Consignment({
+    consignmentNumber: 'CSP26010100000006',
+    depositor: new mongooseTypes.ObjectId(),
+    items: [{ source: 'manual', name: '物品', quantity: 1 }],
+    contact: 'wx: test123',
+    expiresAt
+  });
+  assert.equal(consignment.validateSync(), undefined);
+  assert.equal(consignment.deadlineDays, 30);
+  assert.equal(consignment.contact, 'wx: test123');
+  assert.equal(consignment.expiresAt.getTime(), expiresAt.getTime());
+  assert.equal(consignment.expiredAt, null);
+});
+
+test('Consignment 期限为1-365天，超出范围校验失败', () => {
+  const base = {
+    consignmentNumber: 'CSP26010100000007',
+    depositor: new mongooseTypes.ObjectId(),
+    items: [{ source: 'manual', name: '物品', quantity: 1 }]
+  };
+  assert.ok(new Consignment({ ...base, deadlineDays: 0 }).validateSync());
+  assert.ok(new Consignment({ ...base, deadlineDays: 366 }).validateSync());
+  assert.equal(new Consignment({ ...base, deadlineDays: 7 }).validateSync(), undefined);
+});
+
+test('Consignment 支持寄存码且默认可为空（兼容旧数据）', () => {
+  const base = {
+    depositor: new mongooseTypes.ObjectId(),
+    items: [{ source: 'manual', name: '物品', quantity: 1 }]
+  };
+  const legacy = new Consignment({ ...base, consignmentNumber: 'CSP26010100000009' });
+  assert.equal(legacy.validateSync(), undefined);
+  assert.equal(legacy.pickupCode, null);
+  const withCode = new Consignment({ ...base, consignmentNumber: 'CSP26010100000010', pickupCode: 'AB3D5K7M' });
+  assert.equal(withCode.validateSync(), undefined);
+  assert.equal(withCode.pickupCode, 'AB3D5K7M');
+});
+
+test('Consignment 支持 expired 状态与转交记录联系方式', () => {
+  const itemId = new mongooseTypes.ObjectId();
+  const consignment = new Consignment({
+    consignmentNumber: 'CSP26010100000008',
+    depositor: new mongooseTypes.ObjectId(),
+    status: 'expired',
+    expiredAt: new Date(),
+    items: [{ source: 'manual', name: '物品', quantity: 1 }],
+    transfers: [{
+      recipientName: '接收人',
+      contact: '13800000000',
+      items: [{ itemId, name: '物品', quantity: 1 }],
+      transferredBy: new mongooseTypes.ObjectId()
+    }]
+  });
+  assert.equal(consignment.validateSync(), undefined);
+  assert.equal(consignment.status, 'expired');
+  assert.ok(consignment.expiredAt instanceof Date);
+  assert.equal(consignment.transfers[0].contact, '13800000000');
+});
+
+test('库存支持管理员专属物料品类，且对普通玩家不可见', () => {
+  const {
+    GAME_TYPES,
+    ADMIN_GAME_TYPES,
+    isGameAllowedForUser,
+    buildAdminOnlyGameExclusion
+  } = require('../utils/constants');
+
+  // 物料只进入库存模型枚举，不泄漏到公开的卡组/卡牌类型枚举
+  assert.ok(ADMIN_GAME_TYPES.includes('material'));
+  assert.ok(!GAME_TYPES.includes('material'));
+
+  const materialItem = new InventoryItem({
+    itemName: '测试物料',
+    gameType: ['material'],
+    quantity: 1
+  });
+  assert.equal(materialItem.validateSync(), undefined);
+
+  const regularItem = new InventoryItem({
+    itemName: '测试卡牌',
+    gameType: ['rune'],
+    quantity: 1
+  });
+  assert.equal(regularItem.validateSync(), undefined);
+
+  assert.equal(isGameAllowedForUser('material', { role: 'user' }), false);
+  assert.equal(isGameAllowedForUser('material', { role: 'admin' }), true);
+  assert.equal(isGameAllowedForUser(['rune', 'material'], { role: 'user' }), false);
+  assert.equal(isGameAllowedForUser('rune', { role: 'user' }), true);
+
+  const exclusion = buildAdminOnlyGameExclusion();
+  assert.ok(exclusion.$nor.some(clause => clause.gameType === 'material'));
+  assert.ok(exclusion.$nor.some(clause => clause.gameType?.$elemMatch?.$eq === 'material'));
+});

@@ -1,3 +1,4 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { platformStoreService, teamService, PlatformStoreItem, PlatformStoreRedemption, Team } from '@/services/api'
@@ -79,6 +80,7 @@ const getAllowedForText = (allowedFor: string) => {
 }
 
 export function PlatformStorePage() {
+  const confirm = useConfirm()
   const { user, setUser } = useAuth()
   const queryClient = useQueryClient()
   const [selectedItem, setSelectedItem] = useState<PlatformStoreItem | null>(null)
@@ -176,19 +178,19 @@ export function PlatformStorePage() {
   }
 
   // 处理兑换
-  const handleRedeem = (item: PlatformStoreItem, quantity: number = 1) => {
-    if (window.confirm(`确定要兑换 ${item.itemName} ${quantity > 1 ? `× ${quantity}` : ''} 吗？`)) {
+  const handleRedeem = async (item: PlatformStoreItem, quantity: number = 1) => {
+    if (await confirm(`确定要兑换 ${item.itemName} ${quantity > 1 ? `× ${quantity}` : ''} 吗？`)) {
       redeemMutation.mutate({ id: item._id, quantity })
     }
   }
 
   // 处理战队兑换
-  const handleTeamRedeem = (item: PlatformStoreItem, quantity: number = 1) => {
+  const handleTeamRedeem = async (item: PlatformStoreItem, quantity: number = 1) => {
     if (!selectedTeam) {
       toast.error('请先选择战队')
       return
     }
-    if (window.confirm(`确定要使用战队积分兑换 ${item.itemName} ${quantity > 1 ? `× ${quantity}` : ''} 吗？`)) {
+    if (await confirm(`确定要使用战队积分兑换 ${item.itemName} ${quantity > 1 ? `× ${quantity}` : ''} 吗？`)) {
       teamRedeemMutation.mutate({ teamId: selectedTeam, id: item._id, quantity })
     }
   }

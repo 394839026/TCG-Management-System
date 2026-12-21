@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
-import { Heart, Eye, Share2, Copy, Check, ArrowLeft, BookOpen, Users, Edit3, Trash2, Crown, Sparkles, Shield, Sword, Gem, BookOpen as BookIcon, LayoutGrid, List } from 'lucide-react';
+import { Heart, Eye, Share2, Copy, Check, ArrowLeft, BookOpen, Users, Edit3, Trash2, Crown, Sparkles, Shield, Sword, Gem, BookOpen as BookIcon, LayoutGrid, List, ClipboardCopy } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, LabelList } from 'recharts';
 import { deckService, Deck } from '@/services/api';
 import { toast } from 'sonner';
@@ -16,6 +16,7 @@ import { ProxiedCardImage } from '@/components/ProxiedCardImage';
 import { useAuth } from '@/contexts/AuthContext';
 import { renderCardDescription } from '@/components/inventory/CardDescription';
 import { DeckFormatToggle } from '@/components/decks/DeckFormatToggle';
+import { DeckCodeDialog } from '@/components/decks/DeckCodeDialog';
 
 const GAME_TYPES: Record<string, string> = {
  'rune': '符文战场',
@@ -186,6 +187,7 @@ const [editingDeck, setEditingDeck] = useState<Deck | null>(null);
 const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
 const [detailCard, setDetailCard] = useState<InventoryItem | null>(null);
+const [codeExportOpen, setCodeExportOpen] = useState(false);
  const queryClient = useQueryClient();
  
  const { data: deckData, isLoading, error } = useQuery({
@@ -394,7 +396,7 @@ const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
  toast.error('更新失败');
  },
  });
- const currentUserId = user?._id || user?.id;
+ const currentUserId = user?._id || (user as any)?.id;
  const isLiked = (deck.likes || []).some((like: any) => {
    const likeId = typeof like === 'string' ? like : (like?._id || like?.id);
    return likeId && String(likeId) === String(currentUserId);
@@ -469,6 +471,10 @@ const resolveCard = (cardRef: any): { name: string; info?: InventoryItem } => {
  <Button variant="outline" onClick={handleCopyDeck}>
  {copied ? <Check className="w-4 h-4"/> : <Copy className="w-4 h-4"/>}
  {copied ? '已复制' : '复制卡组'}
+ </Button>
+ <Button variant="outline" onClick={() => setCodeExportOpen(true)}>
+ <ClipboardCopy className="w-4 h-4"/>
+ 导出码
  </Button>
  <Button variant="outline" onClick={() => {
  const url = window.location.href
@@ -902,7 +908,8 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
  </div>
  </div>
  </div>
- <div className="mt-6">
+ <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+ <div>
  <h4 className="text-sm font-medium mb-2 text-center text-muted-foreground">主卡组费用（PP）曲线</h4>
  <ResponsiveContainer width="100%" height={240}>
  <BarChart data={manaCurveData} margin={{ top: 24, right: 8, left: -24, bottom: 4 }} barCategoryGap="28%">
@@ -920,6 +927,15 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
  </Bar>
  </BarChart>
  </ResponsiveContainer>
+ </div>
+ <div className="flex justify-center">
+ <div className="w-full max-w-sm">
+ <DeckPieChart
+ data={manaCurveData.filter(d => d.count > 0).map(d => ({ name: `${d.cost} 费`, value: d.count, color: d.color }))}
+ title="费用（PP）占比"
+ />
+ </div>
+ </div>
  </div>
  </CardContent>
  </Card>
@@ -1052,6 +1068,16 @@ cardInfo.cardProperty === '指示物' ? 'bg-orange-100 text-orange-700' :
  </div>
  </DialogContent>
  </Dialog>
+ )}
+
+ {codeExportOpen && (
+ <DeckCodeDialog
+ open={codeExportOpen}
+ onOpenChange={setCodeExportOpen}
+ mode="export"
+ deckId={id}
+ deckName={deck.name}
+ />
  )}
  </>);
 }

@@ -1,16 +1,20 @@
+import { useConfirm } from '@/components/common/ConfirmProvider'
 import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Upload, Trash2, Music, Play, Pause, Eye, EyeOff, Plus } from 'lucide-react'
+import { Upload, Trash2, Music, Search, Eye, EyeOff } from 'lucide-react'
 import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
 import { Music as MusicType, musicService } from '../services/api'
 import { toast } from 'sonner'
 
 export function MusicManagementPage() {
+  const confirm = useConfirm()
   const [title, setTitle] = useState('')
   const [artist, setArtist] = useState('')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [isUploading, setIsUploading] = useState(false)
-  
+  const [searchTerm, setSearchTerm] = useState('')
+
   const queryClient = useQueryClient()
 
   const { data: musicData, isLoading } = useQuery({
@@ -18,7 +22,14 @@ export function MusicManagementPage() {
     queryFn: () => musicService.getAllMusicAdmin(),
   })
 
-  const musicList = musicData?.data || []
+  const keyword = searchTerm.trim().toLowerCase()
+  const allMusic = musicData?.data || []
+  const musicList = keyword
+    ? allMusic.filter((track: MusicType) =>
+        track.title?.toLowerCase().includes(keyword) ||
+        track.artist?.toLowerCase().includes(keyword)
+      )
+    : allMusic
 
   // 上传音乐
   const uploadMutation = useMutation({
@@ -176,15 +187,24 @@ export function MusicManagementPage() {
 
       {/* 音乐列表 */}
       <div className="bg-gray-800/50 rounded-lg border border-gray-700">
-        <div className="p-6 border-b border-gray-700">
+        <div className="p-6 border-b border-gray-700 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-white">音乐列表</h2>
+          <div className="relative w-full max-w-xs">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+            <Input
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="搜索标题或艺术家"
+              className="pl-9 bg-gray-900 border-gray-700 text-white"
+            />
+          </div>
         </div>
         {isLoading ? (
           <div className="p-12 text-center text-gray-400">加载中...</div>
         ) : musicList.length === 0 ? (
           <div className="p-12 text-center">
             <Music className="w-12 h-12 text-gray-600 mx-auto mb-4" />
-            <p className="text-gray-400">暂无音乐，请上传第一首</p>
+            <p className="text-gray-400">{keyword ? '没有匹配的音乐' : '暂无音乐，请上传第一首'}</p>
           </div>
         ) : (
           <div className="divide-y divide-gray-700">
@@ -220,8 +240,8 @@ export function MusicManagementPage() {
                     {track.isActive ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                   <button
-                    onClick={() => {
-                      if (confirm('确定要删除这首音乐吗？')) {
+                    onClick={async () => {
+                      if (await confirm('确定要删除这首音乐吗？')) {
                         deleteMutation.mutate(track._id)
                       }
                     }}
