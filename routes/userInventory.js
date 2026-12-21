@@ -43,10 +43,6 @@ router.get('/', protect, async (req, res) => {
       return res.status(403).json({ message: '无权访问物料品类' });
     }
 
-    console.log('=== 用户库存查询 ===');
-    console.log('搜索词:', search);
-    console.log('稀有度:', rarity);
-    console.log('showZeroQuantity:', showZeroQuantity);
     
     // 用户库存获取所有数据（包括模板，模板的用户数量会显示为0）
     const query = {};

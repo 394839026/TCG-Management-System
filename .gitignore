@@ -13,6 +13,7 @@ scripts/card-url-aliases.json
 
 # 前端构建归档（prebuild 移走的旧 dist，体积大，不进 git）
 frontend/dist.old-*/
+frontend/.dist-archive-*/
 
 # 运行时上传的用户文件（聊天图片等，不进 git）
 public/uploads/
