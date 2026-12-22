@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { proxiedImageUrl } from '@/lib/image'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle
@@ -108,7 +109,7 @@ export function QuickListDialog({ open, onOpenChange, item, available }: QuickLi
               <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-3">
                 <div className="h-20 w-16 shrink-0 overflow-hidden rounded bg-gradient-to-br from-primary/10 to-accent/10 flex items-center justify-center">
                   {item.images?.[0] ? (
-                    <img src={item.images[0]} alt={item.itemName} className="h-full w-full object-contain" />
+                    <img src={proxiedImageUrl(item.images[0], 'thumb')} alt={item.itemName} className="h-full w-full object-contain" />
                   ) : (
                     <span className="text-3xl opacity-30">🎴</span>
                   )}

@@ -85,7 +85,7 @@ export function initCardLibrary(): Promise<void> {
   return initPromise
 }
 
-export function proxiedImageUrl(url?: string): string {
+export function proxiedImageUrl(url?: string, variant: 'full' | 'thumb' = 'full'): string {
   if (!url) return ''
   try {
     const parsed = new URL(url)
@@ -95,7 +95,10 @@ export function proxiedImageUrl(url?: string): string {
       // 构建脚本以原始 URL 字符串为 key；含特殊字符（如 ⓢ）时 URL 规范化会编码，
       // 因此同时尝试原始形式，避免这 7 张图查不到而多走一次代理。
       const local = libraryMap[key] || libraryMap[url]
-      if (local) return `/card-library/${local}`
+      if (local) {
+        // 220px 缩略图约为主图体积的 19%，列表/小卡场景可显著降低公网流量
+        return variant === 'thumb' ? `/card-library-thumb/${local}` : `/card-library/${local}`
+      }
 
       // 未命中：回退到后端代理。新增卡图后重跑 build-card-library.cjs 即会本地化
       return `/api/image-proxy?url=${encodeURIComponent(key)}`

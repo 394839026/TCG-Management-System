@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { proxiedImageUrl } from '@/lib/image'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -534,7 +535,7 @@ function CreateConsignmentDialog({ onClose, onCreated }: { onClose: () => void; 
           {drafts.length === 0 && <p className="text-sm text-muted-foreground text-center py-4">尚未添加物品</p>}
           {drafts.map((d) => (
             <div key={d.key} className="flex items-center gap-2 p-2 border rounded-md">
-              {d.images && d.images[0] && <img src={d.images[0]} alt="" className="w-10 h-10 object-cover rounded" />}
+              {d.images && d.images[0] && <img src={proxiedImageUrl(d.images[0], 'thumb')} alt="" className="w-10 h-10 object-cover rounded" />}
               <div className="flex-1 min-w-0">
                 {d.source === 'manual' ? (
                   <Input

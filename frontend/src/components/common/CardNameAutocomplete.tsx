@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { inventoryService } from '@/services/inventory'
 import { Input } from '@/components/ui/input'
+import { proxiedImageUrl } from '@/lib/image'
 
 export interface CardMatch {
   itemName: string

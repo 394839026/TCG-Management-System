@@ -5,9 +5,11 @@
  *   node scripts/build-card-library.cjs                # 全量构建（跳过已存在的图）
  *   node scripts/build-card-library.cjs --limit 200    # 只处理前 200 张（调试用）
  *   node scripts/build-card-library.cjs --force        # 覆盖已存在的图
+ *   node scripts/build-card-library.cjs --thumbs-only  # 仅从已有主图生成缩略图（无需回源/数据库）
  *
  * 产物：
  *   public/card-library/<sha1>.webp        本地卡图（WebP）
+ *   public/card-library-thumb/<sha1>.webp  220px 缩略图（列表小图使用，体积约为主图 19%）
  *   public/card-library-map.json           URL -> 本地文件名 映射表（前端加载）
  *
  * 依赖：mongoose / dotenv（后端已有），sharp（新增 devDependency，仅构建时用）
@@ -30,6 +32,8 @@ try {
 const ROOT = path.resolve(__dirname, '..');
 // 图库必须放在 frontend/public 下，Vite 构建时才会原样复制进 frontend/dist
 const LIB_DIR = path.join(ROOT, 'frontend', 'public', 'card-library');
+const THUMB_DIR = path.join(ROOT, 'frontend', 'public', 'card-library-thumb');
+const DIST_THUMB_DIR = path.join(ROOT, 'frontend', 'dist', 'card-library-thumb');
 const MAP_FILE = path.join(ROOT, 'frontend', 'public', 'card-library-map.json');
 const URL_FILE = path.join(ROOT, 'output', 'all-card-urls.txt');
 const ALIAS_FILE = path.join(__dirname, 'card-url-aliases.json');
@@ -53,6 +57,8 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const MAX_CONCURRENT = 12;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const WEBP_QUALITY = 80;
+const THUMB_WIDTH = 220;
+const THUMB_QUALITY = 72;
 
 const args = process.argv.slice(2);
 const argVal = (name, def) => {
@@ -61,6 +67,7 @@ const argVal = (name, def) => {
 };
 const LIMIT = Number(argVal('--limit', '0'));
 const FORCE = args.includes('--force');
+const THUMBS_ONLY = args.includes('--thumbs-only');
 
 const sha1 = url => crypto.createHash('sha1').update(url).digest('hex');
 
@@ -176,9 +183,59 @@ async function fetchImage(url) {
   return buf;
 }
 
-// ---------- 3. 下载 + 转换（带并发队列） ----------
+// ---------- 3. 生成 220px 缩略图（列表小图用，体积约为主图 19%） ----------
+async function generateThumb(name, { force = false } = {}) {
+  const src = path.join(LIB_DIR, name);
+  const out = path.join(THUMB_DIR, name);
+  // 已部署环境直接同步一份到 dist，避免仅为了缩略图重跑整次 Vite 构建（会重复复制 680MB 主图）
+  const distOut = fs.existsSync(path.dirname(DIST_THUMB_DIR)) ? path.join(DIST_THUMB_DIR, name) : null;
+  const thumbReady = fs.existsSync(out) && fs.statSync(out).size > 0;
+  const distReady = !distOut || (fs.existsSync(distOut) && fs.statSync(distOut).size > 0);
+  if (!force && thumbReady && distReady) return false;
+
+  const buf = await fs.promises.readFile(src);
+  const thumb = await sharp(buf)
+    .resize({ width: THUMB_WIDTH, withoutEnlargement: true })
+    .webp({ quality: THUMB_QUALITY, effort: 4 })
+    .toBuffer();
+  await fs.promises.mkdir(THUMB_DIR, { recursive: true });
+  await fs.promises.writeFile(out, thumb);
+  if (distOut) {
+    await fs.promises.mkdir(DIST_THUMB_DIR, { recursive: true });
+    await fs.promises.writeFile(distOut, thumb);
+  }
+  return true;
+}
+
+async function buildThumbsOnly() {
+  const names = fs.readdirSync(LIB_DIR).filter(f => f.endsWith('.webp'));
+  const total = names.length;
+  const queue = [...names];
+  let ok = 0, fail = 0, done = 0;
+  const worker = async () => {
+    while (queue.length) {
+      const name = queue.shift();
+      try {
+        if (await generateThumb(name, { force: FORCE })) ok += 1;
+      } catch {
+        fail += 1;
+      }
+      done += 1;
+      if (done % 500 === 0 || done === total) {
+        console.log(`缩略图进度 ${done}/${total}  新增 ${ok} 失败 ${fail}`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, worker));
+  console.log(`\n缩略图完成：总数 ${total}，新增 ${ok}，失败 ${fail}`);
+  console.log(`缩略图目录：${THUMB_DIR}`);
+  if (fs.existsSync(DIST_THUMB_DIR)) console.log(`已同步：${DIST_THUMB_DIR}`);
+}
+
+// ---------- 4. 下载 + 转换（带并发队列） ----------
 async function main() {
   fs.mkdirSync(LIB_DIR, { recursive: true });
+  if (THUMBS_ONLY) return buildThumbsOnly();
 
   let urls;
   if (fs.existsSync(URL_FILE) && !args.includes('--refresh-urls')) {
@@ -224,6 +281,7 @@ async function main() {
       try {
         const webp = await sharp(buf).webp({ quality: WEBP_QUALITY, effort: 4 }).toBuffer();
         await fs.promises.writeFile(out, webp);
+        await generateThumb(name, { force: FORCE });
         ok += 1;
       } catch (e) {
         fail += 1;

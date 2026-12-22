@@ -127,9 +127,9 @@ VITE_API_URL=http://your-server-ip:8000/api
 # 回到项目根目录（.env 的 MONGODB_URI 需已配好，卡片 URL 从数据库导出）
 cd /var/www/TCG-Management-System
 
-# 构建图库（约 9200 张，首次需 20-30 分钟；产物约 680MB，不进 git）
+# 构建图库（约 9200 张，首次需 20-30 分钟；主图约 680MB + 220px 缩略图约 148MB，不进 git）
 npm install                        # 确保 sharp 开发依赖已安装
-npm run build-card-library
+npm run build-card-library          # 同时生成主图与 card-library-thumb 缩略图
 ```
 
 **预期输出**：
@@ -243,6 +243,14 @@ server {
     location = /index.html {
         root /var/www/TCG-Management-System/frontend/dist;
         add_header Cache-Control "no-cache, no-store, must-revalidate";
+    }
+
+    # 220px 缩略图：列表小图使用，平均约 14KB（主图约 73KB），可长期缓存
+    location /card-library-thumb/ {
+        root /var/www/TCG-Management-System/frontend/dist;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
     }
 
     # 本地卡图库（WebP）：由 npm run build-card-library 生成，零回源，可长期缓存
@@ -483,9 +491,14 @@ curl -I http://your-domain/card-library-map.json  # 应返回 200
 
 2. 检查 Nginx 是否正确缓存图库目录（见 3.1 配置的 `/card-library/` 段）
 
-3. 新增卡牌后做增量本地化（自动跳过已有图，只补新图）
+3. 新增卡牌后做增量本地化（自动跳过已有图，只补新图并生成对应缩略图）
 ```bash
 npm run build-card-library && cd frontend && npm run build && cd ..
+```
+
+   已有主图但缺缩略图时无需回源/连库，直接补缩略图（会同步写入 `frontend/dist/card-library-thumb`）：
+```bash
+node scripts/build-card-library.cjs --thumbs-only
 ```
 
 4. 个别卡图失败时查看 `output/card-library-failed.txt`。这些图会自动回退到后端代理，不影响其它卡图。

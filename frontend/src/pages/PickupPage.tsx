@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
+import { proxiedImageUrl } from '@/lib/image'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -147,7 +148,7 @@ export function PickupPage() {
             <CardContent className="space-y-2">
               {detail.items.map((item) => (
                 <div key={item._id} className="flex items-center gap-3 p-2 border rounded-md">
-                  {item.images?.[0] && <img src={item.images[0]} alt="" className="w-10 h-10 object-cover rounded" />}
+                  {item.images?.[0] && <img src={proxiedImageUrl(item.images[0], 'thumb')} alt="" className="w-10 h-10 object-cover rounded" />}
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-medium truncate">{item.name}</div>
                     <div className="text-xs text-muted-foreground">

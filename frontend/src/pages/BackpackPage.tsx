@@ -1,4 +1,5 @@
 import { useConfirm } from '@/components/common/ConfirmProvider'
+import { proxiedImageUrl } from '@/lib/image'
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/services/api';
@@ -324,7 +325,7 @@ export function BackpackPage() {
                           <div className="flex items-center gap-3 p-3 bg-muted/30 rounded-lg">
                             {item.storeItemId.image ? (
                               <img
-                                src={item.storeItemId.image}
+                                src={proxiedImageUrl(item.storeItemId.image, 'thumb')}
                                 alt={item.storeItemId.itemName}
                                 loading="lazy"
                                 decoding="async"

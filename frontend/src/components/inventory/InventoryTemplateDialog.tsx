@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { proxiedImageUrl } from '@/lib/image'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -522,7 +523,7 @@ export function InventoryTemplateDialog({ open, onOpenChange, item }: InventoryT
                 {currentImage ? (
                   <div className="relative mb-4">
                     <img
-                      src={currentImage}
+                      src={proxiedImageUrl(currentImage, 'thumb')}
                       alt={item?.itemName || ''}
                       loading="lazy"
                       decoding="async"
