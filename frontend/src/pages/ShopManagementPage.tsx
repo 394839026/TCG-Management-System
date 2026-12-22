@@ -1,5 +1,5 @@
 import { useConfirm } from '@/components/common/ConfirmProvider'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -779,6 +779,27 @@ export function ShopManagementPage() {
     })
     setEditShopDialogOpen(true)
   }
+
+  // 支持从店铺看板「快速操作」通过 query 直达对应动作
+  const appliedQuickActionRef = useRef<string | null>(null)
+  useEffect(() => {
+    const action = searchParams.get('action')
+    if (!action || !shop?._id) return
+    const key = `${shop._id}:${action}`
+    if (appliedQuickActionRef.current === key) return
+    if (action === 'add') {
+      appliedQuickActionRef.current = key
+      setActiveTab('inventory')
+      setAddDialogOpen(true)
+    } else if (action === 'business-hours') {
+      appliedQuickActionRef.current = key
+      handleEditShop()
+      // 等编辑店铺弹窗渲染后滚动到营业时间区块
+      window.setTimeout(() => {
+        document.getElementById('business-hours-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }, 150)
+    }
+  }, [searchParams, shop?._id])
 
   return (
     <div className="space-y-6">
@@ -2636,7 +2657,7 @@ export function ShopManagementPage() {
             </div>
 
             <div className="border-t pt-4">
-              <h3 className="text-lg font-medium mb-4">营业时间</h3>
+              <h3 id="business-hours-section" className="text-lg font-medium mb-4">营业时间</h3>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <label className="text-sm font-medium">开门时间</label>
