@@ -271,12 +271,13 @@ router.get('/search', protect, async (req, res) => {
         { _id: { $ne: req.user._id } },
         {
           $or: [
+            { uid: { $regex: query, $options: 'i' } },
             { username: { $regex: query, $options: 'i' } },
             { email: { $regex: query, $options: 'i' } }
           ]
         }
       ]
-    }).select('_id username avatar email')
+    }).select('_id uid username avatar email')
       .limit(20);
 
     // 附带当前用户与各结果之间的好友关系，避免前端对已是好友/已发请求的用户仍显示"添加好友"

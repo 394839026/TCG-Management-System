@@ -178,6 +178,7 @@ export function FriendsPage() {
               </div>
               <div>
                 <h3 className="font-medium">{user.username || '未知用户'}</h3>
+                {user.uid && <p className="text-xs text-muted-foreground">UID: {user.uid}</p>}
                 {user.isFriend && (
                   <Badge variant="success" className="text-xs mt-1">已为好友</Badge>
                 )}
@@ -276,7 +277,7 @@ export function FriendsPage() {
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
-              placeholder="搜索用户名或邮箱（至少2个字符）..."
+              placeholder="搜索用户名 / UID / 邮箱（至少2个字符）..."
               className="pl-10"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
