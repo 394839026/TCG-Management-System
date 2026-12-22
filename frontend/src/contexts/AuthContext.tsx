@@ -1,6 +1,7 @@
 // 认证上下文 - 管理用户认证状态和提供认证相关功能
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { authService, User } from '../services/auth'
 
 // 认证上下文类型定义
@@ -21,6 +22,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 // 认证提供者组件 - 包裹应用并提供认证状态
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient()
   // 用户状态
   const [user, setUser] = useState<User | null>(null)
   const [token, setToken] = useState<string | null>(null)
@@ -78,6 +80,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await authService.login({ email, password })
 
       if (response.success) {
+        // 切换账号时清空上一账号的查询缓存，避免 5 分钟 staleTime 内串号显示旧群聊/消息
+        queryClient.clear()
         // 首先存储到localStorage，以便随后的 getProfile 能带上 token
         authService.setAuth(response.token, response.user)
         setToken(response.token)
@@ -116,6 +120,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await authService.register({ username, email, password })
 
       if (response.success) {
+        // 切换账号时清空上一账号的查询缓存，避免 5 分钟 staleTime 内串号显示旧群聊/消息
+        queryClient.clear()
         // 首先存储到localStorage，以便随后的 getProfile 能带上 token
         authService.setAuth(response.token, response.user)
         setToken(response.token)
@@ -151,6 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // 登出函数
   const logout = () => {
+    queryClient.clear()
     authService.logout()
     setUser(null)
     setToken(null)
