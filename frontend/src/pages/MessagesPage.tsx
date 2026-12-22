@@ -587,11 +587,11 @@ export function MessagesPage() {
 
       {!selectedConversation && !selectedGroupChat ? (
         <div className="space-y-4">
-          <div className="flex gap-1 sm:gap-2 border-b overflow-x-auto">
+          <div className="flex flex-wrap gap-1 sm:gap-2 border-b">
             <Button
               variant={activeTab === 'friend-messages' ? 'default' : 'ghost'}
               onClick={() => setActiveTab('friend-messages')}
-              className="rounded-b-none whitespace-nowrap shrink-0"
+              className="rounded-b-none whitespace-nowrap shrink-0 px-2.5 sm:px-4"
             >
               <MessageCircle className="w-4 h-4 mr-2" />
               好友消息
@@ -604,7 +604,7 @@ export function MessagesPage() {
             <Button
               variant={activeTab === 'group-chats' ? 'default' : 'ghost'}
               onClick={() => setActiveTab('group-chats')}
-              className="rounded-b-none whitespace-nowrap shrink-0"
+              className="rounded-b-none whitespace-nowrap shrink-0 px-2.5 sm:px-4"
             >
               <UsersRound className="w-4 h-4 mr-2" />
               群聊
@@ -617,7 +617,7 @@ export function MessagesPage() {
             <Button
               variant={activeTab === 'system-notifications' ? 'default' : 'ghost'}
               onClick={() => setActiveTab('system-notifications')}
-              className="rounded-b-none whitespace-nowrap shrink-0"
+              className="rounded-b-none whitespace-nowrap shrink-0 px-2.5 sm:px-4"
             >
               <Bell className="w-4 h-4 mr-2" />
               系统通知
@@ -630,7 +630,7 @@ export function MessagesPage() {
             <Button
               variant={activeTab === 'friend-requests' ? 'default' : 'ghost'}
               onClick={() => setActiveTab('friend-requests')}
-              className="rounded-b-none whitespace-nowrap shrink-0"
+              className="rounded-b-none whitespace-nowrap shrink-0 px-2.5 sm:px-4"
             >
               <Users className="w-4 h-4 mr-2" />
               好友请求

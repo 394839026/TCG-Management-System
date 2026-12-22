@@ -89,11 +89,11 @@ export function SettingsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 border-b">
+      <div className="flex flex-wrap gap-1 sm:gap-2 border-b">
         <Button
           variant={activeTab === 'profile' ? 'default' : 'ghost'}
           onClick={() => setActiveTab('profile')}
-          className="rounded-b-none"
+          className="rounded-b-none px-2.5 sm:px-4 whitespace-nowrap"
         >
           <User className="w-4 h-4 mr-2" />
           个人资料
@@ -101,7 +101,7 @@ export function SettingsPage() {
         <Button
           variant={activeTab === 'appearance' ? 'default' : 'ghost'}
           onClick={() => setActiveTab('appearance')}
-          className="rounded-b-none"
+          className="rounded-b-none px-2.5 sm:px-4 whitespace-nowrap"
         >
           <Palette className="w-4 h-4 mr-2" />
           外观设置
@@ -109,7 +109,7 @@ export function SettingsPage() {
         <Button
           variant={activeTab === 'notifications' ? 'default' : 'ghost'}
           onClick={() => setActiveTab('notifications')}
-          className="rounded-b-none"
+          className="rounded-b-none px-2.5 sm:px-4 whitespace-nowrap"
         >
           <Bell className="w-4 h-4 mr-2" />
           通知设置

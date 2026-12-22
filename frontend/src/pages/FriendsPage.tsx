@@ -239,11 +239,11 @@ export function FriendsPage() {
         <p className="text-muted-foreground mt-1">管理你的好友关系</p>
       </div>
 
-      <div className="flex gap-2 border-b">
+      <div className="flex flex-wrap gap-1 sm:gap-2 border-b">
         <Button
           variant={activeTab === 'friends' ? 'default' : 'ghost'}
           onClick={() => setActiveTab('friends')}
-          className="rounded-b-none"
+          className="rounded-b-none px-2.5 sm:px-4 whitespace-nowrap"
         >
           <Users className="w-4 h-4 mr-2" />
           好友列表
@@ -254,7 +254,7 @@ export function FriendsPage() {
         <Button
           variant={activeTab === 'requests' ? 'default' : 'ghost'}
           onClick={() => setActiveTab('requests')}
-          className="rounded-b-none"
+          className="rounded-b-none px-2.5 sm:px-4 whitespace-nowrap"
         >
           <Clock className="w-4 h-4 mr-2" />
           好友请求
@@ -265,7 +265,7 @@ export function FriendsPage() {
         <Button
           variant={activeTab === 'search' ? 'default' : 'ghost'}
           onClick={() => setActiveTab('search')}
-          className="rounded-b-none"
+          className="rounded-b-none px-2.5 sm:px-4 whitespace-nowrap"
         >
           <Search className="w-4 h-4 mr-2" />
           搜索用户
