@@ -6,6 +6,9 @@ set -euo pipefail
 
 DOMAIN="${1:-chenxingzhijian.cn}"
 EMAIL="${2:-394839026@qq.com}"
+case "$DOMAIN" in
+  -*|*[^a-zA-Z0-9.-]*) echo "usage: sudo tcg-https-setup [域名] [通知邮箱]" >&2; exit 2 ;;
+esac
 WWW="www.$DOMAIN"
 LE_ROOT=/var/www/letsencrypt
 CONF=/etc/nginx/sites-available/default
