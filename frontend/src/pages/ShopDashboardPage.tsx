@@ -3,7 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, TrendingUp, ShoppingCart, Package, Users, Calendar, BarChart, TrendingDown, Store, Globe, Zap, LayoutDashboard, Plus, Minus, BookOpen } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ArrowLeft, TrendingUp, ShoppingCart, Package, Users, Calendar, BarChart, TrendingDown, Store, Globe, Zap, LayoutDashboard, Plus, Minus, BookOpen, Download } from 'lucide-react';
+import { toast } from 'sonner';
 import { shopService, Shop, ShopType } from '@/services/api';
 import { formatCurrency } from '@/lib/utils';
 import { BarChart as ReBarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
@@ -47,6 +49,19 @@ interface OrderItem {
   quantity: number;
 }
 
+const SALE_TYPE_LABEL: Record<string, string> = {
+  sell: '销售',
+  buy: '采购',
+  trade: '交换'
+};
+
+const escapeCsvCell = (value: any) => {
+  const raw = String(value ?? '');
+  // 中和 Excel/CSV 公式注入
+  const safe = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+};
+
 export function ShopDashboardPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -54,6 +69,9 @@ export function ShopDashboardPage() {
   const [orderDialogOpen, setOrderDialogOpen] = useState(false);
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [activeShelfId, setActiveShelfId] = useState<string | null>(null);
+  const [salesDialogOpen, setSalesDialogOpen] = useState(false);
+  const [financeDialogOpen, setFinanceDialogOpen] = useState(false);
+  const [salesTypeFilter, setSalesTypeFilter] = useState('all');
   
   const isAdmin = user?.role === 'admin' || user?.role === 'superadmin';
 
@@ -90,6 +108,12 @@ export function ShopDashboardPage() {
     enabled: isAdmin, // 只在管理员时获取看板
   });
 
+  const { data: salesRecordsData, isLoading: salesLoading } = useQuery({
+    queryKey: ['shopSales', id],
+    queryFn: () => shopService.getSales(id!),
+    enabled: isAdmin && (salesDialogOpen || financeDialogOpen),
+  });
+
   const shop: Shop = shopData?.data || {} as Shop;
   // 店主页填的网址可能带 javascript: 等危险协议，渲染前做白名单校验；非法值只显示纯文本。
   const safeWebsite = useMemo(() => {
@@ -115,6 +139,71 @@ export function ShopDashboardPage() {
   const categoryData: Array<{ name: string; value: number; color: string }> = dashboard.categoryData || [];
   const recentOrders: Array<{ id: string; customer: string; amount: number; date: string; status: string }> =
     dashboard.recentOrders || [];
+  const allSalesRecords: any[] = salesRecordsData?.data || [];
+  const filteredSalesRecords = salesTypeFilter === 'all'
+    ? allSalesRecords
+    : allSalesRecords.filter((record) => record.saleType === salesTypeFilter);
+
+  const exportSalesCsv = () => {
+    const header = ['时间', '类型', '顾客', '数量', '金额', '备注'];
+    const rows = filteredSalesRecords.map((record) => [
+      record.soldAt ? new Date(record.soldAt).toLocaleString('zh-CN') : '',
+      SALE_TYPE_LABEL[record.saleType] || record.saleType || '',
+      record.customerName || '散客',
+      record.quantity ?? '',
+      record.totalPrice ?? 0,
+      record.notes || ''
+    ]);
+    const csv = '\uFEFF' + [header, ...rows].map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${shop.name || '店铺'}-销售记录.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.success('财务报表已导出');
+  };
+
+  const renderSalesTable = (records: any[]) => {
+    if (salesLoading) {
+      return <div className="flex justify-center py-10"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" /></div>;
+    }
+    if (records.length === 0) {
+      return <p className="text-sm text-muted-foreground text-center py-10">暂无符合条件的销售记录</p>;
+    }
+    return (
+      <div className="max-h-[45vh] overflow-auto rounded-lg border">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/60 sticky top-0">
+            <tr>
+              <th className="text-left p-2.5 font-medium">时间</th>
+              <th className="text-left p-2.5 font-medium">类型</th>
+              <th className="text-left p-2.5 font-medium">顾客</th>
+              <th className="text-right p-2.5 font-medium">数量</th>
+              <th className="text-right p-2.5 font-medium">金额</th>
+              <th className="text-left p-2.5 font-medium">备注</th>
+            </tr>
+          </thead>
+          <tbody>
+            {records.map((record, index) => (
+              <tr key={record._id || index} className="border-t">
+                <td className="p-2.5 whitespace-nowrap">{record.soldAt ? new Date(record.soldAt).toLocaleString('zh-CN') : '-'}</td>
+                <td className="p-2.5">
+                  <Badge variant={record.saleType === 'sell' ? 'success' : 'secondary'}>
+                    {SALE_TYPE_LABEL[record.saleType] || record.saleType || '未知'}
+                  </Badge>
+                </td>
+                <td className="p-2.5">{record.customerName || '散客'}</td>
+                <td className="p-2.5 text-right">{record.quantity ?? 0}</td>
+                <td className="p-2.5 text-right font-medium">{formatCurrency(record.totalPrice || 0)}</td>
+                <td className="p-2.5 text-muted-foreground">{record.notes || '-'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
 
   if (isLoading) {
     return (
@@ -394,9 +483,9 @@ export function ShopDashboardPage() {
                 <div className="flex items-center justify-between">
                   <div>
                     <CardTitle>最近订单</CardTitle>
-                    <CardDescription>近期完成的订单记录</CardDescription>
+                    <CardDescription>最近 5 条销售记录</CardDescription>
                   </div>
-                  <Button variant="outline" size="sm">查看全部</Button>
+                  <Button variant="outline" size="sm" onClick={() => setSalesDialogOpen(true)}>查看全部</Button>
                 </div>
               </CardHeader>
               <CardContent>
@@ -417,8 +506,8 @@ export function ShopDashboardPage() {
                           <p className="font-medium">{formatCurrency(order.amount)}</p>
                           <p className="text-sm text-muted-foreground">{order.date}</p>
                         </div>
-                        <Badge variant={order.status === 'completed' ? 'success' : 'secondary'}>
-                          {order.status === 'completed' ? '已完成' : '处理中'}
+                        <Badge variant={order.status === 'sell' ? 'success' : 'secondary'}>
+                          {SALE_TYPE_LABEL[order.status] || order.status || '处理中'}
                         </Badge>
                       </div>
                     </div>
@@ -432,19 +521,39 @@ export function ShopDashboardPage() {
                 <CardTitle>快速操作</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
-                <Button variant="outline" className="w-full h-auto py-3" style={{ borderColor: 'hsl(30 25% 30%)' }}>
+                <Button
+                  variant="outline"
+                  className="w-full h-auto py-3"
+                  style={{ borderColor: 'hsl(30 25% 30%)' }}
+                  onClick={() => navigate(`/shops/${id}/management?tab=inventory&action=add`)}
+                >
                   <Package className="w-4 h-4 mr-2" />
                   添加商品
                 </Button>
-                <Button variant="outline" className="w-full h-auto py-3" style={{ borderColor: 'hsl(30 25% 30%)' }}>
+                <Button
+                  variant="outline"
+                  className="w-full h-auto py-3"
+                  style={{ borderColor: 'hsl(30 25% 30%)' }}
+                  onClick={() => navigate(`/shops/${id}/management?tab=employees`)}
+                >
                   <Users className="w-4 h-4 mr-2" />
                   管理员工
                 </Button>
-                <Button variant="outline" className="w-full h-auto py-3" style={{ borderColor: 'hsl(30 25% 30%)' }}>
+                <Button
+                  variant="outline"
+                  className="w-full h-auto py-3"
+                  style={{ borderColor: 'hsl(30 25% 30%)' }}
+                  onClick={() => navigate(`/shops/${id}/management?action=business-hours`)}
+                >
                   <Calendar className="w-4 h-4 mr-2" />
                   设置营业时间
                 </Button>
-                <Button variant="outline" className="w-full h-auto py-3" style={{ borderColor: 'hsl(30 25% 30%)' }}>
+                <Button
+                  variant="outline"
+                  className="w-full h-auto py-3"
+                  style={{ borderColor: 'hsl(30 25% 30%)' }}
+                  onClick={() => setFinanceDialogOpen(true)}
+                >
                   <BarChart className="w-4 h-4 mr-2" />
                   财务报表
                 </Button>
@@ -599,6 +708,124 @@ export function ShopDashboardPage() {
         </div>
       )}
       
+      {/* 全部销售记录 */}
+      <Dialog open={salesDialogOpen} onOpenChange={setSalesDialogOpen}>
+        <DialogContent className="max-w-4xl max-h-[88vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>全部销售记录</DialogTitle>
+            <DialogDescription>店铺历史销售、采购与交换明细，共 {allSalesRecords.length} 条</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex gap-1">
+              {[['all', '全部'], ['sell', '销售'], ['buy', '采购'], ['trade', '交换']].map(([value, label]) => (
+                <Button
+                  key={value}
+                  variant={salesTypeFilter === value ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setSalesTypeFilter(value)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+            <Button variant="outline" size="sm" onClick={exportSalesCsv} disabled={filteredSalesRecords.length === 0}>
+              <Download className="w-4 h-4 mr-1.5" />
+              导出 CSV
+            </Button>
+          </div>
+          {renderSalesTable(filteredSalesRecords)}
+        </DialogContent>
+      </Dialog>
+
+      {/* 财务报表 */}
+      <Dialog open={financeDialogOpen} onOpenChange={setFinanceDialogOpen}>
+        <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>财务报表</DialogTitle>
+            <DialogDescription>{shop.name} 的经营汇总与销售明细</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 grid-cols-2 md:grid-cols-3">
+            <Card>
+              <CardHeader className="pb-1"><CardTitle className="text-xs text-muted-foreground">今日销售额</CardTitle></CardHeader>
+              <CardContent className="text-xl font-bold">{formatCurrency(dashboardData?.data?.todaySales || 0)}</CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-1"><CardTitle className="text-xs text-muted-foreground">本月销售额</CardTitle></CardHeader>
+              <CardContent className="text-xl font-bold">{formatCurrency(dashboardData?.data?.monthlySales || 0)}</CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-1"><CardTitle className="text-xs text-muted-foreground">累计收入</CardTitle></CardHeader>
+              <CardContent className="text-xl font-bold text-green-600">
+                {formatCurrency(dashboard.financialStats?.totalRevenue || 0)}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-1"><CardTitle className="text-xs text-muted-foreground">累计支出</CardTitle></CardHeader>
+              <CardContent className="text-xl font-bold text-amber-600">
+                {formatCurrency(dashboard.financialStats?.totalExpenses || 0)}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-1"><CardTitle className="text-xs text-muted-foreground">净利润</CardTitle></CardHeader>
+              <CardContent className="text-xl font-bold">
+                {formatCurrency((dashboard.financialStats?.totalRevenue || 0) - (dashboard.financialStats?.totalExpenses || 0))}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-1"><CardTitle className="text-xs text-muted-foreground">本月交易笔数</CardTitle></CardHeader>
+              <CardContent className="text-xl font-bold">{dashboardData?.data?.transactionCount || 0}</CardContent>
+            </Card>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardHeader className="pb-2"><CardTitle className="text-sm">近 7 日销售趋势</CardTitle></CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={180}>
+                  <ReBarChart data={salesData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                    <XAxis dataKey="name" stroke="hsl(var(--muted-foreground))" />
+                    <YAxis stroke="hsl(var(--muted-foreground))" />
+                    <Tooltip formatter={(value: number) => formatCurrency(value)} />
+                    <Bar dataKey="value" fill="hsl(35 90% 55%)" radius={[4, 4, 0, 0]} />
+                  </ReBarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2"><CardTitle className="text-sm">交易类型占比</CardTitle></CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={180}>
+                  <PieChart>
+                    <Pie data={categoryData} cx="50%" cy="50%" innerRadius={40} outerRadius={70} paddingAngle={5} dataKey="value">
+                      {categoryData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(value: number) => `${value}%`} />
+                    <Legend />
+                  </PieChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold">最近销售明细（最多 10 条）</h3>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={exportSalesCsv} disabled={filteredSalesRecords.length === 0}>
+                  <Download className="w-4 h-4 mr-1.5" />
+                  导出 CSV
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => { setFinanceDialogOpen(false); setSalesDialogOpen(true); }}>
+                  查看全部记录
+                </Button>
+              </div>
+            </div>
+            {renderSalesTable(allSalesRecords.slice(0, 10))}
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <OrderDialog
         open={orderDialogOpen}
         onOpenChange={setOrderDialogOpen}

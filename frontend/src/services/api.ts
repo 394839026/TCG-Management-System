@@ -666,6 +666,11 @@ export const shopService = {
     return response.data
   },
 
+  getSales: async (id: string, params?: { saleType?: string; startDate?: string; endDate?: string }) => {
+    const response = await apiClient.get(`/shops/${id}/sales`, { params })
+    return response.data
+  },
+
   getInventory: async (shopId: string, params?: { search?: string; rarity?: string; itemType?: string }) => {
     const response = await apiClient.get(`/shops/${shopId}/inventory`, { params })
     return response.data
