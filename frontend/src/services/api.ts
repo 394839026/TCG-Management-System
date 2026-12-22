@@ -1841,7 +1841,8 @@ export interface GroupMessage {
 export const groupChatService = {
   // 获取用户的群聊列表
   getMyGroups: async (params?: { page?: number; limit?: number }) => {
-    const response = await apiClient.get('/group-chats', { params })
+    // 默认取满 100 条，避免群聊较多时战队群被第一页 20 条截断
+    const response = await apiClient.get('/group-chats', { params: { limit: 100, ...params } })
     return response.data
   },
 

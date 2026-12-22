@@ -1410,7 +1410,7 @@ router.post('/:id/create-group-chat', protect, abac({ resource: 'team', actions:
       data: {
         groupChatId: groupChat._id,
         groupChatName: groupChat.name,
-        memberCount: groupChat.members.length
+        memberCount: groupChat.participants.length
       }
     });
   } catch (error) {
