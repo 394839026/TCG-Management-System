@@ -61,9 +61,9 @@ export function Header({ title, onMenuToggle }: HeaderProps) {
 
   return (
     <header className="sticky top-0 z-30 glass border-b border-border">
-      <div className="flex items-center justify-between px-4 md:px-6 py-4">
+      <div className="flex items-center justify-between px-3 sm:px-4 md:px-6 py-3 sm:py-4 gap-2">
         {/* 左侧：菜单按钮和标题 */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {/* 汉堡菜单按钮 - 仅在移动端显示 */}
           {isMobile && onMenuToggle && (
             <Button
@@ -80,7 +80,7 @@ export function Header({ title, onMenuToggle }: HeaderProps) {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-1 sm:gap-3">
           {/* 主题切换：标准风格 ↔ Q版糖果风格 */}
           <Button
             variant="ghost"
@@ -114,14 +114,14 @@ export function Header({ title, onMenuToggle }: HeaderProps) {
             )}
           </Button>
 
-          <div className="flex items-center gap-2 pl-2 border-l">
+          <div className="flex items-center gap-1 sm:gap-2 sm:pl-2 border-l">
             <div className="text-right hidden sm:block mr-4">
               <p className="text-sm font-medium">{user?.username || '用户'}</p>
               <p className="text-xs text-muted-foreground">{user?.role || 'player'}</p>
             </div>
             
             {/* 星币和积分显示 - 在小屏幕上简化 */}
-            <div className="flex items-center gap-2 md:gap-4 mr-2 md:mr-4">
+            <div className="flex items-center gap-1 sm:gap-2 md:gap-4 mr-1 sm:mr-2 md:mr-4">
               <div className="hidden sm:flex items-center gap-2">
                 <Award className="w-4 h-4 text-yellow-600" />
                 <span className="font-medium text-sm">{user?.points || 0}</span>

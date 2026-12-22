@@ -267,7 +267,7 @@ export function DeckCollectionPage() {
           <h1 className="text-3xl font-bold">卡组</h1>
           <p className="text-muted-foreground mt-1">构筑、管理与分享你的卡组</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {activeTab === 'my' && (
             <>
               <Button variant="premium" onClick={startNewBuild}>

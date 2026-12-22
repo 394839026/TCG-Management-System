@@ -194,7 +194,7 @@ export function BackpackPage() {
 
         <div className="flex items-center gap-2 mb-6">
           <Filter className="w-4 h-4 text-muted-foreground" />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {(['all', 'unused', 'used', 'expired'] as const).map(filter => (
               <Button
                 key={filter}
@@ -347,7 +347,7 @@ export function BackpackPage() {
                           </div>
                         )}
                         
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                           {item.status === 'unused' && (
                             <>
                               <Button

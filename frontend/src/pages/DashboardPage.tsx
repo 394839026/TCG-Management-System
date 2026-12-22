@@ -137,19 +137,19 @@ export function DashboardPage() {
     <div className="space-y-6">
       {/* Profile section */}
       <Card className="overflow-hidden">
-        <div className="bg-gradient-to-r from-primary/20 via-accent/10 to-primary/20 p-6">
-          <div className="flex items-center gap-6">
-            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-3xl font-bold text-white">
+        <div className="bg-gradient-to-r from-primary/20 via-accent/10 to-primary/20 p-4 sm:p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-2xl sm:text-3xl font-bold text-white shrink-0">
               {user?.username?.charAt(0) || '玩'}
             </div>
-            <div className="flex-1 space-y-3">
-              <h1 className="text-2xl font-bold">{user?.username || '玩家'}</h1>
+            <div className="flex-1 min-w-0 space-y-3">
+              <h1 className="text-xl sm:text-2xl font-bold break-all">{user?.username || '玩家'}</h1>
               <p className="text-muted-foreground">
                 {user?.role === 'superadmin' ? '超级管理员' : user?.role === 'admin' ? '管理员' : '普通玩家'}
               </p>
               
               {/* Level and XP section */}
-              <div className="flex items-center gap-4">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
                 <div className="flex items-center gap-2 bg-primary/10 px-3 py-1.5 rounded-full">
                   <Trophy className="w-4 h-4 text-primary" />
                   <span className="font-semibold text-primary">Lv.{level}</span>
@@ -182,17 +182,18 @@ export function DashboardPage() {
                 </div>
               </div>
             </div>
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-row sm:flex-col gap-2 w-full sm:w-auto shrink-0">
               <Button 
                 variant="outline" 
+                className="flex-1 sm:flex-none"
                 onClick={() => navigate('/settings')}
               >
                 编辑资料
               </Button>
               <Button 
+                className="flex-1 sm:flex-none bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-600 hover:to-green-600"
                 onClick={() => checkInMutation.mutate()}
                 disabled={!canCheckIn || checkInMutation.isPending}
-                className="bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-600 hover:to-green-600"
               >
                 {checkInMutation.isPending ? '处理中…' : !canCheckIn ? '今日已签到' : '每日签到'}
               </Button>

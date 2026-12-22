@@ -11,11 +11,16 @@ import { useRealtimeSync } from '@/hooks/useRealtimeSync'
 
 // 主布局组件
 export function MainLayout() {
-  const { sidebarCollapsed, setSidebarCollapsed, isMobile, isTablet } = useResponsive()
+  const { sidebarCollapsed, setSidebarCollapsed, isMobile } = useResponsive()
 
   // 订阅后端实时事件：后台删除数据后自动失效本端缓存，无需刷新
   useRealtimeSync()
-  
+
+  // 移动端侧栏为抽屉式，内容区不需要左侧留白；
+  // 注意不要把 pl-16 与 pl-0 同时写进 className：Tailwind 按 CSS 顺序而非 class 顺序生效，
+  // pl-16 会覆盖 pl-0，导致手机端整体右移 64px、右侧内容被裁切。
+  const contentPadding = isMobile ? 'pl-0' : sidebarCollapsed ? 'pl-16' : 'pl-64'
+
   return (
     // 主容器 - 最小高度占满屏幕
     <div className="min-h-screen bg-background">
@@ -26,11 +31,7 @@ export function MainLayout() {
       />
       
       {/* 主内容区域 - 根据侧边栏状态调整 */}
-      <div className={`
-        transition-all duration-300 ease-in-out
-        ${sidebarCollapsed ? 'pl-16' : 'pl-64'}
-        ${isMobile ? 'pl-0' : ''}
-      `}>
+      <div className={`transition-all duration-300 ease-in-out ${contentPadding}`}>
         {/* 顶部赞助商标识区域 - 在移动端隐藏 */}
         {!isMobile && (
           <div className="bg-gradient-to-r from-muted/50 to-muted px-6 py-3 border-b border-border">
