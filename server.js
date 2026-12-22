@@ -68,6 +68,21 @@ app.disable('x-powered-by');
 app.set('query parser', 'simple');
 
 // 中间件
+// 同源请求（Origin 与 Host 一致）不应被当作跨域：现代浏览器对同源 POST 也会带 Origin，
+// 若部署 IP/域名未同步进 CORS_ORIGIN 会导致登录等接口 500。这里统一归一化后放行。
+app.use((req, res, next) => {
+  const origin = req.get('origin');
+  const host = req.get('host');
+  if (origin && host) {
+    try {
+      if (new URL(origin).host === host) delete req.headers.origin;
+    } catch {
+      // 非法 Origin 保留给 cors 中间件按白名单拒绝
+    }
+  }
+  next();
+});
+
 // CORS 白名单：前端通过 Vite/Nginx 同源代理访问 API，生产环境仅放行显式配置的来源
 const allowedOrigins = new Set([
   'http://localhost:3001', 'http://localhost:5173',
