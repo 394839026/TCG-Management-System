@@ -141,7 +141,13 @@ npm run build-card-library          # 同时生成主图与 card-library-thumb �
 
 **说明**：
 - 产物在 `frontend/public/card-library/` 与 `frontend/public/card-library-map.json`，已在 `.gitignore` 中排除，不随 git 提交，需在**每台服务器**上单独构建一次。
-- 脚本可重复执行，自动跳过已存在的图；新增卡图后重跑一次即可增量本地化。
+- 脚本可重复执行，自动跳过已存在的图。脚本默认复用 `output/all-card-urls.txt`；**数据库新增卡图后必须带 `--refresh-urls`** 重新从数据库导出 URL，否则会漏掉新卡（漏掉的图会走 `/api/image-proxy`，每张 1~2MB PNG，低带宽下会造成整站卡顿）。
+- 增量补库只更新 `frontend/public/card-library-map.json`，需同步到 `frontend/dist` 并重新生成 gzip 预压缩文件（Nginx 开启 `gzip_static` 时优先读 `.gz`）：
+  ```bash
+  node scripts/build-card-library.cjs --refresh-urls
+  cp frontend/public/card-library-map.json frontend/dist/card-library-map.json
+  gzip -9 -c frontend/dist/card-library-map.json > frontend/dist/card-library-map.json.gz
+  ```
 - 数据库里有少量卡图 URL 存错（如 `ldⓢ01`、`cp03-004.png` 实际应为 `lds01`、`cp03-004re.png`）。这些对应关系维护在 `scripts/card-url-aliases.json`，构建脚本会自动用正确地址回源、并以错误 URL 的哈希命名，前端拿到错误 URL 也能命中本地图库。发现新的存错 URL 时往该表追加一条即可。
 - 构建后可用 `node scripts/verify-library.cjs` 核验覆盖率（输出"未命中 0"即全部本地化）。
 - 若某张图下载失败，会记录到 `output/card-library-failed.txt`，前端对该图自动回退到旧代理链路，不影响使用。
@@ -271,10 +277,11 @@ server {
     }
     # 映射表单独配置：必须返回 JSON，不能回退到 index.html，
     # 否则前端 res.json() 解析失败会降级到慢代理链路。
+    # 用 no-cache（ETag 协商缓存，未变更返回 304 零流量），补库后所有用户立即拿到新映射。
     location = /card-library-map.json {
         root /var/www/TCG-Management-System/frontend/dist;
-        expires 1d;
-        add_header Cache-Control "public";
+        add_header Cache-Control "no-cache" always;
+        gzip_static on;
         default_type application/json;
         try_files $uri =404;
     }
@@ -285,6 +292,19 @@ server {
         try_files $uri $uri/ /index.html;
         expires 1y;
         add_header Cache-Control "public, immutable";
+    }
+
+    # 图片代理：后端已设置 7 天不可变缓存，不能被 /api/ 的 no-store 覆盖，
+    # 否则浏览器每次刷新都会重拉 1~2MB 的源站 PNG，低带宽下会拖垮整站。
+    location = /api/image-proxy {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection '';
+        proxy_cache off;
     }
 
     # API 请求代理到后端（proxy_pass 末尾不要带 /，否则 /api 前缀会被丢弃导致所有接口 404）
@@ -499,9 +519,11 @@ curl -I http://your-domain/card-library-map.json  # 应返回 200
 
 2. 检查 Nginx 是否正确缓存图库目录（见 3.1 配置的 `/card-library/` 段）
 
-3. 新增卡牌后做增量本地化（自动跳过已有图，只补新图并生成对应缩略图）
+3. 新增卡牌后做增量本地化（必须 `--refresh-urls` 重导数据库 URL，自动跳过已有图，只补新图并生成三档 WebP；随后同步映射表，无需重跑整个 Vite 构建）
 ```bash
-npm run build-card-library && cd frontend && npm run build && cd ..
+node scripts/build-card-library.cjs --refresh-urls
+cp frontend/public/card-library-map.json frontend/dist/card-library-map.json
+gzip -9 -c frontend/dist/card-library-map.json > frontend/dist/card-library-map.json.gz
 ```
 
    已有主图但缺缩略图时无需回源/连库，直接补 120px/220px 两档缩略图（会同步写入 `frontend/dist/card-library-micro` 与 `card-library-thumb`）：

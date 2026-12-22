@@ -5,6 +5,34 @@ const crypto = require('crypto');
 const dns = require('dns/promises');
 const net = require('net');
 
+// 可选的图片转码兜底：新入库的卡图若尚未跑 build-card-library.cjs 本地化，
+// 代理会把源站 1~2MB 的 PNG 压成 WebP，避免单张图打满低带宽公网。
+// sharp 为可选依赖，缺失时自动跳过转码，保持原链路可用。
+let sharp;
+try {
+  sharp = require('sharp');
+} catch {
+  sharp = null;
+}
+const MIN_OPTIMIZE_BYTES = 200 * 1024;
+const OPTIMIZE_MAX_WIDTH = 1000;
+
+async function optimizeImage(result) {
+  if (!sharp || !result) return result;
+  if (result.contentType === 'image/webp' || result.buffer.length < MIN_OPTIMIZE_BYTES) return result;
+  if (!/^image\/(png|jpeg|jpg)$/i.test(result.contentType)) return result;
+  try {
+    const optimized = await sharp(result.buffer)
+      .resize({ width: OPTIMIZE_MAX_WIDTH, withoutEnlargement: true })
+      .webp({ quality: 80, effort: 4 })
+      .toBuffer();
+    if (optimized.length >= result.buffer.length * 0.9) return result;
+    return { contentType: 'image/webp', buffer: optimized };
+  } catch {
+    return result;
+  }
+}
+
 const router = express.Router();
 
 // 允许代理的卡图域名，避免被当作开放代理使用
@@ -324,7 +352,10 @@ async function getImage(url) {
 
   inflight.set(url, task);
   try {
-    return await task;
+    const result = await task;
+    const optimized = await optimizeImage(result);
+    if (optimized !== result) setCache(url, optimized);
+    return optimized;
   } finally {
     inflight.delete(url);
   }

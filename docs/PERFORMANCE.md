@@ -40,6 +40,7 @@
 | 11 | 索引分散定义，`scripts/migrate-indexes.js` 只覆盖部分集合 | 按高频查询补齐复合索引（聊天、库存、悬赏、订单），删除同 key 重复索引，用 `explain("executionStats")` 验证 | 慢查询清零，写入放大降低 |
 | 12 | 卡组截图识别走 OCR 时对官方卡图网格几乎不可用 | `services/cardRecognition.js` 改为网格切片 + pHash/颜色直方图特征匹配，本地卡图库优先、OCR 兜底；`identifyBatch` 网格优先 | 官方 50 张网格截图约 1.9s 完成，低置信度标记供人工校对 |
 | 13 | 卡图特征库首次为空导致识别失效 | 启动时 `RECOGNITION_AUTO_PREWARM=true` 后台预热特征索引，预载完成前识别返回状态可读 | 避免冷启动首次识别误判，代价是启动阶段一次性 CPU/IO 开销 |
+| 14 | 数据库新增 PR/CP05 等卡图未纳入本地图库，走 `/api/image-proxy` 返回 1.4~1.5MB PNG；且 Nginx `location /api/` 的 `add_header Cache-Control "no-store" always` 覆盖后端 7 天缓存，浏览器每次刷新都重拉，3Mbps 公网被打满 | 用 `build-card-library.cjs --refresh-urls` 增量补齐全部卡图的三档 WebP；Nginx 为 `/api/image-proxy` 单设 location 保留后端 `public, max-age=604800, immutable`，并把 `card-library-map.json` 改为 `no-cache`（ETag 协商）；`routes/imageProxy.js` 对 >200KB 的 PNG/JPEG 可选转 WebP 兜底 | 未本地化卡图从 1.5MB 降至 6.5KB（120px 档，降幅 99.5%）；代理图首次加载后浏览器缓存，HTTPS/HTTP2 未就绪时也能消除卡顿 |
 
 > 审计脚本当前输出见 `node scripts/perf-audit.js`；所有条目均标记 `suspicious`，需人工复核后再动手修改。当前基线：`high=0, medium=71, low=8`，退出码 0；`medium` 全部为已复核的过滤查询，`low` 为超大源文件。
 

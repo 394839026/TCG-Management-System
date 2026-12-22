@@ -33,6 +33,7 @@ try {
 const ROOT = path.resolve(__dirname, '..');
 // 图库必须放在 frontend/public 下，Vite 构建时才会原样复制进 frontend/dist
 const LIB_DIR = path.join(ROOT, 'frontend', 'public', 'card-library');
+const DIST_LIB_DIR = path.join(ROOT, 'frontend', 'dist', 'card-library');
 const THUMB_DIR = path.join(ROOT, 'frontend', 'public', 'card-library-thumb');
 const DIST_THUMB_DIR = path.join(ROOT, 'frontend', 'dist', 'card-library-thumb');
 const MICRO_DIR = path.join(ROOT, 'frontend', 'public', 'card-library-micro');
@@ -293,6 +294,9 @@ async function main() {
       try {
         const webp = await sharp(buf).webp({ quality: WEBP_QUALITY, effort: 4 }).toBuffer();
         await fs.promises.writeFile(out, webp);
+        // 已部署环境直接同步一份主图到 dist，补库后无需重跑整次 Vite 构建（会重复复制 680MB 主图）
+        const distOut = fs.existsSync(path.dirname(DIST_LIB_DIR)) ? path.join(DIST_LIB_DIR, name) : null;
+        if (distOut) await fs.promises.writeFile(distOut, webp);
         await generateThumb(name, { force: FORCE });
         ok += 1;
       } catch (e) {
