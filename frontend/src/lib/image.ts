@@ -85,7 +85,15 @@ export function initCardLibrary(): Promise<void> {
   return initPromise
 }
 
-export function proxiedImageUrl(url?: string, variant: 'full' | 'thumb' = 'full'): string {
+export type CardImageVariant = 'full' | 'thumb' | 'micro'
+
+const VARIANT_DIR: Record<CardImageVariant, string> = {
+  full: '/card-library/',
+  thumb: '/card-library-thumb/',
+  micro: '/card-library-micro/',
+}
+
+export function proxiedImageUrl(url?: string, variant: CardImageVariant = 'full'): string {
   if (!url) return ''
   try {
     const parsed = new URL(url)
@@ -96,8 +104,8 @@ export function proxiedImageUrl(url?: string, variant: 'full' | 'thumb' = 'full'
       // 因此同时尝试原始形式，避免这 7 张图查不到而多走一次代理。
       const local = libraryMap[key] || libraryMap[url]
       if (local) {
-        // 220px 缩略图约为主图体积的 19%，列表/小卡场景可显著降低公网流量
-        return variant === 'thumb' ? `/card-library-thumb/${local}` : `/card-library/${local}`
+        // 120px 迷你图约为主图 6%，220px 缩略图约 19%，按展示尺寸分档降低公网流量
+        return `${VARIANT_DIR[variant]}${local}`
       }
 
       // 未命中：回退到后端代理。新增卡图后重跑 build-card-library.cjs 即会本地化

@@ -34,7 +34,7 @@
 | 5 | `server.js` 逐请求 `console.log` / 曾劫持 `res.send`（当前由 `DEBUG=true` 门控） | 生产移除逐请求同步日志，改结构化日志（pino/morgan）仅记录慢请求与错误；保留 `res.on('finish')` 的按需开关 | 降低事件循环阻塞与磁盘 I/O 抖动 |
 | 6 | 首屏存在 40KB+ 组件与大量无 `loading="lazy"` 的 `<img>` | 路由级 `React.lazy` + `Suspense`；非首屏图片加 `loading="lazy"` 与显式宽高；首屏关键图 `fetchpriority="high"` | 首屏 FCP 降低，避免图片争抢带宽 |
 | 7 | `frontend/vite.config.ts` 未配置 `manualChunks`，`api.ts`、`ShopManagementPage.tsx` 等超大文件 | 在 `build.rollupOptions.output.manualChunks` 拆 `react-vendor`、`charts`、`tesseract`、`query`，超大页面按路由动态 import | 单 chunk 体积受控，缓存命中率提升 |
-| 8 | 卡图默认回源第三方（冷图数秒），前端贴图慢；本地化后小卡仍拉 73KB~412KB 原图 | 按 `DEPLOYMENT_GUIDE.md` 顺序执行 `build-card-library.cjs` 生成本地 WebP + 220px 缩略图 + map.json；`ProxiedCardImage` 用 ResizeObserver 按容器宽度自动选 220px 缩略图（约 14KB，为主图 19%），Nginx 配 immutable 长缓存与 `open_file_cache`/`gzip_static` | 卡图零回源；公网 3Mbps 环境下单张小图由 1.36~1.68s 降至 0.06~0.08s，传输量下降约 81% |
+| 8 | 卡图默认回源第三方（冷图数秒），前端贴图慢；本地化后小卡仍拉 73KB~412KB 原图 | 按 `DEPLOYMENT_GUIDE.md` 顺序执行 `build-card-library.cjs` 生成本地 WebP + 120px 迷你图 + 220px 缩略图 + map.json；`ProxiedCardImage` 用 ResizeObserver 按容器宽度自动选 120px（约 4.5KB，主图 6%）/ 220px（约 14KB，主图 19%）/ 原图三档，缺失逐级回退；Nginx 配 immutable 长缓存与 `open_file_cache`/`gzip_static` | 卡图零回源；公网 3Mbps 环境下 40px 级小卡由 1.36~1.68s 降至约 0.02~0.03s，传输量下降约 94%，无需升级带宽或接入 CDN |
 | 9 | `routes/events.js` 有 `: ping` 心跳；`utils/eventBus.js` 为单机 `Set` 广播 | 心跳与业务事件合并为单一通道、前端按 `Last-Event-ID`/seq 去重；多实例时替换为 Redis pub/sub（见第 4 节） | 重连更快、避免重复渲染，跨实例事件一致 |
 | 10 | 聊天已具备 seq 与 `(conversation, seq)` 唯一索引，但仍有按时间混合分页的调用 | 历史消息统一 `seq < cursor` 游标分页；已读状态用位点（`ConversationState`） | 翻页稳定、不受新消息插入影响，支持增量同步 |
 | 11 | 索引分散定义，`scripts/migrate-indexes.js` 只覆盖部分集合 | 按高频查询补齐复合索引（聊天、库存、悬赏、订单），删除同 key 重复索引，用 `explain("executionStats")` 验证 | 慢查询清零，写入放大降低 |
@@ -65,7 +65,7 @@
    `node scripts/migrate-indexes.js`（等价于 `npm run migrate-indexes`）；核对输出无 `⚠ 创建失败`，再用 `db.<coll>.getIndexes()` 验收。
 2. **卡图库构建顺序**（不可颠倒）：
    1. 数据库就绪、卡图 URL 已入库；
-   2. `npm run build-card-library`（生成 `public/card-library/<sha1>.webp`、`public/card-library-thumb/<sha1>.webp` 与 `public/card-library-map.json`）；
+   2. `npm run build-card-library`（生成 `public/card-library/<sha1>.webp`、`public/card-library-thumb/<sha1>.webp`、`public/card-library-micro/<sha1>.webp` 与 `public/card-library-map.json`）；
    3. `cd frontend && npm run build`（把 `public/` 复制进 `dist/`）；
    4. Nginx reload，验证 `/card-library-map.json` 返回 JSON 而非 HTML。
 3. **Nginx 缓存头**（与 `DEPLOYMENT_GUIDE.md` 保持一致）：

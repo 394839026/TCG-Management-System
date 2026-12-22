@@ -535,7 +535,7 @@ function CreateConsignmentDialog({ onClose, onCreated }: { onClose: () => void; 
           {drafts.length === 0 && <p className="text-sm text-muted-foreground text-center py-4">尚未添加物品</p>}
           {drafts.map((d) => (
             <div key={d.key} className="flex items-center gap-2 p-2 border rounded-md">
-              {d.images && d.images[0] && <img src={proxiedImageUrl(d.images[0], 'thumb')} alt="" className="w-10 h-10 object-cover rounded" />}
+              {d.images && d.images[0] && <img src={proxiedImageUrl(d.images[0], 'micro')} alt="" className="w-10 h-10 object-cover rounded" />}
               <div className="flex-1 min-w-0">
                 {d.source === 'manual' ? (
                   <Input

@@ -148,7 +148,7 @@ export function PickupPage() {
             <CardContent className="space-y-2">
               {detail.items.map((item) => (
                 <div key={item._id} className="flex items-center gap-3 p-2 border rounded-md">
-                  {item.images?.[0] && <img src={proxiedImageUrl(item.images[0], 'thumb')} alt="" className="w-10 h-10 object-cover rounded" />}
+                  {item.images?.[0] && <img src={proxiedImageUrl(item.images[0], 'micro')} alt="" className="w-10 h-10 object-cover rounded" />}
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-medium truncate">{item.name}</div>
                     <div className="text-xs text-muted-foreground">

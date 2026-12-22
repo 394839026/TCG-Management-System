@@ -9,7 +9,8 @@
  *
  * 产物：
  *   public/card-library/<sha1>.webp        本地卡图（WebP）
- *   public/card-library-thumb/<sha1>.webp  220px 缩略图（列表小图使用，体积约为主图 19%）
+ *   public/card-library-thumb/<sha1>.webp  220px 缩略图（中等卡图，约为主图 19%）
+ *   public/card-library-micro/<sha1>.webp  120px 迷你图（40px 级小卡，约为主图 6%）
  *   public/card-library-map.json           URL -> 本地文件名 映射表（前端加载）
  *
  * 依赖：mongoose / dotenv（后端已有），sharp（新增 devDependency，仅构建时用）
@@ -34,6 +35,8 @@ const ROOT = path.resolve(__dirname, '..');
 const LIB_DIR = path.join(ROOT, 'frontend', 'public', 'card-library');
 const THUMB_DIR = path.join(ROOT, 'frontend', 'public', 'card-library-thumb');
 const DIST_THUMB_DIR = path.join(ROOT, 'frontend', 'dist', 'card-library-thumb');
+const MICRO_DIR = path.join(ROOT, 'frontend', 'public', 'card-library-micro');
+const DIST_MICRO_DIR = path.join(ROOT, 'frontend', 'dist', 'card-library-micro');
 const MAP_FILE = path.join(ROOT, 'frontend', 'public', 'card-library-map.json');
 const URL_FILE = path.join(ROOT, 'output', 'all-card-urls.txt');
 const ALIAS_FILE = path.join(__dirname, 'card-url-aliases.json');
@@ -57,8 +60,10 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const MAX_CONCURRENT = 12;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const WEBP_QUALITY = 80;
-const THUMB_WIDTH = 220;
-const THUMB_QUALITY = 72;
+const THUMB_VARIANTS = [
+  { dir: MICRO_DIR, distDir: DIST_MICRO_DIR, width: 120, quality: 62 },
+  { dir: THUMB_DIR, distDir: DIST_THUMB_DIR, width: 220, quality: 72 },
+];
 
 const args = process.argv.slice(2);
 const argVal = (name, def) => {
@@ -183,28 +188,33 @@ async function fetchImage(url) {
   return buf;
 }
 
-// ---------- 3. 生成 220px 缩略图（列表小图用，体积约为主图 19%） ----------
+// ---------- 3. 生成 120px 迷你图 / 220px 缩略图（按展示尺寸分档，显著降低公网流量） ----------
 async function generateThumb(name, { force = false } = {}) {
   const src = path.join(LIB_DIR, name);
-  const out = path.join(THUMB_DIR, name);
-  // 已部署环境直接同步一份到 dist，避免仅为了缩略图重跑整次 Vite 构建（会重复复制 680MB 主图）
-  const distOut = fs.existsSync(path.dirname(DIST_THUMB_DIR)) ? path.join(DIST_THUMB_DIR, name) : null;
-  const thumbReady = fs.existsSync(out) && fs.statSync(out).size > 0;
-  const distReady = !distOut || (fs.existsSync(distOut) && fs.statSync(distOut).size > 0);
-  if (!force && thumbReady && distReady) return false;
+  let created = false;
+  let buf = null;
+  for (const variant of THUMB_VARIANTS) {
+    const out = path.join(variant.dir, name);
+    // 已部署环境直接同步一份到 dist，避免仅为了缩略图重跑整次 Vite 构建（会重复复制 680MB 主图）
+    const distOut = fs.existsSync(path.dirname(variant.distDir)) ? path.join(variant.distDir, name) : null;
+    const ready = fs.existsSync(out) && fs.statSync(out).size > 0;
+    const distReady = !distOut || (fs.existsSync(distOut) && fs.statSync(distOut).size > 0);
+    if (!force && ready && distReady) continue;
 
-  const buf = await fs.promises.readFile(src);
-  const thumb = await sharp(buf)
-    .resize({ width: THUMB_WIDTH, withoutEnlargement: true })
-    .webp({ quality: THUMB_QUALITY, effort: 4 })
-    .toBuffer();
-  await fs.promises.mkdir(THUMB_DIR, { recursive: true });
-  await fs.promises.writeFile(out, thumb);
-  if (distOut) {
-    await fs.promises.mkdir(DIST_THUMB_DIR, { recursive: true });
-    await fs.promises.writeFile(distOut, thumb);
+    if (!buf) buf = await fs.promises.readFile(src);
+    const img = await sharp(buf)
+      .resize({ width: variant.width, withoutEnlargement: true })
+      .webp({ quality: variant.quality, effort: 4 })
+      .toBuffer();
+    await fs.promises.mkdir(variant.dir, { recursive: true });
+    await fs.promises.writeFile(out, img);
+    if (distOut) {
+      await fs.promises.mkdir(variant.distDir, { recursive: true });
+      await fs.promises.writeFile(distOut, img);
+    }
+    created = true;
   }
-  return true;
+  return created;
 }
 
 async function buildThumbsOnly() {
@@ -228,8 +238,10 @@ async function buildThumbsOnly() {
   };
   await Promise.all(Array.from({ length: 4 }, worker));
   console.log(`\n缩略图完成：总数 ${total}，新增 ${ok}，失败 ${fail}`);
-  console.log(`缩略图目录：${THUMB_DIR}`);
-  if (fs.existsSync(DIST_THUMB_DIR)) console.log(`已同步：${DIST_THUMB_DIR}`);
+  for (const variant of THUMB_VARIANTS) {
+    console.log(`档位 ${variant.width}px：${variant.dir}`);
+    if (fs.existsSync(variant.distDir)) console.log(`已同步：${variant.distDir}`);
+  }
 }
 
 // ---------- 4. 下载 + 转换（带并发队列） ----------

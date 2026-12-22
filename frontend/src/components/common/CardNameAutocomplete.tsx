@@ -99,7 +99,7 @@ export function CardNameAutocomplete({
               })}
             >
               {card.images?.[0] && (
-                <img src={card.images[0]} alt="" className="h-10 w-7 rounded object-contain" loading="lazy" />
+                <img src={proxiedImageUrl(card.images[0], 'micro')} alt="" className="h-10 w-7 rounded object-contain" loading="lazy" />
               )}
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{card.itemName}</div>

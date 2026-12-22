@@ -325,7 +325,7 @@ export function BackpackPage() {
                           <div className="flex items-center gap-3 p-3 bg-muted/30 rounded-lg">
                             {item.storeItemId.image ? (
                               <img
-                                src={proxiedImageUrl(item.storeItemId.image, 'thumb')}
+                                src={proxiedImageUrl(item.storeItemId.image, 'micro')}
                                 alt={item.storeItemId.itemName}
                                 loading="lazy"
                                 decoding="async"
