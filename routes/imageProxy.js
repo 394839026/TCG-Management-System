@@ -55,7 +55,7 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 // 上限受源站承受能力约束——再高容易触发限流/封禁，故不再往上加。
 // 命中缓存的请求不进此队列（直接内存/磁盘返回），因此该值只影响冷图回源。
 const MAX_CONCURRENT = 32;
-const CACHE_DIR = path.resolve(__dirname, '../../output/image-cache');
+const CACHE_DIR = path.resolve(__dirname, '../output/image-cache');
 fs.mkdirSync(CACHE_DIR, { recursive: true });
 
 let active = 0;
