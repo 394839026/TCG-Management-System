@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,11 @@ import { useNavigate } from 'react-router-dom';
 export function FriendsPage() {
   const [activeTab, setActiveTab] = useState<'friends' | 'requests' | 'search'>('friends');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearchQuery(searchQuery.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
@@ -25,10 +30,10 @@ export function FriendsPage() {
     queryFn: () => friendService.getRequests(),
   });
 
-  const { data: searchData, error: searchError } = useQuery({
-    queryKey: ['searchUsers', searchQuery],
-    queryFn: () => friendService.searchUsers(searchQuery),
-    enabled: searchQuery.length > 0,
+  const { data: searchData, error: searchError, isFetching: isSearching } = useQuery({
+    queryKey: ['searchUsers', debouncedSearchQuery],
+    queryFn: () => friendService.searchUsers(debouncedSearchQuery),
+    enabled: debouncedSearchQuery.length >= 2,
   });
 
   const acceptMutation = useMutation({
@@ -53,6 +58,9 @@ export function FriendsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['searchUsers'] });
       toast.success('好友请求已发送');
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || '发送好友请求失败');
     },
   });
 
@@ -205,7 +213,8 @@ export function FriendsPage() {
     );
   };
 
-  if (friendsError || requestsError || searchError) {
+  // 搜索出错只在搜索区域局部提示，不应让整个好友页面变成"加载失败"
+  if (friendsError || requestsError) {
     return (
       <div className="space-y-6">
         <div>
@@ -263,14 +272,22 @@ export function FriendsPage() {
       </div>
 
       {activeTab === 'search' && (
-        <div className="relative max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            placeholder="搜索用户名..."
-            className="pl-10"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
+        <div className="max-w-md space-y-2">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              placeholder="搜索用户名或邮箱（至少2个字符）..."
+              className="pl-10"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+          {debouncedSearchQuery.length === 1 && (
+            <p className="text-xs text-muted-foreground">请输入至少 2 个字符</p>
+          )}
+          {searchError && (
+            <p className="text-xs text-destructive">搜索失败，请稍后重试</p>
+          )}
         </div>
       )}
 
@@ -311,11 +328,17 @@ export function FriendsPage() {
         )}
 
         {activeTab === 'search' && (
-          searchData === undefined ? (
+          debouncedSearchQuery.length < 2 ? (
             <Card className="col-span-full">
               <CardContent className="py-12 text-center">
                 <Search className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
-                <p className="text-muted-foreground">输入用户名开始搜索</p>
+                <p className="text-muted-foreground">输入至少 2 个字符开始搜索</p>
+              </CardContent>
+            </Card>
+          ) : isSearching && searchData === undefined ? (
+            <Card className="col-span-full">
+              <CardContent className="py-12 text-center">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto" />
               </CardContent>
             </Card>
           ) : searchResults.length === 0 ? (

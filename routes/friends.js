@@ -279,10 +279,36 @@ router.get('/search', protect, async (req, res) => {
     }).select('_id username avatar email')
       .limit(20);
 
+    // 附带当前用户与各结果之间的好友关系，避免前端对已是好友/已发请求的用户仍显示"添加好友"
+    const userIds = users.map(u => u._id);
+    const friendships = userIds.length ? await Friendship.find({
+      $or: [
+        { requester: req.user._id, addressee: { $in: userIds } },
+        { requester: { $in: userIds }, addressee: req.user._id }
+      ]
+    }).select('requester addressee status').lean() : [];
+
+    const relationByUser = new Map();
+    const me = req.user._id.toString();
+    for (const f of friendships) {
+      const other = f.requester.toString() === me ? f.addressee.toString() : f.requester.toString();
+      relationByUser.set(other, f.status);
+    }
+
+    const data = users.map(u => {
+      const status = relationByUser.get(u._id.toString());
+      return {
+        ...u.toObject(),
+        isFriend: status === 'accepted',
+        hasRequest: status === 'pending',
+        requestStatus: status || null,
+      };
+    });
+
     res.json({
       success: true,
-      count: users.length,
-      data: users
+      count: data.length,
+      data
     });
   } catch (error) {
     console.error('搜索用户错误:', error);
