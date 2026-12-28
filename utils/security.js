@@ -20,7 +20,7 @@ const secureUtils = {
   },
 
   // email 不在此白名单：改绑邮箱属于高敏感操作，须走单独的密码+验证码流程
-  USER_PROFILE_ALLOWED: ['username', 'bio', 'avatar'],
+  USER_PROFILE_ALLOWED: ['username', 'bio', 'avatar', 'officialId', 'officialNickname', 'officialAccounts'],
   USER_SETTINGS_ALLOWED: ['theme', 'primaryColor', 'cardView'],
   USER_INVENTORY_ALLOWED: ['quantity', 'value', 'isFavorite', 'notes', 'acquisitionSource', 'acquisitionPrice', 'acquisitionDate'],
   GROUP_CHAT_ALLOWED: ['name', 'description', 'icon', 'isPublic', 'maxMembers', 'settings'],

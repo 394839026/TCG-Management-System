@@ -108,6 +108,14 @@ const COLLECTIONS = {
       { key: { conversation: 1, user: 1 }, name: 'conversation_1_user_1', options: { unique: true } },
       { key: { user: 1, unreadCount: -1 }, name: 'user_1_unreadCount_-1' }
     ]
+  },
+  invitecodes: {
+    drop: [],
+    ensure: [
+      { key: { code: 1 }, name: 'code_1', unique: true },
+      { key: { status: 1, createdAt: -1 }, name: 'status_1_createdAt_-1' },
+      { key: { createdBy: 1, createdAt: -1 }, name: 'createdBy_1_createdAt_-1' }
+    ]
   }
 };
 

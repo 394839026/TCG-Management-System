@@ -1,4 +1,5 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const { body, validationResult } = require('express-validator');
 const multer = require('multer');
@@ -979,6 +980,10 @@ router.get('/sve-leaders', protect, async (req, res) => {
 
 router.get('/:id', protect, async (req, res) => {
   try {
+    // 非法 ObjectId（如旧客户端请求 /inventory/templates）直接 404，避免 CastError 刷错误日志
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ message: '物品不存在' });
+    }
     const item = await InventoryItem.findById(req.params.id);
 
     if (!item) {

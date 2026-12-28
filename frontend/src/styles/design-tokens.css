@@ -1,0 +1,216 @@
+/* ============================================================
+ * 星轨 Starlane · 移动端设计令牌
+ * 用法：在应用入口 import './design-tokens.css'
+ * 约定：
+ *   - 颜色变量为「R G B」通道值，供 Tailwind 的 rgb(var(--x) / <alpha-value>) 使用
+ *   - 带透明度的描边（--m-line / --m-line2）为「R G B / A」完整值，不要加 <alpha-value>
+ *   - 默认深色「深空」，在 .m-app 上设置 data-theme="light" 切到「晨光」
+ * ============================================================ */
+
+.m-app,
+[data-m-theme='dark'] {
+  /* 底色与表面 */
+  --m-bg: 8 11 20;
+  --m-bg2: 12 17 32;
+  --m-surface: 18 24 41;
+  --m-surface2: 26 33 54;
+  --m-surface3: 36 45 70;
+
+  /* 描边 */
+  --m-line: 255 255 255 / 0.08;
+  --m-line2: 255 255 255 / 0.15;
+
+  /* 文字 */
+  --m-text: 243 245 255;
+  --m-text2: 166 175 200;
+  --m-text3: 108 118 144;
+
+  /* 语义色 */
+  --m-brand: 124 140 255;
+  --m-brand2: 91 108 255;
+  --m-gold: 245 196 94;
+  --m-success: 61 220 151;
+  --m-danger: 255 107 122;
+  --m-warn: 255 181 71;
+  --m-cyan: 111 227 255;
+  --m-violet: 167 139 250;
+  --m-pink: 255 154 213;
+
+  /* 稀有度 */
+  --m-r-n: 154 163 181;
+  --m-r-r: 90 169 255;
+  --m-r-sr: 177 140 255;
+  --m-r-ssr: 255 200 87;
+  --m-r-ur: 255 138 216;
+}
+
+.m-app[data-theme='light'],
+[data-m-theme='light'] {
+  --m-bg: 243 245 250;
+  --m-bg2: 236 239 247;
+  --m-surface: 255 255 255;
+  --m-surface2: 240 243 249;
+  --m-surface3: 226 231 243;
+
+  --m-line: 16 21 40 / 0.08;
+  --m-line2: 16 21 40 / 0.15;
+
+  --m-text: 16 21 40;
+  --m-text2: 82 92 114;
+  --m-text3: 135 144 164;
+
+  --m-brand: 79 93 255;
+  --m-brand2: 63 77 240;
+  --m-gold: 183 121 31;
+  --m-success: 14 159 110;
+  --m-danger: 229 72 77;
+  --m-warn: 180 83 9;
+  --m-cyan: 11 143 180;
+  --m-violet: 109 79 216;
+  --m-pink: 196 69 143;
+}
+
+/* 与主题无关的常量 */
+.m-app,
+[data-m-theme] {
+  --m-foil: linear-gradient(115deg, #7de2ff 0%, #a78bfa 28%, #ff9ad5 52%, #ffd27d 76%, #7de2ff 100%);
+  --m-brand-gradient: linear-gradient(135deg, #8a98ff, #5b6cff);
+  --m-gold-gradient: linear-gradient(135deg, #ffe29a, #f5c45e);
+
+  --m-radius-sm: 10px;
+  --m-radius-md: 16px;
+  --m-radius-lg: 22px;
+  --m-radius-sheet: 26px;
+
+  --m-tabbar-h: 84px;
+  --m-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --m-safe-top: env(safe-area-inset-top, 0px);
+
+  --m-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---------- 基础 ----------
+ * 用 :where() 把优先级降到 0，确保任何 Tailwind 工具类（bg-* / text-* / border-*）都能覆盖这里的默认值
+ */
+:where(.m-app) {
+  min-height: 100dvh;
+  background: rgb(var(--m-bg));
+  color: rgb(var(--m-text));
+  font-family: 'HarmonyOS Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  font-variant-numeric: tabular-nums; /* 卡数 / 星币 / 倒计时不跳动 */
+}
+
+/* 项目若没有 Tailwind preflight，可用这段做按钮重置；有 preflight 时它与 Tailwind 行为一致 */
+:where(.m-app) button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: inherit;
+}
+
+:where(.m-app) :focus-visible {
+  outline: 2px solid rgb(var(--m-brand));
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* ---------- 工具类 ---------- */
+/* 1px 镭射描边（通行证 / 信誉卡） */
+.m-foil-border {
+  position: relative;
+}
+.m-foil-border::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--m-foil);
+  background-size: 300% 300%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: m-foil-bg 8s linear infinite;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+/* 横向滑动区：出血到屏幕边缘，隐藏滚动条 */
+.m-scroll-x {
+  display: flex;
+  gap: 8px;
+  margin-inline: -18px;
+  padding-inline: 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.m-scroll-x::-webkit-scrollbar {
+  display: none;
+}
+
+.m-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 按压缩放反馈 */
+.m-press {
+  transition: transform 0.12s ease;
+}
+.m-press:active {
+  transform: scale(0.96);
+}
+
+/* 安全区 */
+.m-safe-bottom {
+  padding-bottom: calc(26px + var(--m-safe-bottom));
+}
+.m-safe-top {
+  padding-top: var(--m-safe-top);
+}
+
+/* 卡面比例 59:86 */
+.m-card-aspect {
+  aspect-ratio: 59 / 86;
+}
+
+/* ---------- 动效 ---------- */
+@keyframes m-foil {
+  0% { background-position: 140% 0; }
+  100% { background-position: -60% 0; }
+}
+@keyframes m-foil-bg {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+@keyframes m-pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgb(var(--m-cyan) / 0.6); }
+  100% { box-shadow: 0 0 0 8px rgb(var(--m-cyan) / 0); }
+}
+@keyframes m-shimmer {
+  0% { background-position: 150% 0; }
+  100% { background-position: -50% 0; }
+}
+@keyframes m-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+/* 尊重系统「减少动态效果」 */
+@media (prefers-reduced-motion: reduce) {
+  .m-app *,
+  .m-app *::before,
+  .m-app *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

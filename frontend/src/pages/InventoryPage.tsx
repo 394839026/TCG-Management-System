@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
-import { Search, Grid3X3, List, Edit, SlidersHorizontal, Eye, EyeOff, Trash2, AlertTriangle, Store, ScanLine } from 'lucide-react'
+import { Search, Grid3X3, List, Edit, SlidersHorizontal, Eye, EyeOff, Trash2, AlertTriangle, Store, ScanLine, Camera } from 'lucide-react'
 import { inventoryService, InventoryItem } from '@/services/inventory'
 import { deckService, tradeService } from '@/services/api'
 import { formatCurrency } from '@/lib/utils'
@@ -21,6 +21,7 @@ import { UserInventoryEditDialog } from '@/components/inventory/UserInventoryEdi
 import { InventoryViewRequestDialog } from '@/components/inventory/InventoryViewRequestDialog'
 import { QuickListDialog } from '@/components/inventory/QuickListDialog'
 import { CardRecognitionDialog } from '@/components/recognition/CardRecognitionDialog'
+import { CameraRecognitionDialog } from '@/components/recognition/CameraRecognitionDialog'
 import { type RecognizedCandidate } from '@/services/recognition'
 import { hasMightToken, isRiftbound, renderCardDescription } from '@/components/inventory/CardDescription'
 import {
@@ -94,7 +95,8 @@ export function InventoryPage() {
   const [pendingUpdates, setPendingUpdates] = useState<Record<string, number>>({})
   const [pendingItemIds, setPendingItemIds] = useState<Set<string>>(new Set())
   const [detailItem, setDetailItem] = useState<InventoryItem | null>(null)
-  // 图片识别：以图搜卡 / 拍照入库
+  // 图片识别：以图搜卡 / 拍照入库 / 摄像头快速识别入库
+  const [cameraRecognitionOpen, setCameraRecognitionOpen] = useState(false)
   const [recognitionMode, setRecognitionMode] = useState<'search' | 'add' | null>(null)
   const [addCandidate, setAddCandidate] = useState<RecognizedCandidate | null>(null)
   const [addQuantity, setAddQuantity] = useState('1')
@@ -113,7 +115,9 @@ export function InventoryPage() {
   // 普通玩家即使从 URL 参数带入物料品类，也回退到「全部游戏」
   useEffect(() => {
     if (!isAdmin && selectedGame === 'material') setSelectedGame('')
-  }, [isAdmin, selectedGame])
+    if (!isAdmin) setClearConfirmOpen(false)
+    if (!canUseRecognition) setCameraRecognitionOpen(false)
+  }, [isAdmin, canUseRecognition, selectedGame])
 
   // 筛选条件变化时回到第一页，避免末页收紧筛选后显示空列表
   useEffect(() => {
@@ -400,13 +404,15 @@ export function InventoryPage() {
           <h1 className="text-3xl font-bold">电子卡册</h1>
           <p className="text-muted-foreground mt-1">管理你的个人卡牌收藏</p>
         </div>
-        <Button
-          variant="destructive"
-          onClick={() => setClearConfirmOpen(true)}
-        >
-          <Trash2 className="w-4 h-4 mr-2" />
-          清空我的库存
-        </Button>
+        {isAdmin && (
+          <Button
+            variant="destructive"
+            onClick={() => setClearConfirmOpen(true)}
+          >
+            <Trash2 className="w-4 h-4 mr-2" />
+            清空我的库存
+          </Button>
+        )}
       </div>
 
       {/* Stats */}
@@ -519,6 +525,15 @@ export function InventoryPage() {
             >
               <ScanLine className="w-4 h-4 mr-1" />
               拍照入库
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setCameraRecognitionOpen(true)}
+              className="border-sky-500/50 text-sky-600 hover:bg-sky-50"
+            >
+              <Camera className="w-4 h-4 mr-1" />
+              摄像头入库
             </Button>
           </>
         )}
@@ -801,7 +816,7 @@ export function InventoryPage() {
                   <th className="text-center p-4 font-medium">属性</th>
                   <th className="text-center p-4 font-medium">职业 / 色组</th>
                   <th className="text-center p-4 font-medium">总库存 / 使用中</th>
-                  <th className="text-center p-4 font-medium">单价</th>
+                  <th className="text-center p-4 font-medium">购入价</th>
                   <th className="text-right p-4 font-medium">操作</th>
                 </tr>
               </thead>
@@ -1064,6 +1079,21 @@ export function InventoryPage() {
         />
       )}
 
+      {/* 摄像头快速识别 / 批量入库（同样仅管理员可用） */}
+      {canUseRecognition && (
+        <CameraRecognitionDialog
+          open={cameraRecognitionOpen}
+          onOpenChange={setCameraRecognitionOpen}
+          gameType={selectedGame || undefined}
+          onDone={() => {
+            queryClient.invalidateQueries({ queryKey: ['inventory'] })
+            queryClient.invalidateQueries({ queryKey: ['inventoryStats'] })
+            queryClient.invalidateQueries({ queryKey: ['deckUsage'] })
+            queryClient.invalidateQueries({ queryKey: ['tradeUsage'] })
+          }}
+        />
+      )}
+
       {/* 拍照入库：数量确认 */}
       <Dialog open={addCandidate !== null} onOpenChange={(v) => { if (!v) setAddCandidate(null) }}>
         <DialogContent className="sm:max-w-sm">
@@ -1107,8 +1137,8 @@ export function InventoryPage() {
         </DialogContent>
       </Dialog>
 
-      {/* 清空库存确认对话框 */}
-      <Dialog open={clearConfirmOpen} onOpenChange={setClearConfirmOpen}>
+      {/* 清空库存确认对话框（仅管理员可用） */}
+      <Dialog open={isAdmin && clearConfirmOpen} onOpenChange={setClearConfirmOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">

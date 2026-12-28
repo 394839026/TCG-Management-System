@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# TCG MongoDB 每日备份脚本
+# - 数据源：/var/www/TCG-Management-System/.env 的 MONGODB_URI（不在日志中输出）
+# - 产物：/home/ubuntu/tcg-backups/db/tcg-YYYYmmdd-HHMMSS.archive.gz（gzip archive 单文件）
+# - 校验：mongorestore --dryRun 解析备份，确认可用后才落为正式文件
+# - 保留：最近 30 天，自动清理更早的备份
+# - 防并发：flock；低磁盘：可用空间 < 2048MB 时中止并记录日志
+set -euo pipefail
+
+ENV_FILE="/var/www/TCG-Management-System/.env"
+BACKUP_DIR="/home/ubuntu/tcg-backups/db"
+LOG_FILE="/var/log/tcg/backup.log"
+RETENTION_DAYS=30
+MIN_FREE_MB=2048
+LOCK_FILE="/tmp/tcg-mongo-backup.lock"
+
+umask 077
+mkdir -p "$BACKUP_DIR" "$(dirname "$LOG_FILE")"
+chmod 700 "$BACKUP_DIR"
+
+log() {
+  echo "[$(date '+%F %T')] $*" >> "$LOG_FILE"
+}
+
+# 防并发：同一时间只允许一个备份进程
+exec 9>"$LOCK_FILE"
+if ! flock -n 9; then
+  log "SKIP: another backup is running"
+  exit 0
+fi
+
+if ! command -v mongodump >/dev/null 2>&1 || ! command -v mongorestore >/dev/null 2>&1; then
+  log "ERROR: mongodump/mongorestore not found"
+  exit 1
+fi
+
+MONGODB_URI=$(grep -E '^MONGODB_URI=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '\r' || true)
+if [ -z "${MONGODB_URI:-}" ]; then
+  log "ERROR: MONGODB_URI missing in $ENV_FILE"
+  exit 1
+fi
+
+free_mb=$(df -Pm "$BACKUP_DIR" | awk 'NR==2 {print $4}')
+if [ "${free_mb:-0}" -lt "$MIN_FREE_MB" ]; then
+  log "ERROR: low disk space (${free_mb}MB < ${MIN_FREE_MB}MB), backup aborted"
+  exit 1
+fi
+
+stamp=$(date +%Y%m%d-%H%M%S)
+file="$BACKUP_DIR/tcg-$stamp.archive.gz"
+tmp="$file.part"
+trap 'rm -f "$tmp"' EXIT
+
+# 降优先级执行，避免影响线上请求
+nice -n 10 mongodump --uri="$MONGODB_URI" --archive="$tmp" --gzip --quiet >>"$LOG_FILE" 2>&1 || {
+  log "ERROR: mongodump failed"
+  exit 1
+}
+
+size=$(stat -c%s "$tmp" 2>/dev/null || echo 0)
+if [ "$size" -lt 1024 ]; then
+  log "ERROR: backup too small (${size} bytes)"
+  exit 1
+fi
+
+# 校验备份可被解析（dryRun 不写入数据库）
+if ! mongorestore --uri="$MONGODB_URI" --archive="$tmp" --gzip --dryRun --quiet >>"$LOG_FILE" 2>&1; then
+  log "ERROR: verify failed (mongorestore --dryRun) for $file"
+  exit 1
+fi
+
+mv -f "$tmp" "$file"
+chmod 600 "$file"
+trap - EXIT
+log "OK: $file ($(numfmt --to=iec "$size"))"
+
+# 清理超过保留期的旧备份（至少保留 1 份最新备份，避免异常清理全部）
+old_count=$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'tcg-*.archive.gz' -mtime +"$RETENTION_DAYS" | wc -l)
+total_count=$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'tcg-*.archive.gz' | wc -l)
+if [ "$old_count" -gt 0 ] && [ "$total_count" -gt "$old_count" ]; then
+  find "$BACKUP_DIR" -maxdepth 1 -type f -name 'tcg-*.archive.gz' -mtime +"$RETENTION_DAYS" -print -delete >> "$LOG_FILE" 2>&1 || true
+  log "CLEANED: removed $old_count expired backup(s) older than ${RETENTION_DAYS} days"
+fi

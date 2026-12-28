@@ -41,8 +41,8 @@ export function MainLayout() {
                 {/* 赞助商列表 */}
                 <div className="flex items-center gap-6">
                   <span className="font-semibold text-primary">沉星之间</span>
-                  <span className="font-semibold text-primary">沉星之间</span>
-                  <span className="font-semibold text-primary">沉星之间</span>
+                  <span className="font-semibold text-primary">橙逯卡牌</span>
+                  <span className="font-semibold text-primary">潮汐卡牌</span>
                 </div>
               </div>
               {/* 了解更多按钮 */}
@@ -58,7 +58,7 @@ export function MainLayout() {
         
         {/* 页面内容区域 - 使用Outlet渲染子路由 */}
         <main className={`
-          animate-fade-in pb-6
+          lucian-page animate-fade-in pb-6
           ${isMobile ? 'p-4' : 'p-6'}
         `}>
           <Outlet />

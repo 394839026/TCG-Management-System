@@ -225,11 +225,53 @@ const handleChatImageUploadError = (err, req, res, next) => {
   next();
 };
 
+// ---------- 头像上传：内存接收 + 魔数校验，随后由 sharp 统一压缩为 256x256 WebP ----------
+const avatarMemoryUploader = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => {
+    const allowedMimeTypes = /^image\/(jpeg|png|gif|webp)$/i;
+    const allowedExts = /\.(jpe?g|png|gif|webp)$/i;
+    if (allowedMimeTypes.test(file.mimetype) && allowedExts.test(path.extname(file.originalname).toLowerCase())) {
+      return cb(null, true);
+    }
+    cb(new Error('只支持 jpeg、png、gif、webp 格式的图片'));
+  }
+});
+
+const avatarUpload = {
+  single(fieldname) {
+    return (req, res, next) => {
+      avatarMemoryUploader.single(fieldname)(req, res, (err) => {
+        if (err) return next(err);
+        if (!req.file || !req.file.buffer || !isImageMagic(req.file.buffer)) {
+          if (req.file) req.file = undefined;
+          return next(new Error('文件内容与声明的类型不符，已拒绝上传'));
+        }
+        next();
+      });
+    };
+  }
+};
+
+const handleAvatarUploadError = (err, req, res, next) => {
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(400).json({ message: '头像图片不能超过5MB' });
+    }
+    return res.status(400).json({ message: `头像上传错误: ${err.message}` });
+  }
+  if (err) return res.status(400).json({ message: err.message });
+  next();
+};
+
 module.exports = {
   upload,
   handleUploadError,
   chatImageUpload,
   handleChatImageUploadError,
+  avatarUpload,
+  handleAvatarUploadError,
   chatImageDir,
   contractDir
 };

@@ -1,6 +1,7 @@
 const express = require('express');
 const { parsePagination } = require('../utils/pagination');
 const { escapeRegex } = require('../utils/regex');
+const { cleanupAvatarFile } = require('../utils/avatar');
 const router = express.Router();
 const { protect } = require('../middleware/auth');
 const abac = require('../middleware/abac');
@@ -162,6 +163,7 @@ router.get('/', async (req, res) => {
 
     const teams = await Team.find(filter)
       .populate('owner', 'username avatar')
+      .populate('members.user', 'username avatar')
       .select('-sharedInventory -sharedDecks -investmentRecords')
       .sort({ createdAt: -1 })
       .skip(skip)
@@ -183,9 +185,29 @@ router.get('/', async (req, res) => {
   }
 });
 
+// @route   GET /api/teams/my-join-requests
+// @desc    获取当前用户提交的待处理加入申请（用于前端展示「待队长审批」状态）
+// @access  Private
+router.get('/my-join-requests', protect, async (req, res) => {
+  try {
+    const requests = await TeamJoinRequest.find({
+      user: req.user._id,
+      status: 'pending'
+    }).populate('team', 'name logo').sort({ createdAt: -1 });
+
+    res.json({
+      success: true,
+      data: requests
+    });
+  } catch (error) {
+    console.error('获取我的加入申请错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
 // @route   GET /api/teams/:id
 // @desc    获取战队详情
-// @access  Public (公开战队) / Private (成员)
+// @access  Private (仅战队成员/队长；平台超级管理员保留兜底)
 router.get('/:id', protect, async (req, res) => {
   try {
     const team = await Team.findById(req.params.id)
@@ -202,8 +224,8 @@ router.get('/:id', protect, async (req, res) => {
     const isMember = team.members.some(m => m.user && m.user._id.toString() === req.user._id.toString());
     const isOwner = team.owner && team.owner._id.toString() === req.user._id.toString();
     const isInsider = isMember || isOwner || req.user.role === 'superadmin';
-    if (!team.settings.isPublic && !isInsider) {
-      return res.status(403).json({ message: '您不是该战队成员' });
+    if (!isInsider) {
+      return res.status(403).json({ message: '只有战队成员可以查看战队详情' });
     }
 
     // 公开详情不暴露资金、赞助联系人等内部数据（列表接口同样未返回这些字段）
@@ -238,12 +260,14 @@ router.put('/:id', protect, abac({ resource: 'team', actions: ['write'] }), asyn
     }
 
     // 更新字段
+    const oldLogo = team.logo;
     if (name) team.name = name;
     if (description !== undefined) team.description = description;
     if (logo !== undefined) team.logo = logo;
     if (settings) team.settings = { ...team.settings, ...settings };
 
     await team.save();
+    if (team.logo !== oldLogo) cleanupAvatarFile(oldLogo);
 
     res.json({
       success: true,
@@ -286,6 +310,7 @@ router.delete('/:id', protect, abac({ resource: 'team', actions: ['delete'] }), 
     }
 
     await team.deleteOne();
+    cleanupAvatarFile(team.logo);
 
     res.json({
       success: true,
@@ -323,16 +348,17 @@ router.post('/:id/members', protect, async (req, res) => {
       return res.status(400).json({ message: '您已有待处理的申请' });
     }
 
-    // 删除该用户之前的申请记录（已拒绝或已过期的）
-    await TeamJoinRequest.deleteMany({
-      team: team._id,
-      user: req.user._id
-    });
-
-    // 检查是否允许加入
+    // 检查是否允许加入（先校验，避免关闭申请时误删历史记录）
     if (!team.settings.allowJoinRequests) {
       return res.status(400).json({ message: '该战队暂不接受加入申请' });
     }
+
+    // 删除该用户之前已处理（已拒绝/已过期）的申请记录，仅保留一条最新申请
+    await TeamJoinRequest.deleteMany({
+      team: team._id,
+      user: req.user._id,
+      status: { $ne: 'pending' }
+    });
 
     // 创建申请
     const request = new TeamJoinRequest({
@@ -439,31 +465,34 @@ router.put('/:id/members/requests/:requestId', protect, async (req, res) => {
     }
 
     if (action === 'approve') {
-      // 批准申请 - 添加为成员
-      team.members.push({
-        user: request.user,
-        role: 'member',
-        permissions: {
-          canBorrowCards: false,
-          canBorrowDecks: false,
-          canManageInventory: false
+      // 批准申请 - 仅在尚未成为成员时添加，避免重复入队/重复群聊消息
+      const alreadyMember = team.members.some(m => m.user && m.user.toString() === request.user.toString());
+      if (!alreadyMember) {
+        team.members.push({
+          user: request.user,
+          role: 'member',
+          permissions: {
+            canBorrowCards: false,
+            canBorrowDecks: false,
+            canManageInventory: false
+          }
+        });
+        await team.save();
+
+        // 更新用户的teams数组（幂等）
+        await User.findByIdAndUpdate(request.user, {
+          $addToSet: { teams: team._id }
+        });
+
+        // 将成员添加到战队群聊
+        if (team.groupChat) {
+          const user = await User.findById(request.user);
+          await chatService.addParticipantWithSystemMessage(
+            team.groupChat, request.user,
+            `${user ? user.username : '新成员'}加入了群聊！`,
+            req.user._id, 'member'
+          );
         }
-      });
-      await team.save();
-
-      // 更新用户的teams数组
-      await User.findByIdAndUpdate(request.user, {
-        $push: { teams: team._id }
-      });
-
-      // 将成员添加到战队群聊
-      if (team.groupChat) {
-        const user = await User.findById(request.user);
-        await chatService.addParticipantWithSystemMessage(
-          team.groupChat, request.user,
-          `${user ? user.username : '新成员'}加入了群聊！`,
-          req.user._id, 'member'
-        );
       }
 
       // 发送通知给申请人

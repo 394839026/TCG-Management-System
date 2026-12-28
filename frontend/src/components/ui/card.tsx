@@ -1,3 +1,5 @@
+// Lucian UX/UI Prompt · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/
+// 卡片表面与阴影采用 Lucian --ux-* 令牌（见 index.css .lucian-card）。
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
@@ -8,7 +10,7 @@ const Card = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      "rounded-lg border bg-card text-card-foreground shadow-card card-hover",
+      "lucian-card rounded-lg border bg-card text-card-foreground card-hover",
       className
     )}
     {...props}

@@ -47,7 +47,9 @@ router.post('/identify', protect, requireInventoryRecognitionAccess, memoryUploa
       gameType: req.body?.gameType || undefined,
       useOcr: req.body?.useOcr !== 'false',
       useImage: req.body?.useImage !== 'false',
-      useCloud: req.body?.useCloud !== 'false'
+      useCloud: req.body?.useCloud !== 'false',
+      // 摄像头快速/实时识别传 fast=1：图像高置信时跳过 OCR 提速，不确定时自动回退完整识别
+      fast: req.body?.fast === '1' || req.body?.fast === 'true'
     };
     const result = await recognition.identify(req.file.buffer, opts);
     res.json(result);

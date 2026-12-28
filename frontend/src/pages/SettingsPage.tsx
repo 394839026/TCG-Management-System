@@ -1,13 +1,27 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { AvatarUploader } from '@/components/common/AvatarUploader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { User, Palette, Bell, Copy, Check, Lock, LayoutGrid, Sparkles, Star } from 'lucide-react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { User, Palette, Bell, Copy, Check, Lock, LayoutGrid, Sparkles, Star, Smartphone, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
-import { authService } from '@/services/auth'
+import { authService, type OfficialAccount } from '@/services/auth'
 import { useTheme, setTheme } from '@/lib/theme'
+import { OFFICIAL_GAME_OPTIONS, gameOptionsWithLegacy, isSupportedOfficialGame, normalizeOfficialGame } from '@/lib/officialGames'
+
+function toOfficialAccounts(user?: { officialAccounts?: OfficialAccount[]; officialId?: string; officialNickname?: string } | null): OfficialAccount[] {
+  const list = Array.isArray(user?.officialAccounts) ? user.officialAccounts : []
+  if (list.length) {
+    return list.map(a => ({ game: a?.game || '', officialId: a?.officialId || '', officialNickname: a?.officialNickname || '' }))
+  }
+  if (user?.officialId || user?.officialNickname) {
+    return [{ game: '', officialId: user.officialId || '', officialNickname: user.officialNickname || '' }]
+  }
+  return [{ game: '', officialId: '', officialNickname: '' }]
+}
 
 export function SettingsPage() {
   const { user, changePassword, setUser } = useAuth()
@@ -19,8 +33,38 @@ export function SettingsPage() {
   const [isChangingPassword, setIsChangingPassword] = useState(false)
   const [profileName, setProfileName] = useState(user?.username || '')
   const [profileBio, setProfileBio] = useState(user?.bio || '')
+  const [profileAvatar, setProfileAvatar] = useState(user?.avatar || '')
+  const [profileOfficialAccounts, setProfileOfficialAccounts] = useState<OfficialAccount[]>(() => toOfficialAccounts(user))
   const [isSaving, setIsSaving] = useState(false)
   const theme = useTheme()
+
+  const officialAccountsKey = JSON.stringify([user?.officialAccounts || [], user?.officialId || '', user?.officialNickname || ''])
+  useEffect(() => {
+    setProfileName(user?.username || '')
+    setProfileBio(user?.bio || '')
+    setProfileAvatar(user?.avatar || '')
+    setProfileOfficialAccounts(toOfficialAccounts(user))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?._id, user?.username, user?.bio, user?.avatar, officialAccountsKey])
+
+  const handleAvatarChange = async (url: string) => {
+    const previous = profileAvatar
+    setProfileAvatar(url)
+    try {
+      const res = await authService.updateProfile({ avatar: url })
+      if (res.success && res.data) {
+        const updated = { ...(user || {}), ...res.data } as typeof user
+        setUser(updated)
+        const stored = authService.getCurrentUser()
+        if (stored) localStorage.setItem('user', JSON.stringify({ ...stored, avatar: url }))
+      } else {
+        throw new Error(res.message || '头像保存失败')
+      }
+    } catch (e: any) {
+      setProfileAvatar(previous)
+      toast.error(e?.response?.data?.message || e?.message || '头像保存失败，请重试')
+    }
+  }
 
   const handleSave = async () => {
     if (isSaving) return
@@ -38,6 +82,48 @@ export function SettingsPage() {
     } finally {
       setIsSaving(false)
     }
+  }
+
+  const handleSaveOfficial = async () => {
+    if (isSaving) return
+    const cleaned = profileOfficialAccounts
+      .map(a => ({
+        game: a.game.trim().slice(0, 40),
+        officialId: a.officialId.trim().slice(0, 64),
+        officialNickname: a.officialNickname.trim().slice(0, 40),
+      }))
+      .filter(a => a.game || a.officialId || a.officialNickname)
+    if (cleaned.length > 20) {
+      toast.error('最多绑定 20 个游戏 IP 账号')
+      return
+    }
+    const seen = new Set<string>()
+    for (const a of cleaned) {
+      if (!isSupportedOfficialGame(a.game)) {
+        toast.error(`游戏 IP 仅支持：${OFFICIAL_GAME_OPTIONS.join(' / ')}`)
+        return
+      }
+      const key = normalizeOfficialGame(a.game)
+      if (seen.has(key)) {
+        toast.error(`游戏 IP「${a.game}」重复绑定，请合并为一组`)
+        return
+      }
+      seen.add(key)
+    }
+    setIsSaving(true)
+    try {
+      const res = await authService.updateProfile({ officialAccounts: cleaned })
+      if (res.success && res.data) setUser({ ...(user || {}), ...res.data } as typeof user)
+      toast.success('官方账号绑定已保存')
+    } catch (e: any) {
+      toast.error(e?.response?.data?.message || e?.response?.data?.errors?.[0]?.msg || '保存失败，请稍后重试')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const updateOfficialAccount = (index: number, patch: Partial<OfficialAccount>) => {
+    setProfileOfficialAccounts(list => list.map((a, i) => (i === index ? { ...a, ...patch } : a)))
   }
 
   const handleCopyUid = () => {
@@ -125,6 +211,13 @@ export function SettingsPage() {
               <CardDescription>更新你的个人信息</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              <AvatarUploader
+                scope="user"
+                label="个人头像"
+                value={profileAvatar}
+                onChange={handleAvatarChange}
+                shape="circle"
+              />
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
                   <label className="text-sm font-medium">用户ID (UID)</label>
@@ -189,6 +282,84 @@ export function SettingsPage() {
                 />
               </div>
               <Button onClick={handleSave} disabled={isSaving}>{isSaving ? '保存中...' : '保存更改'}</Button>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Smartphone className="w-5 h-5" />
+                官方小程序 / APP 账号
+              </CardTitle>
+              <CardDescription>绑定官方账号 ID 与昵称，用于赛事报名与发奖名单的显示匹配（选填）</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-3">
+                {profileOfficialAccounts.map((acc, index) => (
+                  <div key={index} className="rounded-lg border bg-muted/30 p-3 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-muted-foreground">游戏 IP #{index + 1}</span>
+                      {profileOfficialAccounts.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-xs text-destructive"
+                          onClick={() => setProfileOfficialAccounts(list => list.filter((_, i) => i !== index))}
+                        >
+                          <Trash2 className="w-3.5 h-3.5 mr-1" /> 删除
+                        </Button>
+                      )}
+                    </div>
+                    <div className="grid gap-3 md:grid-cols-3">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium">游戏 IP</label>
+                        <Select value={acc.game || undefined} onValueChange={v => updateOfficialAccount(index, { game: v })}>
+                          <SelectTrigger className="h-10 w-full"><SelectValue placeholder="选择游戏 IP" /></SelectTrigger>
+                          <SelectContent>
+                            {gameOptionsWithLegacy(acc.game).map(g => (
+                              <SelectItem key={g} value={g}>{isSupportedOfficialGame(g) ? g : `${g}（旧）`}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium">官方 ID</label>
+                        <Input
+                          value={acc.officialId}
+                          maxLength={64}
+                          onChange={e => updateOfficialAccount(index, { officialId: e.target.value })}
+                          placeholder="该游戏 IP 的官方账号 ID"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium">官方昵称</label>
+                        <Input
+                          value={acc.officialNickname}
+                          maxLength={40}
+                          onChange={e => updateOfficialAccount(index, { officialNickname: e.target.value })}
+                          placeholder="该游戏 IP 的官方昵称"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={profileOfficialAccounts.length >= 20}
+                  onClick={() => setProfileOfficialAccounts(list => [...list, { game: '', officialId: '', officialNickname: '' }])}
+                >
+                  <Plus className="w-4 h-4 mr-1" /> 添加游戏 IP
+                </Button>
+                <Button onClick={handleSaveOfficial} disabled={isSaving}>{isSaving ? '保存中...' : '保存官方账号'}</Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                仅支持「{OFFICIAL_GAME_OPTIONS.join(' / ')}」四项，不同游戏 IP 的官方 ID 与昵称请分别填写；赛事报名与发奖名单会优先显示对应赛事项目的官方账号，供超管按官方 ID 或昵称匹配。仅本人与超管可见，可随时修改或清空。
+              </p>
             </CardContent>
           </Card>
 

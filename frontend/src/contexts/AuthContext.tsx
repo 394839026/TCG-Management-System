@@ -1,6 +1,6 @@
 // 认证上下文 - 管理用户认证状态和提供认证相关功能
 
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react'
+import { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { authService, User } from '../services/auth'
 
@@ -9,7 +9,7 @@ interface AuthContextType {
   user: User | null // 当前用户信息
   token: string | null // 认证token
   login: (email: string, password: string) => Promise<void> // 登录函数
-  register: (username: string, email: string, password: string) => Promise<void> // 注册函数
+  register: (username: string, email: string, password: string, inviteCode: string) => Promise<void> // 注册函数
   logout: () => void // 登出函数
   isAuthenticated: boolean // 是否已认证
   isLoading: boolean // 是否正在加载认证状态
@@ -27,6 +27,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [token, setToken] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  // 认证代次：登录/登出时递增，防止旧的异步 getProfile() 回写把已登出用户重新设为登录态
+  const authEpochRef = useRef(0)
 
   // 初始化认证状态 - 从localStorage恢复用户信息
   useEffect(() => {
@@ -50,9 +52,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setToken(storedToken)
           
           // 从后端刷新用户信息，获取完整的等级数据
+          const epoch = authEpochRef.current
           try {
             const profileResponse = await authService.getProfile()
-            if (profileResponse.success) {
+            // 期间若发生登出/切换账号，丢弃这次过期响应
+            if (epoch === authEpochRef.current && profileResponse.success) {
               const updatedUser = profileResponse.data
               authService.setAuth(storedToken, updatedUser)
               setUser(updatedUser)
@@ -80,6 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await authService.login({ email, password })
 
       if (response.success) {
+        authEpochRef.current += 1
         // 切换账号时清空上一账号的查询缓存，避免 5 分钟 staleTime 内串号显示旧群聊/消息
         queryClient.clear()
         // 首先存储到localStorage，以便随后的 getProfile 能带上 token
@@ -115,11 +120,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   // 注册函数
-  const register = async (username: string, email: string, password: string) => {
+  const register = async (username: string, email: string, password: string, inviteCode: string) => {
     try {
-      const response = await authService.register({ username, email, password })
+      const response = await authService.register({ username, email, password, inviteCode })
 
       if (response.success) {
+        authEpochRef.current += 1
         // 切换账号时清空上一账号的查询缓存，避免 5 分钟 staleTime 内串号显示旧群聊/消息
         queryClient.clear()
         // 首先存储到localStorage，以便随后的 getProfile 能带上 token
@@ -157,8 +163,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // 登出函数
   const logout = () => {
-    queryClient.clear()
+    // 递增代次，令所有在途的 initAuth / getProfile 回调失效
+    authEpochRef.current += 1
+    // 同步清除内存 token、中止所有在途 axios 请求与持久化凭据，
+    // 再取消/清空 React Query 缓存，避免任何旧 token 请求继续发往后端
     authService.logout()
+    void queryClient.cancelQueries()
+    queryClient.clear()
     setUser(null)
     setToken(null)
   }

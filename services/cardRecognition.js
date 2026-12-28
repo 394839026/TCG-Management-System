@@ -210,19 +210,32 @@ async function cropBottomForOcr(buffer) {
   return sharp(out, { raw: { width: info.width, height: info.height, channels: 1 } }).png().toBuffer();
 }
 
-async function recognizeText(buffer, onProgress) {
+/** 只识别主卡图文本（Tesseract 单次调用约 3~4 秒） */
+async function recognizeTextPrimary(buffer, onProgress) {
   const worker = await getOcrWorker(onProgress);
   const processed = await preprocessForOcr(buffer);
   const { data } = await worker.recognize(processed);
-  let text = String(data?.text || '');
+  return String(data?.text || '');
+}
+
+/** 单独识别底部卡号区域；调用方按需触发，避免每次识别都多跑一次 Tesseract */
+async function recognizeTextBottom(buffer, onProgress) {
   try {
+    const worker = await getOcrWorker(onProgress);
     const bottom = await cropBottomForOcr(buffer);
-    if (bottom) {
-      const { data: d2 } = await worker.recognize(bottom);
-      if (d2?.text) text += '\n' + String(d2.text);
-    }
-  } catch { /* 底部识别失败不影响主流程 */ }
-  return text;
+    if (!bottom) return '';
+    const { data } = await worker.recognize(bottom);
+    return String(data?.text || '');
+  } catch {
+    return '';
+  }
+}
+
+/** 完整 OCR（主图 + 底部卡号），保持对外行为兼容 */
+async function recognizeText(buffer, onProgress) {
+  const primary = await recognizeTextPrimary(buffer, onProgress);
+  const bottom = await recognizeTextBottom(buffer, onProgress);
+  return bottom ? `${primary}\n${bottom}` : primary;
 }
 
 // ---------- 卡库索引 ----------
@@ -249,6 +262,56 @@ async function getCatalog() {
 function invalidateCatalog() {
   catalogCache = null;
   catalogCacheAt = 0;
+}
+
+// ---------- 图像特征内存索引 ----------
+// 全量 9475 张卡的特征约 52MB BSON，每次识别都从 MongoDB 拉取会耗 0.5s 且占用内存带宽；
+// 这里一次性加载并压缩为 pHash(Uint8×64) + 直方图(Float32×512)，TTL 内复用。
+let featureIndexCache = null;
+let featureIndexAt = 0;
+const FEATURE_INDEX_TTL = 10 * 60 * 1000;
+
+// fast 模式（摄像头/实时识别）图像直出的阈值：分数高且明显领先第二名时才视为确定结果（不再跑 OCR）
+const FAST_IMAGE_MIN_SCORE = 0.9;
+const FAST_IMAGE_MIN_GAP = 0.1;
+// 同图多条目（不同版本共用同一卡图，phash 几乎完全相同）时图像已高度确定，直出候选让用户切换版本，不再跑 OCR
+const FAST_IMAGE_AMBIGUOUS_MIN = 0.98;
+// 中等置信（0.85~0.9）：先立即返回候选（provisional），前端可后台再跑完整 OCR 精修，避免干等数秒
+const FAST_IMAGE_PROVISIONAL_SCORE = 0.85;
+
+function invalidateFeatureCache() {
+  featureIndexCache = null;
+  featureIndexAt = 0;
+}
+
+function isConfidentImageMatch(best, second) {
+  if (best < FAST_IMAGE_MIN_SCORE) return false;
+  if (best - second >= FAST_IMAGE_MIN_GAP) return true;
+  return second >= FAST_IMAGE_AMBIGUOUS_MIN;
+}
+
+/** fast 模式图像结果分级：confident 直出 / provisional 先出候选待精修 / none 必须走 OCR */
+function classifyFastImageMatch(best, second) {
+  if (best < FAST_IMAGE_PROVISIONAL_SCORE) return 'none';
+  return isConfidentImageMatch(best, second) ? 'confident' : 'provisional';
+}
+
+async function getFeatureIndex() {
+  if (featureIndexCache && Date.now() - featureIndexAt < FEATURE_INDEX_TTL) return featureIndexCache;
+  const rows = await CardFeature.find({}).select('itemNo phash hist').lean();
+  const index = new Map();
+  for (const r of rows) {
+    if (!r.itemNo || !Array.isArray(r.phash) || r.phash.length !== 64) continue;
+    index.set(r.itemNo, {
+      phash: Uint8Array.from(r.phash, (v) => (v ? 1 : 0)),
+      hist: Float32Array.from(
+        Array.isArray(r.hist) && r.hist.length === 512 ? r.hist : new Array(512).fill(0)
+      ),
+    });
+  }
+  featureIndexCache = index;
+  featureIndexAt = Date.now();
+  return index;
 }
 
 /** 从 OCR 文本里的卡号推断 IP，避免跨 IP 同名/短名误命中 */
@@ -388,6 +451,7 @@ async function prewarmFeatures() {
     } finally {
       prewarmState.running = false;
       prewarmState.finishedAt = new Date();
+      invalidateFeatureCache();
     }
   })();
 
@@ -665,6 +729,8 @@ async function identify(buffer, opts = {}) {
   const topN = Math.min(Math.max(Number(opts.topN) || 8, 1), 20);
   const useOcr = opts.useOcr !== false;
   const useImage = opts.useImage !== false;
+  // 摄像头/实时识别传 fast=1：图像高置信时跳过耗时数秒的 OCR；不确定时仍走完整 OCR 兜底
+  const fast = opts.fast === true || opts.fast === '1' || opts.fast === 'true';
   const catalog = await getCatalog();
   const filteredCatalog = opts.gameType
     ? catalog.filter((it) => (it.gameType || []).includes(opts.gameType))
@@ -692,36 +758,14 @@ async function identify(buffer, opts = {}) {
     prev.score = Math.max(prev.ocrScore, prev.imageScore);
   };
 
-  // 1) OCR 文本匹配
-  let ocrText = '';
-  let ocrMajorityHint = null;
-  if (useOcr) {
-    try {
-      ocrText = await recognizeText(buffer);
-      const ocrMatches = matchByText(ocrText, filteredCatalog, topN * 2);
-      if (ocrMatches.length) {
-        // OCR 噪声常把短名匹配到多个 IP；候选里占多数的 IP 作为弱线索
-        const counts = new Map();
-        for (const r of ocrMatches.slice(0, 10)) {
-          const g = r.item.gameType?.[0];
-          if (g) counts.set(g, (counts.get(g) || 0) + 1);
-        }
-        const [topGame, count] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] || [];
-        if (topGame && count >= 2) ocrMajorityHint = topGame;
-      }
-      for (const r of ocrMatches) addCandidate(r.item, r.score, 'ocr');
-    } catch (err) {
-      // OCR 失败降级到纯图像比对
-    }
-  }
-
-  const gameHint = detectGameHint(ocrText) || ocrMajorityHint;
-  const ocrNorm = normalizeText(ocrText);
-  const ocrNo = ocrNorm.toUpperCase().replace(/[^A-Z0-9]/g, '');
-
-  // 2) 图像特征比对
+  // 1) 图像特征比对（走内存索引，通常 100~300ms；先于 OCR，为 fast 模式创造跳过 OCR 的机会）
+  let featureCount = 0;
+  let imageBest = 0;
+  let imageSecond = 0;
+  let imageScored = false;
   if (useImage) {
-    let featureCount = await CardFeature.countDocuments();
+    const featureIndex = await getFeatureIndex();
+    featureCount = featureIndex.size;
     // 兜底：首次部署/索引被清空时惰性触发一次预处理，避免图像比对长期处于空库状态。
     if (featureCount === 0 && !prewarmState.running && Date.now() - autoPrewarmAt > 10 * 60 * 1000) {
       autoPrewarmAt = Date.now();
@@ -729,24 +773,68 @@ async function identify(buffer, opts = {}) {
     }
     if (featureCount > 0) {
       const windows = await extractMultiWindowFeatures(buffer);
-      const catalogKeys = filteredCatalog.map((it) => it.itemNo || `${it.itemName}|${it.setName || ''}`);
-      // 只读取当前 IP 范围内的特征，避免每次请求把全库特征都加载进内存
-      const features = await CardFeature.find({ itemNo: { $in: catalogKeys } })
-        .select('itemNo phash hist')
-        .lean();
-      const byKey = new Map(features.map((f) => [f.itemNo, f]));
       const imageResults = [];
       for (const item of filteredCatalog) {
         const key = item.itemNo || `${item.itemName}|${item.setName || ''}`;
-        const feat = byKey.get(key);
-        if (!feat || !feat.phash || feat.phash.length !== 64) continue;
+        const feat = featureIndex.get(key);
+        if (!feat) continue;
         const score = bestWindowSimilarity(windows, feat);
         if (score > 0.55) imageResults.push({ item, score });
       }
       imageResults.sort((a, b) => b.score - a.score);
+      imageScored = true;
+      imageBest = imageResults[0]?.score || 0;
+      imageSecond = imageResults[1]?.score || 0;
       for (const r of imageResults.slice(0, topN * 2)) addCandidate(r.item, r.score, 'image');
     }
   }
+
+  // 2) OCR 文本匹配：fast 且图像高置信时跳过；否则先主图 OCR，未强命中再补底部卡号
+  let ocrText = '';
+  let ocrMajorityHint = null;
+  let ocrSkipped = false;
+  let provisional = false;
+  const applyOcrMatches = () => {
+    const ocrMatches = matchByText(ocrText, filteredCatalog, topN * 2);
+    if (ocrMatches.length) {
+      // OCR 噪声常把短名匹配到多个 IP；候选里占多数的 IP 作为弱线索
+      const counts = new Map();
+      for (const r of ocrMatches.slice(0, 10)) {
+        const g = r.item.gameType?.[0];
+        if (g) counts.set(g, (counts.get(g) || 0) + 1);
+      }
+      const [topGame, count] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] || [];
+      if (topGame && count >= 2) ocrMajorityHint = topGame;
+    }
+    for (const r of ocrMatches) addCandidate(r.item, r.score, 'ocr');
+    return ocrMatches[0]?.score || 0;
+  };
+  if (useOcr) {
+    const fastMatch = fast && imageScored ? classifyFastImageMatch(imageBest, imageSecond) : 'none';
+    if (fastMatch !== 'none') {
+      ocrSkipped = true;
+      provisional = fastMatch === 'provisional';
+    } else {
+      try {
+        ocrText = await recognizeTextPrimary(buffer);
+        const bestOcr = applyOcrMatches();
+        // 主图 OCR 已强命中时不再跑底部卡号识别（省一次 Tesseract）；不满足再补跑
+        if (bestOcr < 0.9) {
+          const bottomText = await recognizeTextBottom(buffer);
+          if (bottomText) {
+            ocrText += '\n' + bottomText;
+            applyOcrMatches();
+          }
+        }
+      } catch (err) {
+        // OCR 失败降级到纯图像比对
+      }
+    }
+  }
+
+  const gameHint = detectGameHint(ocrText) || ocrMajorityHint;
+  const ocrNorm = normalizeText(ocrText);
+  const ocrNo = ocrNorm.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
   // 3) 云端兜底：本地最高分偏低且已配置时启用
   let cloud = { enabled: false, candidates: [] };
@@ -780,9 +868,13 @@ async function identify(buffer, opts = {}) {
     candidates: results,
     meta: {
       ocrText: ocrText.slice(0, 500),
-      featureCount: await CardFeature.countDocuments(),
+      featureCount,
       cloudEnabled: cloud.enabled,
-      localBest: Math.round(localBest * 1000) / 1000
+      localBest: Math.round(localBest * 1000) / 1000,
+      fast,
+      ocrSkipped,
+      provisional,
+      mode: ocrSkipped ? (provisional ? 'fast-image-provisional' : 'fast-image') : 'full'
     }
   };
 }
@@ -884,6 +976,13 @@ module.exports = {
   getPrewarmStatus,
   getCatalog,
   invalidateCatalog,
+  invalidateFeatureCache,
+  isConfidentImageMatch,
+  classifyFastImageMatch,
+  FAST_IMAGE_MIN_SCORE,
+  FAST_IMAGE_MIN_GAP,
+  FAST_IMAGE_AMBIGUOUS_MIN,
+  FAST_IMAGE_PROVISIONAL_SCORE,
   recognizeText,
   recognizeTextRaw,
   matchByText,

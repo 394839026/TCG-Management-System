@@ -4,194 +4,194 @@
 
 @layer base {
   :root {
-    /* TCG Theme - Card Game Inspired Colors */
-    --background: 260 30% 98%;
-    --foreground: 260 40% 15%;
+    /* Lucian UX/UI 默认浅色令牌映射（精确 HSL 换算自 --ux-* 官方色值） */
+    --background: 40 21.4% 94.5%;       /* --ux-page #F4F2EE */
+    --foreground: 250 12.5% 9.4%;       /* --ux-ink #16151B */
 
-    --card: 0 0% 100%;
-    --card-foreground: 260 40% 15%;
+    --card: 0 0% 100%;                  /* --ux-surface #FFFFFF */
+    --card-foreground: 250 12.5% 9.4%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 260 40% 15%;
+    --popover-foreground: 250 12.5% 9.4%;
 
-    /* Primary: Deep Purple - mystical card game feel */
-    --primary: 265 75% 55%;
-    --primary-foreground: 0 0% 100%;
-    --primary-glow: 265 85% 70%;
+    --primary: 247.4 85.6% 64.5%;       /* --ux-accent #6A57F2 */
+    --primary-foreground: 0 0% 100%;    /* --ux-accent-ink */
+    --primary-glow: 214.6 100% 74.5%;   /* --ux-accent-2 #7DB4FF */
 
-    --secondary: 260 20% 92%;
-    --secondary-foreground: 260 40% 25%;
+    --secondary: 40 23.1% 94.9%;        /* --ux-surface-2 #F5F3EF */
+    --secondary-foreground: 260 6.7% 34.9%; /* --ux-ink-2 #57535F */
 
-    --muted: 260 15% 94%;
-    --muted-foreground: 260 15% 50%;
+    --muted: 40 17.6% 90%;              /* --ux-surface-3 #EAE7E1 */
+    --muted-foreground: 258.5 5.9% 56.7%; /* --ux-ink-3 #8E8A97 */
 
-    --accent: 280 60% 65%;
+    --accent: 207.5 74.1% 53.1%;        /* --ux-accent-2 #2F8FE0 */
     --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 75% 55%;
+    --destructive: 349.8 67.7% 53.9%;   /* --ux-danger #D93A55 */
     --destructive-foreground: 0 0% 100%;
 
-    --border: 260 20% 88%;
-    --input: 260 20% 90%;
-    --ring: 265 75% 55%;
+    --border: 40 14% 87%;               /* --ux-line rgba(22,21,27,.09) on page */
+    --input: 40 14% 89%;
+    --ring: 247.4 85.6% 64.5%;
 
-    --radius: 0.75rem;
+    --radius: 0.875rem;
 
     /* Sidebar colors */
-    --sidebar-background: 260 35% 18%;
-    --sidebar-foreground: 260 20% 92%;
-    --sidebar-border: 260 25% 25%;
+    --sidebar-background: 233.3 19.1% 9.2%; /* --ux-surface dark */
+    --sidebar-foreground: 40 35.3% 93.3%;
+    --sidebar-border: 235 15% 20%;
 
-    /* Gradients */
-    --gradient-primary: linear-gradient(135deg, hsl(265 75% 55%), hsl(280 60% 65%));
-    --gradient-hero: linear-gradient(135deg, hsl(260 35% 18%) 0%, hsl(265 50% 30%) 100%);
-    --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(260 15% 98%) 100%);
+    /* Gradients — Lucian --ux-grad */
+    --gradient-primary: var(--ux-grad);
+    --gradient-hero: linear-gradient(120deg, #7B61FF, #3D8BFF 55%, #1FB89A);
+    --gradient-card: linear-gradient(180deg, #FFFFFF 0%, #F5F3EF 100%);
 
-    /* Shadows with primary color tint */
-    --shadow-elegant: 0 10px 40px -10px hsl(265 75% 55% / 0.25);
-    --shadow-glow: 0 0 60px hsl(265 85% 70% / 0.3);
-    --shadow-card: 0 4px 20px hsl(260 30% 15% / 0.08);
+    /* Shadows — Lucian --ux-shadow */
+    --shadow-elegant: 0 10px 40px -10px rgba(40, 30, 80, 0.14);
+    --shadow-glow: 0 0 60px rgba(123, 97, 255, 0.22);
+    --shadow-card: 0 4px 20px rgba(40, 30, 80, 0.10);
 
-    /* 进度条 */
-    --progress-track: 216 12% 84%;
-    --progress-fill: 160 84% 39%;
+    /* 进度条 — Lucian --ux-mint */
+    --progress-track: 40 17.6% 90%;
+    --progress-fill: 161.9 80.3% 33.9%;
 
-    /* Transitions */
-    --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    /* Transitions — Lucian --ux-ease */
+    --transition-smooth: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 
-    /* Team theme colors - Competitive gaming vibe */
-    --team-primary: 220 90% 56%;
-    --team-secondary: 280 70% 60%;
-    --team-accent: 190 85% 50%;
-    --team-bg: 220 40% 8%;
-    --team-card: 220 35% 12%;
-    --team-glow: 220 90% 70%;
-    
-    /* Shop theme colors - Business warmth */
-    --shop-primary: 35 90% 55%;
-    --shop-secondary: 15 85% 60%;
-    --shop-accent: 45 95% 65%;
-    --shop-bg: 30 25% 12%;
-    --shop-card: 30 20% 16%;
-    --shop-gold: 45 95% 65%;
+    /* Team theme colors — Lucian accent-2 / mint */
+    --team-primary: 207.5 74.1% 53.1%;
+    --team-secondary: 247.4 85.6% 64.5%;
+    --team-accent: 161.9 80.3% 33.9%;
+    --team-bg: 230 30% 3.9%;
+    --team-card: 233.3 19.1% 9.2%;
+    --team-glow: 214.6 100% 74.5%;
+
+    /* Shop theme colors — Lucian warn / danger */
+    --shop-primary: 27.7 75.4% 47.8%;
+    --shop-secondary: 349.8 67.7% 53.9%;
+    --shop-accent: 28.8 100% 71%;
+    --shop-bg: 40 21.4% 94.5%;
+    --shop-card: 0 0% 100%;
+    --shop-gold: 27.7 75.4% 47.8%;
   }
 
   .dark {
-    --background: 260 35% 12%;
-    --foreground: 260 20% 92%;
+    --background: 230 30% 3.9%;         /* --ux-page #07080D */
+    --foreground: 40 35.3% 93.3%;       /* --ux-ink #F4F0E8 */
 
-    --card: 260 30% 16%;
-    --card-foreground: 260 20% 92%;
+    --card: 233.3 19.1% 9.2%;           /* --ux-surface #13141C */
+    --card-foreground: 40 35.3% 93.3%;
 
-    --popover: 260 30% 16%;
-    --popover-foreground: 260 20% 92%;
+    --popover: 233.3 19.1% 9.2%;
+    --popover-foreground: 40 35.3% 93.3%;
 
-    --primary: 265 75% 60%;
-    --primary-foreground: 260 35% 12%;
-    --primary-glow: 265 85% 75%;
+    --primary: 252.5 100% 82.2%;        /* --ux-accent #B7A4FF */
+    --primary-foreground: 231.4 24.1% 5.7%; /* --ux-accent-ink #0B0C12 */
+    --primary-glow: 214.6 100% 74.5%;   /* --ux-accent-2 #7DB4FF */
 
-    --secondary: 260 25% 22%;
-    --secondary-foreground: 260 20% 92%;
+    --secondary: 234.5 17.5% 12.4%;     /* --ux-surface-2 #1A1B25 */
+    --secondary-foreground: 40 35.3% 93.3%;
 
-    --muted: 260 20% 20%;
-    --muted-foreground: 260 15% 60%;
+    --muted: 235.4 14.9% 17.1%;         /* --ux-surface-3 #252632 */
+    --muted-foreground: 40 15% 70%;     /* --ux-ink-2 rgba(244,240,232,.68) */
 
-    --accent: 280 60% 60%;
-    --accent-foreground: 260 35% 12%;
+    --accent: 214.6 100% 74.5%;         /* --ux-accent-2 #7DB4FF */
+    --accent-foreground: 231.4 24.1% 5.7%;
 
-    --destructive: 0 70% 55%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive: 353.1 100% 74.5%;    /* --ux-danger #FF7D8C */
+    --destructive-foreground: 231.4 24.1% 5.7%;
 
-    --border: 260 25% 25%;
-    --input: 260 25% 22%;
-    --ring: 265 75% 60%;
+    --border: 235 12% 24%;              /* --ux-line rgba(255,255,255,.08) */
+    --input: 235 14% 20%;
+    --ring: 252.5 100% 82.2%;
 
-    --sidebar-background: 260 40% 10%;
-    --sidebar-foreground: 260 20% 88%;
-    --sidebar-border: 260 30% 18%;
+    --sidebar-background: 233.3 19.1% 9.2%;
+    --sidebar-foreground: 40 35.3% 93.3%;
+    --sidebar-border: 235 15% 20%;
 
-    /* Team dark mode */
-    --team-bg: 220 45% 6%;
-    --team-card: 220 40% 10%;
-    --team-glow: 220 90% 75%;
-    
-    /* Shop dark mode */
-    --shop-bg: 30 30% 10%;
-    --shop-card: 30 25% 14%;
-    --shop-gold: 45 95% 70%;
+    --team-bg: 230 30% 3.9%;
+    --team-card: 233.3 19.1% 9.2%;
+    --team-glow: 214.6 100% 74.5%;
 
-    --gradient-hero: linear-gradient(135deg, hsl(260 40% 8%) 0%, hsl(265 45% 18%) 100%);
-    --gradient-card: linear-gradient(180deg, hsl(260 30% 16%) 0%, hsl(260 25% 14%) 100%);
+    --shop-bg: 230 30% 3.9%;
+    --shop-card: 233.3 19.1% 9.2%;
+    --shop-gold: 28.8 100% 71%;
 
-    --shadow-elegant: 0 10px 40px -10px hsl(265 75% 60% / 0.3);
-    --shadow-glow: 0 0 60px hsl(265 85% 75% / 0.25);
-    --shadow-card: 0 4px 20px hsl(0 0% 0% / 0.3);
+    --gradient-primary: linear-gradient(120deg, #B7A4FF, #7DB4FF 55%, #A5F2D3);
+    --gradient-hero: linear-gradient(120deg, #13141C, #252632);
+    --gradient-card: linear-gradient(180deg, #13141C, #1A1B25);
+
+    --shadow-elegant: 0 10px 40px -10px rgba(0, 0, 0, 0.45);
+    --shadow-glow: 0 0 60px rgba(183, 164, 255, 0.25);
+    --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.45);
+
+    --progress-track: 235 15% 22%;
+    --progress-fill: 157.4 69.7% 70.2%; /* --ux-mint #7EE8C0 */
   }
 
-  /* ===== 全站主题：游戏公告板（Q版糖果软糖风） =====
+  /* ===== 全站主题变体：Lucian 亮蓝强调 =====
      与 :root / .dark 同级，只覆盖语义变量；所有使用 Tailwind 语义类的组件自动换肤。
      悬赏令页自身的 .guild-board/.guild-scroll 为局部布局装饰，与本主题互不冲突。 */
   .guild-theme {
-    --background: 310 55% 97%;
-    --foreground: 265 35% 26%;
+    --background: 40 21.4% 94.5%;
+    --foreground: 250 12.5% 9.4%;
 
     --card: 0 0% 100%;
-    --card-foreground: 265 35% 26%;
+    --card-foreground: 250 12.5% 9.4%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 265 35% 26%;
+    --popover-foreground: 250 12.5% 9.4%;
 
-    --primary: 330 78% 63%;
+    --primary: 207.5 74.1% 53.1%;      /* --ux-accent-2 #2F8FE0 */
     --primary-foreground: 0 0% 100%;
-    --primary-glow: 335 90% 76%;
+    --primary-glow: 214.6 100% 74.5%;
 
-    --secondary: 280 60% 94%;
-    --secondary-foreground: 265 35% 30%;
+    --secondary: 40 23.1% 94.9%;
+    --secondary-foreground: 260 6.7% 34.9%;
 
-    --muted: 285 45% 95%;
-    --muted-foreground: 268 20% 46%;
+    --muted: 40 17.6% 90%;
+    --muted-foreground: 258.5 5.9% 56.7%;
 
-    --accent: 190 75% 62%;
-    --accent-foreground: 265 35% 26%;
+    --accent: 247.4 85.6% 64.5%;       /* --ux-accent #6A57F2 */
+    --accent-foreground: 0 0% 100%;
 
-    --destructive: 350 78% 60%;
+    --destructive: 349.8 67.7% 53.9%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 320 35% 86%;
-    --input: 320 28% 89%;
-    --ring: 330 78% 63%;
+    --border: 40 14% 87%;
+    --input: 40 14% 89%;
+    --ring: 207.5 74.1% 53.1%;
 
-    --radius: 1.25rem;
+    --radius: 1rem;
 
-    --sidebar-background: 270 40% 95%;
-    --sidebar-foreground: 265 35% 30%;
-    --sidebar-border: 285 35% 84%;
+    --sidebar-background: 233.3 19.1% 9.2%;
+    --sidebar-foreground: 40 35.3% 93.3%;
+    --sidebar-border: 235 15% 20%;
 
-    --gradient-primary: linear-gradient(135deg, hsl(330 88% 68%), hsl(270 70% 68%), hsl(190 80% 62%));
-    --gradient-hero: linear-gradient(135deg, hsl(320 70% 94%) 0%, hsl(275 65% 92%) 52%, hsl(195 70% 92%) 100%);
-    --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(310 40% 98%) 100%);
+    --gradient-primary: linear-gradient(120deg, #7B61FF, #3D8BFF 55%, #1FB89A);
+    --gradient-hero: linear-gradient(120deg, #7B61FF, #3D8BFF 55%, #1FB89A);
+    --gradient-card: linear-gradient(180deg, #FFFFFF 0%, #F5F3EF 100%);
 
-    --shadow-elegant: 0 12px 34px -12px hsl(325 60% 72% / 0.42), 0 4px 14px hsl(270 60% 72% / 0.18);
-    --shadow-glow: 0 0 54px hsl(335 90% 76% / 0.38);
-    --shadow-card: 0 3px 0 hsl(320 55% 90%), 0 12px 26px -12px hsl(280 50% 70% / 0.30), 0 20px 40px -20px hsl(195 65% 65% / 0.24);
+    --shadow-elegant: 0 10px 40px -10px rgba(40, 30, 80, 0.14);
+    --shadow-glow: 0 0 60px rgba(47, 143, 224, 0.22);
+    --shadow-card: 0 4px 20px rgba(40, 30, 80, 0.10);
 
-    /* 进度条：粉紫糖果渐变填充 */
-    --progress-track: 320 40% 92%;
-    --progress-fill: 330 78% 66%;
+    --progress-track: 40 17.6% 90%;
+    --progress-fill: 207.5 74.1% 53.1%;
 
-    --team-primary: 330 78% 63%;
-    --team-secondary: 270 70% 66%;
-    --team-accent: 190 80% 58%;
-    --team-bg: 285 50% 96%;
-    --team-card: 0 0% 100%;
-    --team-glow: 335 90% 76%;
+    --team-primary: 207.5 74.1% 53.1%;
+    --team-secondary: 247.4 85.6% 64.5%;
+    --team-accent: 161.9 80.3% 33.9%;
+    --team-bg: 230 30% 3.9%;
+    --team-card: 233.3 19.1% 9.2%;
+    --team-glow: 214.6 100% 74.5%;
 
-    --shop-primary: 32 90% 60%;
-    --shop-secondary: 350 78% 63%;
-    --shop-accent: 45 95% 68%;
-    --shop-bg: 35 45% 97%;
+    --shop-primary: 27.7 75.4% 47.8%;
+    --shop-secondary: 349.8 67.7% 53.9%;
+    --shop-accent: 28.8 100% 71%;
+    --shop-bg: 40 21.4% 94.5%;
     --shop-card: 0 0% 100%;
-    --shop-gold: 45 95% 62%;
+    --shop-gold: 27.7 75.4% 47.8%;
   }
 }
 
@@ -836,4 +836,267 @@
     rgba(255, 255, 255, 0.55) 70%
   );
   background-size: 200% 100%;
+}
+
+/* ===== Lucian UX/UI Prompt theme tokens · MIT License (c) 2026 Seokwoooo =====
+   https://lucianlabs.dev/uxui-prompt/
+   所有 Lucian 元素读取 --ux-* 令牌并依赖 .ux 基础规则；与上方 shadcn HSL 变量同源。 */
+:root {
+  color-scheme: light;
+  --ux-page: #F4F2EE;
+  --ux-surface: #FFFFFF;
+  --ux-surface-2: #F5F3EF;
+  --ux-surface-3: #EAE7E1;
+  --ux-ink: #16151B;
+  --ux-ink-2: #57535F;
+  --ux-ink-3: #8E8A97;
+  --ux-line: rgba(22, 21, 27, .09);
+  --ux-line-2: rgba(22, 21, 27, .17);
+  --ux-accent: #6A57F2;
+  --ux-accent-2: #2F8FE0;
+  --ux-accent-soft: rgba(106, 87, 242, .12);
+  --ux-accent-ink: #FFFFFF;
+  --ux-mint: #119C72;
+  --ux-warn: #D6731E;
+  --ux-danger: #D93A55;
+  --ux-glass: rgba(255, 255, 255, .58);
+  --ux-glass-line: rgba(255, 255, 255, .85);
+  --ux-shadow: rgba(40, 30, 80, .14);
+  --ux-shadow-strong: rgba(40, 30, 80, .3);
+  --ux-grad: linear-gradient(120deg, #7B61FF, #3D8BFF 55%, #1FB89A);
+  --ux-ease: cubic-bezier(.2, .8, .2, 1);
+  --ux-spring: cubic-bezier(.34, 1.45, .64, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not(.guild-theme) {
+    color-scheme: dark;
+    --ux-page: #07080D;
+    --ux-surface: #13141C;
+    --ux-surface-2: #1A1B25;
+    --ux-surface-3: #252632;
+    --ux-ink: #F4F0E8;
+    --ux-ink-2: rgba(244, 240, 232, .68);
+    --ux-ink-3: rgba(244, 240, 232, .42);
+    --ux-line: rgba(255, 255, 255, .08);
+    --ux-line-2: rgba(255, 255, 255, .16);
+    --ux-accent: #B7A4FF;
+    --ux-accent-2: #7DB4FF;
+    --ux-accent-soft: rgba(183, 164, 255, .15);
+    --ux-accent-ink: #0B0C12;
+    --ux-mint: #7EE8C0;
+    --ux-warn: #FFB26B;
+    --ux-danger: #FF7D8C;
+    --ux-glass: rgba(255, 255, 255, .07);
+    --ux-glass-line: rgba(255, 255, 255, .18);
+    --ux-shadow: rgba(0, 0, 0, .45);
+    --ux-shadow-strong: rgba(0, 0, 0, .72);
+    --ux-grad: linear-gradient(120deg, #B7A4FF, #7DB4FF 55%, #A5F2D3);
+  }
+}
+:root[data-theme="dark"], .dark {
+  color-scheme: dark;
+  --ux-page: #07080D;
+  --ux-surface: #13141C;
+  --ux-surface-2: #1A1B25;
+  --ux-surface-3: #252632;
+  --ux-ink: #F4F0E8;
+  --ux-ink-2: rgba(244, 240, 232, .68);
+  --ux-ink-3: rgba(244, 240, 232, .42);
+  --ux-line: rgba(255, 255, 255, .08);
+  --ux-line-2: rgba(255, 255, 255, .16);
+  --ux-accent: #B7A4FF;
+  --ux-accent-2: #7DB4FF;
+  --ux-accent-soft: rgba(183, 164, 255, .15);
+  --ux-accent-ink: #0B0C12;
+  --ux-mint: #7EE8C0;
+  --ux-warn: #FFB26B;
+  --ux-danger: #FF7D8C;
+  --ux-glass: rgba(255, 255, 255, .07);
+  --ux-glass-line: rgba(255, 255, 255, .18);
+  --ux-shadow: rgba(0, 0, 0, .45);
+  --ux-shadow-strong: rgba(0, 0, 0, .72);
+  --ux-grad: linear-gradient(120deg, #B7A4FF, #7DB4FF 55%, #A5F2D3);
+}
+
+.ux, .ux *, .ux *::before, .ux *::after { box-sizing: border-box }
+.ux {
+  font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", Roboto, "Noto Sans KR", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ux-ink); -webkit-font-smoothing: antialiased; letter-spacing: -.01em;
+  -webkit-tap-highlight-color: transparent;
+  word-break: keep-all; overflow-wrap: break-word;
+}
+:where(.ux) :is(button, input, textarea, select) { font: inherit; color: inherit }
+:where(.ux) button { cursor: pointer }
+.ux :focus-visible { outline: 2px solid var(--ux-accent); outline-offset: 3px }
+.ux [hidden] { display: none !important }
+@media (prefers-reduced-motion: reduce) {
+  .ux, .ux *, .ux *::before, .ux *::after {
+    animation-duration: .001ms !important; animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important; scroll-behavior: auto !important;
+  }
+}
+
+/* ===== Lucian 公共组件移植 · MIT License (c) 2026 Seokwoooo =====
+   基于 #001 Liquid glass button 的玻璃高光、sheen 扫光与 --ux-spring 按压回弹，
+   以及 Lucian 令牌体系的卡片/输入表面。保持元素动效参数不变，尺寸由业务布局决定。 */
+.lucian-btn {
+  position: relative; overflow: hidden; isolation: isolate;
+  transition: transform .55s var(--ux-spring), box-shadow .6s var(--ux-ease),
+    background-color .25s var(--ux-ease), filter .25s var(--ux-ease);
+}
+.lucian-btn:active:not(:disabled) { transform: scale(1.03, .94) }
+.lucian-btn:is(.bg-primary, .bg-destructive, .bg-gradient-to-r, .bg-secondary)::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 42%;
+  border-radius: inherit; pointer-events: none; opacity: .55;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, 0));
+}
+.lucian-btn:is(.bg-primary, .bg-destructive, .bg-gradient-to-r, .bg-secondary)::after {
+  content: ""; position: absolute; top: -40%; bottom: -40%; left: 0; width: 38%;
+  pointer-events: none; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .45) 50%, transparent);
+  transform: translateX(-150%) skewX(-12deg);
+  transition: transform 1.1s var(--ux-ease);
+}
+.lucian-btn:is(.bg-primary, .bg-destructive, .bg-gradient-to-r, .bg-secondary):hover::after {
+  transform: translateX(300%) skewX(-12deg)
+}
+.lucian-btn:is(.bg-primary, .bg-destructive, .bg-gradient-to-r) {
+  box-shadow: inset 0 1.5px 0 var(--ux-glass-line), 0 12px 26px -18px var(--ux-shadow-strong);
+}
+
+.lucian-card {
+  box-shadow: inset 0 1px 0 var(--ux-glass-line), 0 0 0 1px var(--ux-line),
+    0 18px 40px -30px var(--ux-shadow-strong);
+  transition: box-shadow .35s var(--ux-ease), transform .35s var(--ux-ease);
+}
+.lucian-card:hover {
+  box-shadow: inset 0 1px 0 var(--ux-glass-line), 0 0 0 1px var(--ux-line-2),
+    0 24px 48px -30px var(--ux-shadow-strong);
+}
+
+.lucian-input {
+  box-shadow: inset 0 1px 2px var(--ux-shadow);
+  transition: border-color .25s var(--ux-ease), box-shadow .25s var(--ux-ease);
+}
+.lucian-input:focus {
+  border-color: var(--ux-accent);
+  box-shadow: 0 0 0 3px var(--ux-accent-soft), inset 0 1px 2px var(--ux-shadow);
+}
+
+/* Lucian UX/UI Prompt #039 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#039 */
+.lucian-tabs-pill {
+  position: absolute; left: 0; top: 0; height: calc(100% - 10px);
+  width: var(--w, 80px); border-radius: 999px; background: var(--ux-ink);
+  transform: translate(var(--x, 5px), var(--y, 5px));
+  box-shadow: 0 8px 16px -10px var(--ux-shadow-strong);
+  transition: transform .5s var(--ux-spring), width .5s var(--ux-spring), opacity .25s var(--ux-ease);
+  opacity: 0; pointer-events: none;
+}
+.lucian-tabs-trigger { transition: color .35s var(--ux-ease) }
+
+/* Lucian UX/UI Prompt #013 · Stretchy switch · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#013 */
+.lucian-switch {
+  position: relative; overflow: hidden;
+  box-shadow: inset 0 2px 6px var(--ux-shadow), inset 0 0 0 1px var(--ux-line);
+  transition: box-shadow .45s var(--ux-ease), background-color .35s var(--ux-ease);
+}
+.lucian-switch[aria-checked="true"] {
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.12), 0 10px 20px -12px var(--ux-accent);
+}
+.lucian-switch-knob {
+  position: relative; display: grid; place-items: center;
+  transform: translateX(1px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 3px 8px -3px var(--ux-shadow-strong);
+  transition: transform .5s var(--ux-spring), width .32s var(--ux-ease);
+}
+.lucian-switch[aria-checked="true"] .lucian-switch-knob { transform: translateX(21px) }
+.lucian-switch.is-stretch .lucian-switch-knob { width: 22px; transition: transform .5s var(--ux-spring), width .18s var(--ux-ease) }
+.lucian-switch[aria-checked="true"].is-stretch .lucian-switch-knob { transform: translateX(17px) }
+.lucian-switch-knob svg { width: 10px; height: 10px; stroke: var(--ux-ink-3) }
+.lucian-switch-x { stroke-dasharray: 14; stroke-dashoffset: 0; transition: stroke-dashoffset .3s var(--ux-ease) .1s }
+.lucian-switch-v { stroke: var(--ux-mint); stroke-dasharray: 20; stroke-dashoffset: 20; transition: stroke-dashoffset .35s var(--ux-ease) }
+.lucian-switch[aria-checked="true"] .lucian-switch-x { stroke-dashoffset: 14; transition-delay: 0s }
+.lucian-switch[aria-checked="true"] .lucian-switch-v { stroke-dashoffset: 0; transition-delay: .18s }
+
+/* Lucian 令牌化徽章与进度条 */
+.lucian-badge {
+  box-shadow: inset 0 1px 0 var(--ux-glass-line);
+  letter-spacing: -.01em;
+}
+.tcg-progress-fill {
+  background: var(--ux-grad);
+  box-shadow: 0 0 12px -4px var(--ux-accent);
+}
+
+/* Lucian UX/UI Prompt #436 · Delete confirmation · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#436 */
+.lucian-dialog {
+  box-shadow: 0 0 0 1px var(--ux-line-2), 0 28px 56px -24px var(--ux-shadow-strong),
+    0 4px 12px -4px var(--ux-shadow), inset 0 1px 0 var(--ux-glass-line);
+}
+.lucian-dialog[data-state="open"] { animation: lucian-dialog-in .55s cubic-bezier(.3, 1.45, .5, 1) }
+@keyframes lucian-dialog-in {
+  from { opacity: 0; transform: translate(-50%, -46%) scale(.92) }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1) }
+}
+
+/* Lucian UX/UI Prompt #435 · Toast notifications · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#435 */
+.lucian-toaster [data-sonner-toast] {
+  border-radius: 16px;
+  border: 1px solid var(--ux-line-2);
+  background: var(--ux-surface);
+  color: var(--ux-ink);
+  box-shadow: 0 14px 30px -14px var(--ux-shadow-strong), 0 2px 6px -2px var(--ux-shadow);
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+.lucian-toaster [data-sonner-toast][data-styled="true"] { background: var(--ux-surface); color: var(--ux-ink) }
+.lucian-toaster [data-sonner-toast] [data-description] { color: var(--ux-ink-2) }
+.lucian-toaster [data-sonner-toast] [data-icon] { color: var(--ux-mint) }
+.lucian-toaster [data-sonner-toast][data-type="error"] [data-icon] { color: var(--ux-danger) }
+.lucian-toaster [data-sonner-toast][data-type="warning"] [data-icon] { color: var(--ux-warn) }
+.lucian-toaster [data-sonner-toast] [data-close-button] { color: var(--ux-ink-3); border-radius: 8px }
+.lucian-toaster [data-sonner-toast] [data-close-button]:hover { background: var(--ux-surface-2); color: var(--ux-ink) }
+
+/* Lucian 个人横幅：柔和令牌渐变 + 玻璃高光，明暗自适应 */
+.lucian-profile-hero {
+  background: linear-gradient(120deg, var(--ux-accent-soft), color-mix(in srgb, var(--ux-accent-2) 10%, transparent) 55%, color-mix(in srgb, var(--ux-mint) 12%, transparent));
+  box-shadow: inset 0 1px 0 var(--ux-glass-line);
+}
+
+/* Lucian 页面级基础层 · 全站 44 页通过 MainLayout 统一继承 */
+.lucian-page h1, .lucian-page h2, .lucian-page h3 { letter-spacing: -.025em }
+.lucian-page ::selection { background: var(--ux-accent-soft); color: var(--ux-ink) }
+.lucian-page :is(button, a, [role="button"]) { -webkit-tap-highlight-color: transparent }
+.lucian-page table tbody tr { transition: background-color .2s var(--ux-ease) }
+.lucian-page table tbody tr:hover { background: var(--ux-accent-soft) }
+.lucian-page ::-webkit-scrollbar { width: 8px; height: 8px }
+.lucian-page ::-webkit-scrollbar-track { background: transparent }
+.lucian-page ::-webkit-scrollbar-thumb {
+  background: var(--ux-line-2); border-radius: 999px;
+  transition: background-color .2s var(--ux-ease);
+}
+.lucian-page ::-webkit-scrollbar-thumb:hover { background: var(--ux-accent) }
+
+/* Lucian UX/UI Prompt #015 · Plan radio cards · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#015 */
+.lucian-choice-card {
+  position: relative; overflow: hidden;
+  box-shadow: inset 0 1px 0 var(--ux-glass-line), 0 0 0 1px var(--ux-line);
+  transition: transform .45s var(--ux-spring), box-shadow .45s var(--ux-ease),
+    border-color .25s var(--ux-ease), background-color .25s var(--ux-ease);
+}
+.lucian-choice-card:hover {
+  transform: translateY(-2px);
+  box-shadow: inset 0 1px 0 var(--ux-glass-line), 0 0 0 1px var(--ux-line-2),
+    0 18px 34px -24px var(--ux-shadow-strong);
+}
+.lucian-choice-card:active { transform: scale(.985) }
+
+/* Lucian 券码玻璃胶囊 */
+.lucian-code-box {
+  background: var(--ux-surface-2);
+  box-shadow: inset 0 1px 0 var(--ux-glass-line), 0 0 0 1px var(--ux-line);
+}
+.lucian-code-box.is-invite {
+  background: linear-gradient(120deg, var(--ux-accent-soft), var(--ux-surface-2) 70%);
+  box-shadow: inset 0 1px 0 var(--ux-glass-line),
+    0 0 0 1px color-mix(in srgb, var(--ux-accent) 35%, transparent);
 }

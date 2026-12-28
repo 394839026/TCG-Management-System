@@ -23,6 +23,9 @@ test('资料白名单：email 已被移除，无法直接改绑', () => {
   assert.equal(secureUtils.USER_PROFILE_ALLOWED.includes('email'), false);
   assert.equal(secureUtils.USER_PROFILE_ALLOWED.includes('username'), true);
   assert.equal(secureUtils.USER_PROFILE_ALLOWED.includes('bio'), true);
+  assert.equal(secureUtils.USER_PROFILE_ALLOWED.includes('officialId'), true);
+  assert.equal(secureUtils.USER_PROFILE_ALLOWED.includes('officialNickname'), true);
+  assert.equal(secureUtils.USER_PROFILE_ALLOWED.includes('officialAccounts'), true);
 });
 
 test('filterSensitiveFields：仅保留白名单字段', () => {
@@ -73,4 +76,16 @@ test('分页上限钳制：排行榜 limit 不超过 100', () => {
   const rawLimit = parseInt('99999', 10);
   const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 100;
   assert.equal(limit, 100);
+});
+
+test('事件总线 closeAllClients 结束时清理 SSE 连接', () => {
+  const eventBus = require('../utils/eventBus');
+  let ended = 0;
+  const fakeRes = { write() {}, end() { ended += 1; } };
+  const unregister = eventBus.addClient(fakeRes, 'u1');
+  assert.equal(eventBus.clientCount(), 1);
+  eventBus.closeAllClients();
+  assert.equal(ended, 1);
+  assert.equal(eventBus.clientCount(), 0);
+  unregister();
 });

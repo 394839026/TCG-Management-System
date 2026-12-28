@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { protect } = require('../middleware/auth');
 const Backpack = require('../models/Backpack');
+const InviteCode = require('../models/InviteCode');
 
 function generateRedemptionCode() {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -109,6 +110,10 @@ router.post('/use/:id', protect, async (req, res) => {
     if (item.status !== 'unused') {
       return res.status(400).json({ success: false, message: '物品已使用或已过期' });
     }
+
+    if (item.itemType === 'invite_code') {
+      return res.status(400).json({ success: false, message: '邀请码仅供新用户注册时使用，请复制并分享给好友' });
+    }
     
     const now = new Date();
     if (item.expirationDate && item.expirationDate < now) {
@@ -145,6 +150,7 @@ router.post('/batch-use', protect, async (req, res) => {
       {
         _id: { $in: ids },
         userId: req.user._id,
+        itemType: { $ne: 'invite_code' },
         status: 'unused',
         $or: [
           { expirationDate: { $exists: false } },
@@ -177,6 +183,12 @@ router.delete('/:id', protect, async (req, res) => {
     }
     
     await item.deleteOne();
+    if (item.itemType === 'invite_code') {
+      await InviteCode.updateOne(
+        { backpackItem: item._id, status: 'unused' },
+        { $set: { status: 'revoked', revokedAt: new Date() } }
+      );
+    }
     
     res.json({
       success: true,

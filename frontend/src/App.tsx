@@ -2,7 +2,7 @@
 // 负责整个应用的路由配置、认证上下文和权限控制
 
 import { Suspense, lazy, useEffect } from 'react'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import { ConfirmProvider } from './components/common/ConfirmProvider'
 import { ProtectedRoute } from './components/ProtectedRoute'
@@ -10,7 +10,10 @@ import { SuperAdminProtectedRoute } from './components/SuperAdminProtectedRoute'
 import { MainLayout } from './components/layout/MainLayout'
 import { ResponsiveProvider } from './components/layout/ResponsiveLayout'
 import { RouteFallback } from './components/common/RouteFallback'
+import { PageErrorBoundary } from './components/common/PageErrorBoundary'
 import { featureFlags } from './config/features'
+import { MobileEntry, MOBILE_UI_ENABLED } from './mobile/MobileEntry'
+import { mobileRouteElements } from './mobile/mobileRoutes'
 
 import { useAuth } from './contexts/AuthContext'
 
@@ -59,6 +62,8 @@ const SveGachaSimulatorPage = lazy(() => import('./pages/SveGachaSimulatorPage')
 const InventoryDataManagementPage = lazy(() => import('./pages/InventoryDataManagementPage').then(m => ({ default: m.InventoryDataManagementPage })))
 const OrdersAndFavoritesPage = lazy(() => import('./pages/OrdersAndFavoritesPage').then(m => ({ default: m.OrdersAndFavoritesPage })))
 const ProductReleasesPage = lazy(() => import('./pages/ProductReleasesPage').then(m => ({ default: m.ProductReleasesPage })))
+const PreordersPage = lazy(() => import('./pages/PreordersPage').then(m => ({ default: m.PreordersPage })))
+const TournamentRewardsPage = lazy(() => import('./pages/TournamentRewardsPage').then(m => ({ default: m.TournamentRewardsPage })))
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then(m => ({ default: m.AnalyticsPage })))
 const GroupChatManagementPage = lazy(() => import('./pages/GroupChatManagementPage').then(m => ({ default: m.GroupChatManagementPage })))
 const TasksPage = lazy(() => import('./pages/TasksPage').then(m => ({ default: m.TasksPage })))
@@ -74,6 +79,8 @@ const UserInventoryViewPage = lazy(() => import('./pages/UserInventoryViewPage')
 const BattleToolsPage = lazy(() => import('./pages/BattleToolsPage').then(m => ({ default: m.BattleToolsPage })))
 const MusicManagementPage = lazy(() => import('./pages/MusicManagementPage').then(m => ({ default: m.MusicManagementPage })))
 const BackpackPage = lazy(() => import('./pages/BackpackPage').then(m => ({ default: m.BackpackPage })))
+const FeedbackPage = lazy(() => import('./pages/FeedbackPage').then(m => ({ default: m.FeedbackPage })))
+const FeedbackManagementPage = lazy(() => import('./pages/FeedbackManagementPage').then(m => ({ default: m.FeedbackManagementPage })))
 
 
 // 登录后利用浏览器空闲时间预取高频页面 chunk，缩短首次跳转的白屏时间。
@@ -156,6 +163,12 @@ function AnalyticsProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
+// 按路径重置错误态，避免一页出错后跳转其他页面仍停留错误页
+function RoutedErrorBoundary({ children }: { children: React.ReactNode }) {
+  const location = useLocation()
+  return <PageErrorBoundary resetKey={location.pathname}>{children}</PageErrorBoundary>
+}
+
 // 根组件 - 配置应用路由和上下文
 function App() {
   return (
@@ -169,6 +182,9 @@ function App() {
       <ResponsiveProvider>
         {/* 浏览器路由 - 使用HTML5 History API */}
         <BrowserRouter>
+          <MobileEntry>
+          {/* 路由级错误边界：任何页面渲染/懒加载失败均显示可恢复提示，不再白屏 */}
+          <RoutedErrorBoundary>
           {/* 路由配置 */}
           <Suspense fallback={<RouteFallback />}>
           <Routes>
@@ -247,6 +263,21 @@ function App() {
               <Route path="team-invites" element={<TeamInvitesPage />} />
               {/* 产品发售日历 */}
               <Route path="product-releases" element={<ProductReleasesPage />} />
+              {/* 新品预定接龙 */}
+              <Route path="preorders" element={<PreordersPage />} />
+              {/* 赛事激励 */}
+              <Route path="tournament-rewards" element={<TournamentRewardsPage />} />
+              {/* 意见反馈 / 举报 / Bug / 建议 */}
+              <Route path="feedback" element={<FeedbackPage />} />
+              {/* 反馈管理页面 - 管理员专属 */}
+              <Route
+                path="feedback-management"
+                element={
+                  <AnalyticsProtectedRoute>
+                    <FeedbackManagementPage />
+                  </AnalyticsProtectedRoute>
+                }
+              />
               {/* 收藏页面 */}
               <Route path="favorites" element={<OrdersAndFavoritesPage />} />
               {/* 订单页面 */}
@@ -343,8 +374,11 @@ function App() {
               {/* 未知路径兜底 */}
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Route>
+            {MOBILE_UI_ENABLED && mobileRouteElements}
           </Routes>
           </Suspense>
+          </RoutedErrorBoundary>
+          </MobileEntry>
         </BrowserRouter>
       </ResponsiveProvider>
       </ConfirmProvider>

@@ -10,6 +10,26 @@ const Team = require('../models/Team');
 const InventoryItem = require('../models/Inventory');
 const UserInventory = require('../models/UserInventory');
 const Backpack = require('../models/Backpack');
+const InviteCode = require('../models/InviteCode');
+const { generateInviteCode, normalizeInviteCode } = require('../utils/inviteCode');
+
+// 默认邀请码有效期（30 天）
+const INVITE_CODE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+async function generateUniqueInviteCode(session) {
+  let code;
+  let attempts = 0;
+  do {
+    code = generateInviteCode();
+    attempts++;
+    const [inBackpack, inInviteCodes] = await Promise.all([
+      Backpack.findOne({ redemptionCode: code }).session(session),
+      InviteCode.findOne({ code }).session(session)
+    ]);
+    if (!inBackpack && !inInviteCodes) return code;
+  } while (attempts < 20);
+  throw new Error('无法生成唯一邀请码');
+}
 
 function generateRedemptionCode() {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -76,7 +96,8 @@ router.get('/admin/all', protect, authorize('admin', 'superadmin'), async (req, 
   try {
     const items = await PlatformStoreItem.find()
       .sort({ sortOrder: 1, createdAt: -1 })
-      .populate('inventoryItem createdBy')
+      .populate('inventoryItem')
+      .populate('createdBy', 'username email uid')
       .limit(1000)
       .lean();
 
@@ -84,6 +105,75 @@ router.get('/admin/all', protect, authorize('admin', 'superadmin'), async (req, 
       success: true,
       data: items
     });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: '服务器错误' });
+  }
+});
+
+// @route   GET /api/platform-store/admin/invite-codes
+// @desc    获取邀请码列表与统计（管理员）
+// @access  Private/Admin
+router.get('/admin/invite-codes', protect, authorize('admin', 'superadmin'), async (req, res) => {
+  try {
+    const now = new Date();
+    // 将已过期的未使用邀请码标记为 expired
+    await InviteCode.updateMany(
+      { status: 'unused', expiresAt: { $ne: null, $lte: now } },
+      { $set: { status: 'expired' } }
+    );
+
+    const { status, search } = req.query;
+    const query = {};
+    if (status && ['unused', 'used', 'expired', 'revoked'].includes(status)) {
+      query.status = status;
+    }
+    if (typeof search === 'string' && search.trim()) {
+      query.code = normalizeInviteCode(search.trim());
+    }
+
+    const [codes, stats] = await Promise.all([
+      InviteCode.find(query)
+        .populate('createdBy', 'username email uid')
+        .populate('usedBy', 'username email uid')
+        .populate('storeItem', 'itemName')
+        .sort({ createdAt: -1 })
+        .limit(500)
+        .lean(),
+      InviteCode.aggregate([
+        { $group: { _id: '$status', count: { $sum: 1 } } }
+      ])
+    ]);
+
+    const summary = { unused: 0, used: 0, expired: 0, revoked: 0, total: 0 };
+    stats.forEach(s => {
+      if (summary[s._id] !== undefined) summary[s._id] = s.count;
+      summary.total += s.count;
+    });
+
+    res.json({ success: true, data: codes, summary });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: '服务器错误' });
+  }
+});
+
+// @route   POST /api/platform-store/admin/invite-codes/:id/revoke
+// @desc    撤销未使用的邀请码（管理员）
+// @access  Private/Admin
+router.post('/admin/invite-codes/:id/revoke', protect, authorize('admin', 'superadmin'), async (req, res) => {
+  try {
+    const code = await InviteCode.findOneAndUpdate(
+      { _id: req.params.id, status: 'unused' },
+      { $set: { status: 'revoked', revokedAt: new Date() } },
+      { new: true }
+    );
+    if (!code) {
+      return res.status(400).json({ success: false, message: '邀请码不存在或已使用/撤销' });
+    }
+    await Backpack.updateOne({ _id: code.backpackItem }, { $set: { status: 'expired' } });
+    broadcast({ type: 'sync', resource: 'platformStoreInviteCode', id: String(code._id) });
+    res.json({ success: true, message: '邀请码已撤销', data: code });
   } catch (error) {
     console.error(error);
     res.status(500).json({ success: false, message: '服务器错误' });
@@ -116,7 +206,7 @@ router.get('/:id', async (req, res) => {
 // @access  Private/Admin
 router.post('/', protect, authorize('admin', 'superadmin'), async (req, res) => {
   try {
-    const { itemName, description, itemType, currencyType, price, inventoryItem, stock, itemQuantity, limitPerUser, validFrom, validUntil, isActive, sortOrder, image, tags } = req.body;
+    const { itemName, description, itemType, currencyType, price, allowedFor, inventoryItem, stock, itemQuantity, limitPerUser, validFrom, validUntil, isActive, sortOrder, image, tags } = req.body;
 
     const storeItem = await PlatformStoreItem.create({
       itemName,
@@ -124,6 +214,7 @@ router.post('/', protect, authorize('admin', 'superadmin'), async (req, res) => 
       itemType,
       currencyType,
       price,
+      allowedFor,
       inventoryItem,
       stock,
       itemQuantity,
@@ -137,8 +228,11 @@ router.post('/', protect, authorize('admin', 'superadmin'), async (req, res) => 
       createdBy: req.user._id
     });
 
-    const populatedItem = await PlatformStoreItem.findById(storeItem._id).populate('inventoryItem createdBy');
+    const populatedItem = await PlatformStoreItem.findById(storeItem._id)
+      .populate('inventoryItem')
+      .populate('createdBy', 'username email uid');
 
+    broadcast({ type: 'sync', resource: 'platformStoreItem', id: String(storeItem._id) });
     res.status(201).json({
       success: true,
       data: populatedItem,
@@ -161,13 +255,14 @@ router.put('/:id', protect, authorize('admin', 'superadmin'), async (req, res) =
       return res.status(404).json({ success: false, message: '物品不存在' });
     }
 
-    const { itemName, description, itemType, currencyType, price, inventoryItem, stock, itemQuantity, limitPerUser, validFrom, validUntil, isActive, sortOrder, image, tags } = req.body;
+    const { itemName, description, itemType, currencyType, price, allowedFor, inventoryItem, stock, itemQuantity, limitPerUser, validFrom, validUntil, isActive, sortOrder, image, tags } = req.body;
 
     if (itemName !== undefined) item.itemName = itemName;
     if (description !== undefined) item.description = description;
     if (itemType !== undefined) item.itemType = itemType;
     if (currencyType !== undefined) item.currencyType = currencyType;
     if (price !== undefined) item.price = price;
+    if (allowedFor !== undefined) item.allowedFor = allowedFor;
     if (inventoryItem !== undefined) item.inventoryItem = inventoryItem;
     if (stock !== undefined) item.stock = stock;
     if (itemQuantity !== undefined) item.itemQuantity = itemQuantity;
@@ -181,8 +276,11 @@ router.put('/:id', protect, authorize('admin', 'superadmin'), async (req, res) =
 
     await item.save();
 
-    const populatedItem = await PlatformStoreItem.findById(item._id).populate('inventoryItem createdBy');
+    const populatedItem = await PlatformStoreItem.findById(item._id)
+      .populate('inventoryItem')
+      .populate('createdBy', 'username email uid');
 
+    broadcast({ type: 'sync', resource: 'platformStoreItem', id: String(item._id) });
     res.json({
       success: true,
       data: populatedItem,
@@ -254,6 +352,9 @@ router.post('/:id/redeem', protect, rateLimit(redeemLimiter), async (req, res) =
         if (allowedFor !== 'both' && allowedFor !== 'personal') {
           throw new Error('该商品不支持个人兑换');
         }
+        if (storeItem.itemType === 'invite_code' && allowedFor !== 'personal') {
+          throw new Error('邀请码商品仅支持个人兑换');
+        }
 
         // 检查库存
         if (storeItem.stock !== -1 && storeItem.redeemedCount + quantity > storeItem.stock) {
@@ -295,6 +396,7 @@ router.post('/:id/redeem', protect, rateLimit(redeemLimiter), async (req, res) =
         const actualItemQuantity = (storeItem.itemQuantity || 1) * quantity;
         let userInventoryItem = null;
         let backpackItem = null;
+        let inviteCodes = [];
 
         if (storeItem.itemType === 'inventory_item' && storeItem.inventoryItem) {
           const templateItem = await InventoryItem.findById(storeItem.inventoryItem).session(session);
@@ -343,6 +445,42 @@ router.post('/:id/redeem', protect, rateLimit(redeemLimiter), async (req, res) =
             { $inc: { coins: (storeItem.price * quantity) * (storeItem.itemQuantity || 1) } },
             { new: true, session }
           );
+        } else if (storeItem.itemType === 'invite_code') {
+          // 每个邀请码独立成一条背包记录与一条 InviteCode 记录，保证一次性可核销
+          const codeCount = Math.min(actualItemQuantity, 100);
+          const expiresAt = storeItem.validUntil ? new Date(storeItem.validUntil) : new Date(Date.now() + INVITE_CODE_TTL_MS);
+          const createdCodes = [];
+          for (let i = 0; i < codeCount; i++) {
+            const code = await generateUniqueInviteCode(session);
+            const [bp] = await Backpack.create([{
+              userId,
+              storeItemId: storeItem._id,
+              itemName: storeItem.itemName,
+              itemDescription: storeItem.description || '分享给新用户，注册时填入此邀请码',
+              redemptionCode: code,
+              itemType: 'invite_code',
+              quantity: 1,
+              expirationDate: expiresAt,
+              acquiredFrom: 'platform_store',
+              additionalInfo: {
+                originalPrice: storeItem.price,
+                currencyType: storeItem.currencyType,
+                kind: 'invite_code'
+              }
+            }], { session });
+            await InviteCode.create([{
+              code,
+              storeItem: storeItem._id,
+              backpackItem: bp._id,
+              createdBy: userId,
+              status: 'unused',
+              expiresAt
+            }], { session });
+            createdCodes.push(code);
+            if (i === 0) backpackItem = bp;
+          }
+          inviteCodes = createdCodes;
+          console.log('[兑换] 邀请码生成:', { count: createdCodes.length, userId: String(userId) });
         } else if (PHYSICAL_ITEM_TYPES.includes(storeItem.itemType) || storeItem.isPhysical) {
           console.log('[兑换] 物品进入背包逻辑:', {
             itemType: storeItem.itemType,
@@ -410,7 +548,8 @@ router.post('/:id/redeem', protect, rateLimit(redeemLimiter), async (req, res) =
             _id: backpackItem._id,
             redemptionCode: backpackItem.redemptionCode,
             itemName: backpackItem.itemName
-          } : null
+          } : null,
+          inviteCodes
         };
       });
     });
@@ -424,9 +563,11 @@ router.post('/:id/redeem', protect, rateLimit(redeemLimiter), async (req, res) =
       data: {
         redemption: populatedRedemption,
         user: result.user,
-        backpackItem: result.backpackItem
+        backpackItem: result.backpackItem,
+        inviteCodes: result.inviteCodes
       },
-      message: result.backpackItem ? '兑换成功，兑换码已存入背包' : '兑换成功'
+      message: result.inviteCodes.length ? '兑换成功，邀请码已存入背包' :
+        result.backpackItem ? '兑换成功，兑换码已存入背包' : '兑换成功'
     });
   } catch (error) {
     console.error(error);
@@ -510,6 +651,9 @@ router.post('/:id/team-redeem', protect, rateLimit(redeemLimiter), async (req, r
         const allowedFor = storeItem.allowedFor || 'both';
         if (allowedFor !== 'both' && allowedFor !== 'team') {
           throw new Error('该商品不支持战队兑换');
+        }
+        if (storeItem.itemType === 'invite_code') {
+          throw new Error('邀请码商品仅支持个人兑换');
         }
 
         // 战队兑换只支持积分

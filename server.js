@@ -9,6 +9,7 @@ const { requireFeature } = require('./config/features');
 const { rateLimit, gachaLimiter } = require('./middleware/concurrencyControl');
 const { noSqlInject } = require('./middleware/noSqlInject');
 const { tryWithLock } = require('./services/sharedState');
+const { closeAllClients } = require('./utils/eventBus');
 
 // 加载环境变量
 dotenv.config();
@@ -104,7 +105,8 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  // camera 必须放行同源（self），否则摄像头快速识别入库会被浏览器策略直接拒绝
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
   next();
 });
 // SSE 实时事件流：放在 compression 之前，避免流式响应被 gzip 缓冲而失去实时性
@@ -174,6 +176,8 @@ app.use('/api/shop-messages', require('./routes/shopMessages'));
 app.use('/api/group-chats', require('./routes/groupChats'));
 app.use('/api/announcements', require('./routes/announcements'));
 app.use('/api/product-releases', require('./routes/productReleases'));
+app.use('/api/preorders', require('./routes/preorders'));
+app.use('/api/tournaments', require('./routes/tournaments'));
 app.use('/api/tasks', require('./routes/tasks'));
 app.use('/api/bounties', require('./routes/bounties'));
 app.use('/api/platform-store', require('./routes/platformStore'));
@@ -191,6 +195,8 @@ app.use('/api/backpack', require('./routes/backpack').router);
 app.use('/api/consignments', require('./routes/consignments'));
 app.use('/api/image-proxy', require('./routes/imageProxy'));
 app.use('/api/recognition', require('./routes/recognition'));
+app.use('/api/avatars', require('./routes/avatar'));
+app.use('/api/feedback', require('./routes/feedback'));
 
 // 根路由：前端由 Vite/Nginx 独立托管，后端只提供 API（public/index.html 不存在）
 app.get('/', (req, res) => {
@@ -226,9 +232,11 @@ async function bootstrap() {
     process.exit(1);
   }
 
-  // 依赖就绪后再监听
-  server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`✅ 服务器成功运行在端口 ${PORT}`);
+  // 依赖就绪后再监听：默认只绑定本机回环，由 Nginx 反向代理对外；
+  // 如需容器/局域网直连，显式设置 HOST=0.0.0.0。
+  const HOST = process.env.HOST || '127.0.0.1';
+  server = app.listen(PORT, HOST, () => {
+    console.log(`✅ 服务器成功运行在 ${HOST}:${PORT}`);
   });
 
   // 启动定时任务：每小时清理一次过期群聊
@@ -276,6 +284,8 @@ async function gracefulShutdown(signal) {
     await require('./config/redis').closeRedis().catch(() => {});
     process.exit(0);
   }
+  // 先结束 SSE 长连接，避免 server.close() 被挂起至 30s 兜底超时
+  closeAllClients();
   server.close(async () => {
     try {
       const mongoose = require('mongoose');

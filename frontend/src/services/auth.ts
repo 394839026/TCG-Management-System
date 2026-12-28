@@ -1,4 +1,5 @@
-import apiClient from '../lib/api'
+import apiClient, { getApiToken, setApiToken } from '../lib/api'
+import { disconnectRealtimeSync } from '../lib/realtimeControl'
 
 export interface LoginData {
   email: string
@@ -9,6 +10,7 @@ export interface RegisterData {
   username: string
   email: string
   password: string
+  inviteCode: string
 }
 
 export interface ChangePasswordData {
@@ -28,6 +30,12 @@ export interface Permissions {
   favorites: boolean
 }
 
+export interface OfficialAccount {
+  game: string
+  officialId: string
+  officialNickname: string
+}
+
 export interface User {
   _id: string
   uid: string
@@ -36,6 +44,9 @@ export interface User {
   role: string
   avatar?: string
   bio?: string
+  officialAccounts?: OfficialAccount[]
+  officialId?: string
+  officialNickname?: string
   level?: number
   exp?: number
   points?: number
@@ -81,12 +92,19 @@ export const authService = {
         username: backendData.username,
         email: backendData.email,
         role: backendData.role || 'user',
+        avatar: backendData.avatar || '',
+        bio: backendData.bio || '',
         level: backendData.level || 1,
         exp: backendData.exp || 0,
         points: backendData.points || 0,
         coins: backendData.coins || 0,
       }
     }
+  },
+
+  checkInviteCode: async (code: string): Promise<{ success: boolean; valid: boolean; message: string }> => {
+    const response = await apiClient.get('/auth/invite-code/check', { params: { code } })
+    return response.data
   },
 
   register: async (data: RegisterData): Promise<AuthResponse> => {
@@ -103,6 +121,8 @@ export const authService = {
         username: backendData.username,
         email: backendData.email,
         role: backendData.role || 'user',
+        avatar: backendData.avatar || '',
+        bio: backendData.bio || '',
         level: backendData.level || 1,
         exp: backendData.exp || 0,
         points: backendData.points || 0,
@@ -112,8 +132,15 @@ export const authService = {
   },
 
   logout: () => {
-    localStorage.removeItem('token')
-    localStorage.removeItem('user')
+    // 先切断内存 token、SSE 长连接与所有在途请求，再清持久化凭据，确保旧 token 不再被带出
+    setApiToken(null)
+    disconnectRealtimeSync()
+    try {
+      localStorage.removeItem('token')
+      localStorage.removeItem('user')
+      sessionStorage.removeItem('token')
+      sessionStorage.removeItem('user')
+    } catch { /* 隐私模式下存储不可用，内存 token 已清除 */ }
   },
 
   getCurrentUser: (): User | null => {
@@ -131,20 +158,23 @@ export const authService = {
   },
 
   getToken: (): string | null => {
-    const token = localStorage.getItem('token')
+    const token = getApiToken()
     if (!token || token === 'undefined' || token === 'null') {
       return null
     }
     return token
   },
 
-  setAuth: (token: string, user: User) => {
+  setAuth: (token: string | null | undefined, user: User) => {
+    // 登出后若页面异步刷新资料才返回，不得用空 token 或旧凭据复活登录态
+    if (!token || token === 'null' || token === 'undefined') return
+    setApiToken(token)
     localStorage.setItem('token', token)
     localStorage.setItem('user', JSON.stringify(user))
   },
 
   isAuthenticated: (): boolean => {
-    return !!localStorage.getItem('token')
+    return !!getApiToken()
   },
 
   getUsers: async (): Promise<{ success: boolean; count: number; data: User[] }> => {
@@ -162,7 +192,7 @@ export const authService = {
     return response.data
   },
 
-  registerUserByAdmin: async (data: RegisterData & { role?: string }): Promise<{ success: boolean; message: string; data: User }> => {
+  registerUserByAdmin: async (data: Omit<RegisterData, 'inviteCode'> & { role?: string }): Promise<{ success: boolean; message: string; data: User }> => {
     const response = await apiClient.post('/auth/admin/register', data)
     return response.data
   },
@@ -172,8 +202,8 @@ export const authService = {
     return response.data
   },
 
-  // 更新个人资料（白名单字段：username / bio / avatar 等，不含 email）
-  updateProfile: async (data: Partial<Pick<User, 'username' | 'bio' | 'avatar'>>): Promise<{ success: boolean; message: string; data: User }> => {
+  // 更新个人资料（白名单字段：username / bio / avatar / officialAccounts / officialId / officialNickname，不含 email）
+  updateProfile: async (data: Partial<Pick<User, 'username' | 'bio' | 'avatar' | 'officialAccounts' | 'officialId' | 'officialNickname'>>): Promise<{ success: boolean; message: string; data: User }> => {
     const response = await apiClient.put('/auth/profile', data)
     return response.data
   },

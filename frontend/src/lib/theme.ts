@@ -14,7 +14,11 @@ const listeners = new Set<() => void>()
 
 const applyClass = (mode: ThemeMode) => {
   if (typeof document === 'undefined') return
-  document.documentElement.classList.toggle(GUILD_CLASS, mode === 'guild')
+  const root = document.documentElement
+  root.classList.toggle(GUILD_CLASS, mode === 'guild')
+  // Lucian 令牌默认跟随 prefers-color-scheme；本项目默认浅色，
+  // 显式声明 data-theme 避免系统深色偏好导致配色与语义变量不一致。
+  root.setAttribute('data-theme', root.classList.contains('dark') ? 'dark' : 'light')
 }
 
 // 入口文件在任何组件挂载前调用，避免刷新时先闪一帧标准风格

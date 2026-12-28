@@ -9,6 +9,17 @@ const { filterSensitiveFields, USER_PROFILE_ALLOWED, USER_SETTINGS_ALLOWED } = r
 const { rateLimit } = require('../middleware/concurrencyControl');
 const { broadcast } = require('../utils/eventBus');
 const { parsePagination } = require('../utils/pagination');
+const { executeTransaction } = require('../middleware/concurrencyControl');
+const InviteCode = require('../models/InviteCode');
+const Backpack = require('../models/Backpack');
+const { normalizeInviteCode } = require('../utils/inviteCode');
+const { cleanupAvatarFile } = require('../utils/avatar');
+const { sanitizeOfficialAccounts, MAX_OFFICIAL_ACCOUNTS } = require('../utils/officialAccounts');
+
+const INVITE_ERRORS = new Set([
+  '请输入邀请码', '邀请码无效', '邀请码无效或已被使用',
+  '邀请码已被使用', '邀请码已过期', '邀请码已撤销'
+]);
 
 // 认证接口限流：按 IP + 账号，防止暴力破解/批量撞库
 const authLimiter = rateLimit({
@@ -62,18 +73,23 @@ router.post('/register', authIpLimiter, authLimiter, [
     .withMessage('请输入有效的邮箱地址'),
   body('password')
     .isLength({ min: 6 })
-    .withMessage('密码长度至少为6个字符')
+    .withMessage('密码长度至少为6个字符'),
+  body('inviteCode')
+    .trim()
+    .notEmpty()
+    .withMessage('请输入邀请码')
 ], async (req, res) => {
   try {
     // 验证输入
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
-      return res.status(400).json({ errors: errors.array() });
+      return res.status(400).json({ message: errors.array()[0].msg, errors: errors.array() });
     }
 
     const { username, email, password } = req.body;
+    const inviteCode = normalizeInviteCode(req.body.inviteCode);
 
-    // 检查用户是否已存在
+    // 检查用户是否已存在（先于核销邀请码，避免重复注册白白消耗码）
     let user = await User.findOne({ $or: [{ email }, { username }] });
     if (user) {
       return res.status(400).json({
@@ -81,11 +97,55 @@ router.post('/register', authIpLimiter, authLimiter, [
       });
     }
 
-    // 创建新用户
-    user = await User.create({
-      username,
-      email,
-      password
+    // 原子核销邀请码并创建用户，防止并发下同一邀请码被重复使用
+    const now = new Date();
+    user = await executeTransaction(async (session) => {
+      const existing = await InviteCode.findOne({ code: inviteCode }).session(session);
+      if (!existing) throw new Error('邀请码无效');
+      if (existing.status === 'used') throw new Error('邀请码已被使用');
+      if (existing.status === 'revoked') throw new Error('邀请码已撤销');
+      if (existing.status === 'expired' || (existing.expiresAt && existing.expiresAt <= now)) {
+        if (existing.status === 'unused') {
+          await InviteCode.updateOne({ _id: existing._id, status: 'unused' }, { $set: { status: 'expired' } }, { session });
+        }
+        throw new Error('邀请码已过期');
+      }
+
+      const claimed = await InviteCode.findOneAndUpdate(
+        { code: inviteCode, status: 'unused', $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] },
+        { $set: { status: 'used', usedAt: now } },
+        { new: true, session }
+      );
+      if (!claimed) throw new Error('邀请码无效或已被使用');
+
+      let created;
+      try {
+        [created] = await User.create([{
+          username,
+          email,
+          password,
+          inviteCode,
+          invitedBy: claimed.createdBy
+        }], { session });
+      } catch (err) {
+        // 无事务模式下回滚邀请码占用
+        await InviteCode.updateOne(
+          { _id: claimed._id },
+          { $set: { status: 'unused', usedAt: null, usedBy: null } },
+          { session }
+        );
+        throw err;
+      }
+
+      await InviteCode.updateOne({ _id: claimed._id }, { $set: { usedBy: created._id } }, { session });
+      if (claimed.backpackItem) {
+        await Backpack.updateOne(
+          { _id: claimed.backpackItem },
+          { $set: { status: 'used', usedAt: now } },
+          { session }
+        );
+      }
+      return created;
     });
 
     // 发送欢迎通知
@@ -93,7 +153,7 @@ router.post('/register', authIpLimiter, authLimiter, [
       user._id,
       'welcome',
       '🎉 欢迎加入！',
-      `亲爱的 ${user.username}，欢迎来到星沉智库！开始探索你的卡牌收藏之旅吧！`,
+      `亲爱的 ${user.username}，欢迎来到星轨 · 智能管理中枢！开始探索你的卡牌收藏之旅吧！`,
       { username: user.username }
     );
 
@@ -114,10 +174,47 @@ router.post('/register', authIpLimiter, authLimiter, [
       }
     });
   } catch (error) {
+    if (INVITE_ERRORS.has(error.message)) {
+      return res.status(400).json({ message: error.message });
+    }
+    if (error.code === 11000) {
+      return res.status(400).json({ message: '该邮箱或用户名已被注册' });
+    }
     console.error(error);
     res.status(500).json({ message: '服务器错误' });
   }
 });
+
+// @route   GET /api/auth/invite-code/check
+// @desc    校验邀请码是否可用（不消耗）
+// @access  Public
+router.get('/invite-code/check',
+  rateLimit({
+    windowMs: 60 * 1000,
+    max: 30,
+    message: '邀请码校验过于频繁，请稍后再试',
+    keyGenerator: (req) => req.ip
+  }),
+  async (req, res) => {
+    try {
+      const code = normalizeInviteCode(req.query.code);
+      if (!code) {
+        return res.json({ success: true, valid: false, message: '请输入邀请码' });
+      }
+      const invite = await InviteCode.findOne({ code }).lean();
+      if (!invite) return res.json({ success: true, valid: false, message: '邀请码无效' });
+      if (invite.status === 'used') return res.json({ success: true, valid: false, message: '邀请码已被使用' });
+      if (invite.status === 'revoked') return res.json({ success: true, valid: false, message: '邀请码已撤销' });
+      if (invite.status === 'expired' || (invite.expiresAt && invite.expiresAt <= new Date())) {
+        return res.json({ success: true, valid: false, message: '邀请码已过期' });
+      }
+      return res.json({ success: true, valid: true, message: '邀请码有效' });
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ success: false, valid: false, message: '服务器错误' });
+    }
+  }
+);
 
 // @route   POST /api/auth/login
 // @desc    用户登录
@@ -214,7 +311,23 @@ router.put('/profile',
     body('bio')
       .optional()
       .isLength({ max: 500 })
-      .withMessage('个人简介不能超过500个字符')
+      .withMessage('个人简介不能超过500个字符'),
+    body('officialId')
+      .optional()
+      .isString()
+      .trim()
+      .isLength({ max: 64 })
+      .withMessage('官方 ID 不能超过64个字符'),
+    body('officialNickname')
+      .optional()
+      .isString()
+      .trim()
+      .isLength({ max: 40 })
+      .withMessage('官方昵称不能超过40个字符'),
+    body('officialAccounts')
+      .optional()
+      .isArray({ max: 20 })
+      .withMessage('官方账号列表最多支持20个游戏 IP')
   ],
   async (req, res) => {
     try {
@@ -227,9 +340,46 @@ router.put('/profile',
       
       // 只允许更新白名单中的字段
       const allowedData = filterSensitiveFields(req.body, USER_PROFILE_ALLOWED);
+      if (typeof allowedData.officialId === 'string') allowedData.officialId = allowedData.officialId.trim();
+      if (typeof allowedData.officialNickname === 'string') allowedData.officialNickname = allowedData.officialNickname.trim();
+      if (req.body.officialAccounts !== undefined) {
+        let cleaned;
+        try {
+          cleaned = sanitizeOfficialAccounts(req.body.officialAccounts, { strict: true });
+        } catch (e) {
+          return res.status(400).json({ message: e.message });
+        }
+        allowedData.officialAccounts = cleaned;
+        // 同步旧单组字段，保持旧调用方与历史数据可见
+        const primary = cleaned.find(a => a.officialId || a.officialNickname) || cleaned[0];
+        allowedData.officialId = primary?.officialId || '';
+        allowedData.officialNickname = primary?.officialNickname || '';
+      } else if (allowedData.officialId !== undefined || allowedData.officialNickname !== undefined) {
+        // 兼容旧版仅提交 officialId / officialNickname 的调用：
+        // 仅写入通用组；若已有绑定都是具体游戏 IP，则追加通用组，避免覆盖既有 IP 的官方账号。
+        const nextAccounts = Array.isArray(user.officialAccounts)
+          ? user.officialAccounts.map(a => ({ game: a.game || '', officialId: a.officialId || '', officialNickname: a.officialNickname || '' }))
+          : [];
+        let genericIdx = nextAccounts.findIndex(a => !String(a.game || '').trim());
+        if (genericIdx < 0 && nextAccounts.length < MAX_OFFICIAL_ACCOUNTS) {
+          nextAccounts.push({ game: '', officialId: '', officialNickname: '' });
+          genericIdx = nextAccounts.length - 1;
+        }
+        if (genericIdx >= 0) {
+          const base = nextAccounts[genericIdx];
+          nextAccounts[genericIdx] = {
+            ...base,
+            officialId: allowedData.officialId !== undefined ? allowedData.officialId : (base.officialId || ''),
+            officialNickname: allowedData.officialNickname !== undefined ? allowedData.officialNickname : (base.officialNickname || ''),
+          };
+          allowedData.officialAccounts = nextAccounts;
+        }
+      }
+      const oldAvatar = user.avatar;
       
       Object.assign(user, allowedData);
       await user.save();
+      if (user.avatar !== oldAvatar) cleanupAvatarFile(oldAvatar);
 
       res.json({
         success: true,
@@ -242,6 +392,9 @@ router.put('/profile',
           role: user.role,
           avatar: user.avatar,
           bio: user.bio,
+          officialId: user.officialId,
+          officialNickname: user.officialNickname,
+          officialAccounts: user.officialAccounts,
           settings: user.settings
         }
       });

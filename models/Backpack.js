@@ -28,7 +28,7 @@ const backpackItemSchema = new mongoose.Schema({
   },
   itemType: {
     type: String,
-    enum: ['physical', 'digital', 'coupon', 'membership', 'other'],
+    enum: ['physical', 'digital', 'coupon', 'membership', 'invite_code', 'other'],
     default: 'digital'
   },
   quantity: {

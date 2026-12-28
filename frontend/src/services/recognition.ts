@@ -24,6 +24,11 @@ export interface RecognizeMeta {
   featureCount: number
   cloudEnabled: boolean
   localBest: number
+  fast?: boolean
+  ocrSkipped?: boolean
+  /** 图像中等置信先返回候选，等待后台完整 OCR 精修 */
+  provisional?: boolean
+  mode?: 'fast-image' | 'fast-image-provisional' | 'full'
 }
 
 export interface RecognizeResult {
@@ -43,7 +48,7 @@ export const recognitionService = {
   /** 上传图片识别卡牌 */
   identify: async (
     file: File,
-    options?: { topN?: number; gameType?: string; useOcr?: boolean; useImage?: boolean; useCloud?: boolean }
+    options?: { topN?: number; gameType?: string; useOcr?: boolean; useImage?: boolean; useCloud?: boolean; fast?: boolean }
   ): Promise<RecognizeResult> => {
     const formData = new FormData()
     formData.append('image', file)
@@ -52,6 +57,7 @@ export const recognitionService = {
     if (options?.useOcr === false) formData.append('useOcr', 'false')
     if (options?.useImage === false) formData.append('useImage', 'false')
     if (options?.useCloud === false) formData.append('useCloud', 'false')
+    if (options?.fast) formData.append('fast', '1')
     // 显式 multipart，避免 axios 全局 application/json 头把 FormData 序列化错误
     const response = await apiClient.post('/recognition/identify', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },

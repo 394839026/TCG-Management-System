@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { SciFiBackground } from '@/components/SciFiBackground'
-import { CreditCard, Sparkles, Zap, Lock, User, Shield, Terminal, Cpu } from 'lucide-react'
+import { CreditCard, Sparkles, Zap, Lock, User, Shield, Terminal, Cpu, KeyRound, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { authService } from '@/services/auth'
 
+// 登录页按用户要求保留原版赛博科幻风格；仅叠加邀请码注册业务字段与实时校验。
 export function LoginPage() {
   const [isLogin, setIsLogin] = useState(true)
   const [isLoading, setIsLoading] = useState(false)
@@ -17,6 +17,11 @@ export function LoginPage() {
     email: '',
     password: '',
     username: '',
+    inviteCode: '',
+  })
+  const [inviteCheck, setInviteCheck] = useState<{ status: 'idle' | 'checking' | 'valid' | 'invalid'; message: string }>({
+    status: 'idle',
+    message: ''
   })
 
   useEffect(() => {
@@ -26,25 +31,52 @@ export function LoginPage() {
     }
   }, [isAuthenticated, authLoading, navigate])
 
+  // 输入邀请码时实时校验可用性（不消耗）
+  useEffect(() => {
+    const code = formData.inviteCode.trim()
+    if (isLogin || code.length < 8) {
+      setInviteCheck({ status: 'idle', message: '' })
+      return
+    }
+    let cancelled = false
+    setInviteCheck({ status: 'checking', message: '正在校验邀请码...' })
+    const timer = setTimeout(async () => {
+      try {
+        const result = await authService.checkInviteCode(code)
+        if (cancelled) return
+        setInviteCheck({
+          status: result.valid ? 'valid' : 'invalid',
+          message: result.message
+        })
+      } catch {
+        if (!cancelled) setInviteCheck({ status: 'idle', message: '' })
+      }
+    }, 350)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [formData.inviteCode, isLogin])
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsLoading(true)
 
     try {
       console.log('Attempting login with:', formData.email)
-      
+
       if (isLogin) {
         await login(formData.email, formData.password)
         console.log('Login successful, waiting for state update...')
         toast.success('登录成功！')
       } else {
-        await register(formData.username, formData.email, formData.password)
+        await register(formData.username, formData.email, formData.password, formData.inviteCode)
         console.log('Registration successful, waiting for state update...')
         toast.success('注册成功！')
       }
     } catch (error: any) {
       console.error('Login/Register error:', error)
-      const message = error.response?.data?.message || 
+      const message = error.response?.data?.message ||
         error.message ||
         (isLogin ? '登录失败，请检查邮箱和密码' : '注册失败，请稍后重试')
       toast.error(message)
@@ -55,14 +87,14 @@ export function LoginPage() {
   return (
     <div className="min-h-screen relative overflow-hidden">
       <SciFiBackground />
-      
+
       <div className="relative z-10 min-h-screen flex flex-col lg:flex-row">
         {/* Left side - Hero */}
         <div className="hidden lg:flex lg:w-1/2 items-center justify-center p-12">
           <div className="relative">
             <div className="absolute -top-10 -left-10 w-40 h-40 bg-cyan-500/20 rounded-full blur-3xl animate-pulse" />
             <div className="absolute -bottom-10 -right-10 w-60 h-60 bg-purple-500/20 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '1s' }} />
-            
+
             <div className="relative space-y-8">
               <div className="flex items-center gap-4">
                 <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-cyan-500/20 to-purple-500/20 backdrop-blur-xl flex items-center justify-center border border-cyan-400/30 shadow-lg shadow-cyan-500/20">
@@ -73,10 +105,10 @@ export function LoginPage() {
                 </div>
               </div>
 
-              <h1 className="text-6xl font-bold bg-gradient-to-r from-cyan-400 via-purple-400 to-pink-400 bg-clip-text text-transparent leading-tight">
-                星沉智库
+              <h1 className="text-3xl sm:text-4xl font-bold bg-gradient-to-r from-cyan-400 via-purple-400 to-pink-400 bg-clip-text text-transparent leading-tight">
+                星轨 · 智能管理中枢
               </h1>
-              
+
               <div className="space-y-2">
                 <p className="text-xl text-cyan-300/80 max-w-lg">
                   <span className="text-cyan-400">&gt;</span> 接入集换式卡牌管理系统
@@ -93,7 +125,7 @@ export function LoginPage() {
                   { icon: Zap, label: '快捷查询', value: '精确查找' },
                   { icon: Lock, label: '自由交换', value: '自由便捷' },
                 ].map((item, index) => (
-                  <div 
+                  <div
                     key={item.label}
                     className="group bg-gradient-to-br from-white/5 to-white/0 backdrop-blur-xl rounded-xl p-5 border border-cyan-500/20 hover:border-cyan-400/50 transition-all duration-300 hover:shadow-lg hover:shadow-cyan-500/10"
                     style={{ animationDelay: `${index * 0.1}s` }}
@@ -116,15 +148,15 @@ export function LoginPage() {
         </div>
 
         {/* Right side - Auth Form */}
-        <div className="flex-1 flex items-center justify-center p-8 lg:p-12">
+        <div className="flex-1 flex items-center justify-center p-4 sm:p-8 lg:p-12">
           <div className="relative w-full max-w-md">
             <div className="absolute -top-20 -right-20 w-40 h-40 bg-cyan-500/10 rounded-full blur-3xl" />
             <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-purple-500/10 rounded-full blur-3xl" />
-            
+
             <div className="relative bg-gradient-to-br from-gray-900/80 to-gray-800/80 backdrop-blur-2xl rounded-3xl p-8 border border-cyan-500/20 shadow-2xl shadow-cyan-500/10">
               <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent" />
               <div className="absolute bottom-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-purple-400/50 to-transparent" />
-              
+
               <div className="space-y-1 mb-8">
                 <div className="flex items-center justify-between mb-2">
                   <h2 className="text-3xl font-bold bg-gradient-to-r from-cyan-400 to-purple-400 bg-clip-text text-transparent">
@@ -145,17 +177,48 @@ export function LoginPage() {
                 {!isLogin && (
                   <div className="space-y-2 group">
                     <label className="text-sm font-medium text-cyan-300 flex items-center gap-2">
+                      <KeyRound className="w-4 h-4" />
+                      邀请码（必填）
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="login-invite"
+                        type="text"
+                        placeholder="INV-XXXX-XXXX-XXXX"
+                        value={formData.inviteCode}
+                        onChange={(e) => setFormData({ ...formData, inviteCode: e.target.value.toUpperCase() })}
+                        required={!isLogin}
+                        autoComplete="off"
+                        className="flex h-12 w-full rounded-xl bg-gray-800/50 border border-cyan-500/30 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 text-white placeholder-gray-500 px-3 py-2 text-sm transition-all outline-none font-mono tracking-wider"
+                      />
+                      <div className="absolute inset-0 rounded-xl border border-cyan-400/0 group-focus-within:border-cyan-400/30 transition-colors pointer-events-none" />
+                    </div>
+                    <div className={`text-xs flex items-center gap-1 min-h-[16px] ${
+                      inviteCheck.status === 'valid' ? 'text-emerald-400' :
+                      inviteCheck.status === 'invalid' ? 'text-rose-400' : 'text-gray-400'
+                    }`}>
+                      {inviteCheck.status === 'idle' && '在智库兑换中心兑换邀请码，注册时填写即可加入'}
+                      {inviteCheck.status === 'checking' && <><Loader2 className="w-3 h-3 animate-spin" />{inviteCheck.message}</>}
+                      {inviteCheck.status === 'valid' && <><CheckCircle2 className="w-3 h-3" />{inviteCheck.message}</>}
+                      {inviteCheck.status === 'invalid' && <><AlertCircle className="w-3 h-3" />{inviteCheck.message}</>}
+                    </div>
+                  </div>
+                )}
+
+                {!isLogin && (
+                  <div className="space-y-2 group">
+                    <label className="text-sm font-medium text-cyan-300 flex items-center gap-2">
                       <User className="w-4 h-4" />
                       用户名
                     </label>
                     <div className="relative">
-                      <Input
+                      <input
                         type="text"
                         placeholder="输入用户名"
                         value={formData.username}
                         onChange={(e) => setFormData({ ...formData, username: e.target.value })}
                         required={!isLogin}
-                        className="bg-gray-800/50 border-cyan-500/30 focus:border-cyan-400 focus:ring-cyan-400/20 text-white placeholder-gray-500 h-12 rounded-xl transition-all"
+                        className="flex h-12 w-full rounded-xl bg-gray-800/50 border border-cyan-500/30 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 text-white placeholder-gray-500 px-3 py-2 text-sm transition-all outline-none"
                       />
                       <div className="absolute inset-0 rounded-xl border border-cyan-400/0 group-focus-within:border-cyan-400/30 transition-colors pointer-events-none" />
                     </div>
@@ -168,13 +231,13 @@ export function LoginPage() {
                     邮箱地址
                   </label>
                   <div className="relative">
-                    <Input
+                    <input
                       type="email"
                       placeholder="user@stardatabase.com"
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                       required
-                      className="bg-gray-800/50 border-cyan-500/30 focus:border-cyan-400 focus:ring-cyan-400/20 text-white placeholder-gray-500 h-12 rounded-xl transition-all"
+                      className="flex h-12 w-full rounded-xl bg-gray-800/50 border border-cyan-500/30 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 text-white placeholder-gray-500 px-3 py-2 text-sm transition-all outline-none"
                     />
                     <div className="absolute inset-0 rounded-xl border border-cyan-400/0 group-focus-within:border-cyan-400/30 transition-colors pointer-events-none" />
                   </div>
@@ -186,23 +249,23 @@ export function LoginPage() {
                     访问密码
                   </label>
                   <div className="relative">
-                    <Input
+                    <input
                       type="password"
                       placeholder="••••••••"
                       value={formData.password}
                       onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                       required
                       minLength={6}
-                      className="bg-gray-800/50 border-cyan-500/30 focus:border-cyan-400 focus:ring-cyan-400/20 text-white placeholder-gray-500 h-12 rounded-xl transition-all"
+                      className="flex h-12 w-full rounded-xl bg-gray-800/50 border border-cyan-500/30 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 text-white placeholder-gray-500 px-3 py-2 text-sm transition-all outline-none"
                     />
                     <div className="absolute inset-0 rounded-xl border border-cyan-400/0 group-focus-within:border-cyan-400/30 transition-colors pointer-events-none" />
                   </div>
                 </div>
 
-                <Button
+                <button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full h-14 relative overflow-hidden group bg-gradient-to-r from-cyan-500 to-purple-500 hover:from-cyan-400 hover:to-purple-400 text-white font-semibold text-lg rounded-xl transition-all duration-300 shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/40 hover:scale-[1.02] active:scale-[0.98]"
+                  className="w-full h-14 relative overflow-hidden group bg-gradient-to-r from-cyan-500 to-purple-500 hover:from-cyan-400 hover:to-purple-400 text-white font-semibold text-lg rounded-xl transition-all duration-300 shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/40 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60"
                   onMouseEnter={() => setHoveredButton('submit')}
                   onMouseLeave={() => setHoveredButton(null)}
                 >
@@ -220,7 +283,7 @@ export function LoginPage() {
                       </>
                     )}
                   </span>
-                </Button>
+                </button>
               </form>
 
               <div className="mt-8 pt-6 border-t border-cyan-500/20">
@@ -235,7 +298,7 @@ export function LoginPage() {
                     onMouseEnter={() => setHoveredButton('toggle')}
                     onMouseLeave={() => setHoveredButton(null)}
                   >
-                    {isLogin ? '立即注册' : '立即登录'}
+                    {isLogin ? '使用邀请码注册' : '立即登录'}
                     <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-cyan-400 group-hover:w-full transition-all duration-300" />
                   </button>
                 </div>

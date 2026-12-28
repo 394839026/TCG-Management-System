@@ -5,14 +5,17 @@ const {
   phashSimilarity,
   histSimilarity,
   extractFeatures,
-  extractMultiWindowFeatures
+  extractMultiWindowFeatures,
+  bestWindowSimilarity
 } = require('../utils/imageFeatures');
 const {
   matchByText,
   detectGameHint,
   normalizeCardImage,
   detectCardGrid,
-  identifyBatch
+  identifyBatch,
+  isConfidentImageMatch,
+  classifyFastImageMatch
 } = require('../services/cardRecognition');
 const { canUseInventoryRecognition } = require('../utils/recognitionAccess');
 
@@ -154,4 +157,42 @@ test('detectCardGrid：过小的图返回 null', async () => {
 
 test('批量识别入口导出为函数（网格优先、OCR 兜底）', () => {
   assert.equal(typeof identifyBatch, 'function');
+});
+
+test('fast 模式图像高置信判据：高分且拉开差距才允许跳过 OCR', () => {
+  assert.equal(isConfidentImageMatch(1, 0.7), true);
+  assert.equal(isConfidentImageMatch(0.92, 0.8), true);
+  // 分数不够高：即使领先也继续走 OCR 兜底
+  assert.equal(isConfidentImageMatch(0.85, 0.5), false);
+  // 分差太小：多张相似卡无法确定，继续走 OCR
+  assert.equal(isConfidentImageMatch(0.95, 0.93), false);
+  assert.equal(isConfidentImageMatch(0, 0), false);
+  // 同图多条目（几乎完全同图，如不同版本共用同一卡图）：图像已高度确定，直出候选免 OCR
+  assert.equal(isConfidentImageMatch(1, 1), true);
+  assert.equal(isConfidentImageMatch(0.99, 0.985), true);
+  // 高分但第二名只是「相似」而非完全同图：仍保守走 OCR
+  assert.equal(isConfidentImageMatch(0.99, 0.96), false);
+});
+
+test('fast 模式三级分流：确定直出 / 中等置信先返回待精修 / 低分走 OCR', () => {
+  assert.equal(classifyFastImageMatch(0.95, 0.7), 'confident');
+  assert.equal(classifyFastImageMatch(1, 1), 'confident');
+  // 翻拍常见：0.85~0.9 或分差不足 → provisional，前端先展示候选，后台再 OCR 精修
+  assert.equal(classifyFastImageMatch(0.87, 0.86), 'provisional');
+  assert.equal(classifyFastImageMatch(0.92, 0.9), 'provisional');
+  // 低于 0.85 必须走 OCR
+  assert.equal(classifyFastImageMatch(0.84, 0.5), 'none');
+  assert.equal(classifyFastImageMatch(0, 0), 'none');
+});
+
+test('特征内存缓存结构（Uint8Array/Float32Array）与普通数组比对结果一致', () => {
+  const phash = new Array(64).fill(0).map((_, i) => i % 2);
+  const hist = new Array(512).fill(0).map((_, i) => (i % 11) / 11);
+  const windows = [{ phash, hist }];
+  const plain = { phash, hist };
+  const compact = { phash: Uint8Array.from(phash), hist: Float32Array.from(hist) };
+  const a = bestWindowSimilarity(windows, plain);
+  const b = bestWindowSimilarity(windows, compact);
+  assert.ok(Math.abs(a - b) < 1e-6, `plain=${a} compact=${b}`);
+  assert.ok(a > 0.99);
 });

@@ -14,7 +14,7 @@ const platformStoreItemSchema = new mongoose.Schema({
   },
   itemType: {
     type: String,
-    enum: ['inventory_item', 'points', 'exp', 'badge', 'title', 'physical_item', 'digital_item', 'coupon', 'membership', 'other'],
+    enum: ['inventory_item', 'points', 'exp', 'badge', 'title', 'physical_item', 'digital_item', 'coupon', 'membership', 'invite_code', 'other'],
     default: 'inventory_item'
   },
   isPhysical: {

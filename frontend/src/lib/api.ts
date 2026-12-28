@@ -63,13 +63,69 @@ const apiClient = axios.create({
   },
 });
 
+/**
+ * 认证 token 的唯一内存来源 + 在途请求治理：
+ * - 请求头只从 activeToken 读取，登出时立刻置空，不再从 localStorage 二次读到旧 token
+ * - 登出时中止所有在途请求，避免旧 token 继续发往后端
+ * - 标记「主动登出」，避免被中止/401 的请求再触发整页跳转干扰 SPA 登出
+ */
+let activeToken: string | null = (() => {
+  try { return localStorage.getItem('token') } catch { return null }
+})();
+let clearedByLogout = false;
+const inFlight = new Set<AbortController>();
+const controllerByConfig = new WeakMap<object, AbortController>();
+
+export function setApiToken(token: string | null): void {
+  activeToken = token || null;
+  clearedByLogout = !activeToken;
+  if (activeToken) {
+    apiClient.defaults.headers.common.Authorization = `Bearer ${activeToken}`;
+  } else {
+    delete apiClient.defaults.headers.common.Authorization;
+    for (const controller of inFlight) {
+      try { controller.abort() } catch { /* 已结束的请求忽略 */ }
+    }
+    inFlight.clear();
+  }
+}
+
+export function getApiToken(): string | null {
+  return activeToken;
+}
+
+export function abortAllInFlightRequests(): void {
+  setApiToken(null);
+}
+
+function releaseInFlight(config?: object): void {
+  if (!config) return;
+  const controller = controllerByConfig.get(config);
+  if (controller) {
+    inFlight.delete(controller);
+    controllerByConfig.delete(config);
+  }
+}
+
 // Request interceptor to add auth token
 apiClient.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+    if (activeToken) {
+      config.headers.Authorization = `Bearer ${activeToken}`;
+    } else {
+      delete config.headers.Authorization;
     }
+
+    // 给每个请求挂独立中止器，登出时可一次性掐断所有携带旧 token 的在途请求
+    const controller = new AbortController();
+    const prevSignal = config.signal;
+    if (prevSignal) {
+      if (prevSignal.aborted) controller.abort();
+      else prevSignal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
+    config.signal = controller.signal;
+    inFlight.add(controller);
+    controllerByConfig.set(config, controller);
     return config;
   },
   (error) => {
@@ -80,6 +136,7 @@ apiClient.interceptors.request.use(
 // Response interceptor to handle errors and convert _id to id
 apiClient.interceptors.response.use(
   (response) => {
+    releaseInFlight(response.config);
     const newResponse = { ...response };
     if (newResponse.data) {
       if (newResponse.data.data) {
@@ -89,11 +146,14 @@ apiClient.interceptors.response.use(
     return newResponse;
   },
   (error) => {
+    releaseInFlight(error.config);
     if (error.response?.status === 401) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      // 已在登录页时不再跳转，避免 401 → /login → 401 的循环
-      if (!window.location.pathname.startsWith('/login')) {
+      activeToken = null;
+      delete apiClient.defaults.headers.common.Authorization;
+      // 主动登出时由 SPA 路由跳登录页，避免被中止/401 的旧请求触发整页刷新
+      if (!clearedByLogout && !window.location.pathname.startsWith('/login')) {
         window.location.href = '/login';
       }
     }

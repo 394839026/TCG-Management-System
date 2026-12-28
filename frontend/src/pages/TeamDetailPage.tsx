@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Textarea } from '@/components/ui/textarea'
 import { ArrowLeft, Users, Crown, X, Search, Send, Boxes, Edit2, Check, UserPlus, Coins, Clock, DollarSign, PlusCircle, Gift, Key, MessageSquare, UsersRound, Briefcase, Edit, UserX, FileText, Download, Layers, Store } from 'lucide-react';
 import { teamService, teamInventoryService, shopService, Team, DonationRecord, InvestmentRecord } from '@/services/api'
+import { AvatarDisplay } from '@/components/common/AvatarDisplay'
 import { SigningManagementDialog } from '@/components/teams/SigningManagementDialog'
 import { SignPlayerDialog } from '@/components/teams/SignPlayerDialog'
 import { AddSponsorDialog } from '@/components/teams/AddSponsorDialog'
@@ -183,15 +184,18 @@ export function TeamDetailPage() {
     }
   };
 
-  const { data: teamData, isLoading } = useQuery({
+  const { data: teamData, isLoading, error: teamError } = useQuery({
     queryKey: ['team', id],
     queryFn: () => teamService.getById(id!),
   });
 
+  // 队长进入详情页即加载申请数，使「待处理申请」角标立即可见（无需先切到该 Tab）
+  const isTeamOwnerForBadge = !!teamData?.data && String(teamData.data.owner) === String(user?._id);
+
   const { data: requestsData, refetch: refetchRequests } = useQuery({
     queryKey: ['teamJoinRequests', id],
     queryFn: () => teamService.getJoinRequests(id!),
-    enabled: activeTab === 'requests',
+    enabled: isTeamOwnerForBadge,
   });
 
   const removeMemberMutation = useMutation({
@@ -281,6 +285,8 @@ export function TeamDetailPage() {
     onSuccess: (_, { action }) => {
       queryClient.invalidateQueries({ queryKey: ['teamJoinRequests', id] })
       queryClient.invalidateQueries({ queryKey: ['team', id] })
+      queryClient.invalidateQueries({ queryKey: ['teams'] })
+      queryClient.invalidateQueries({ queryKey: ['myJoinRequests'] })
       toast.success(action === 'approve' ? '已批准申请' : '已拒绝申请')
     },
     onError: (error: any) => {
@@ -489,6 +495,31 @@ export function TeamDetailPage() {
     );
   }
 
+  if ((teamError as any)?.response?.status === 403) {
+    const submitJoin = () =>
+      teamService.joinTeam(id!)
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: ['myJoinRequests'] })
+          toast.success('申请已提交，等待队长审核')
+        })
+        .catch((error: any) => toast.error(error?.response?.data?.message || '申请失败'))
+
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[600px] text-center px-4">
+        <Users className="w-16 h-16 text-muted-foreground mb-4" />
+        <p className="text-lg font-medium">只有战队成员可以查看战队详情</p>
+        <p className="text-sm text-muted-foreground mt-1">你可以在战队列表申请加入，待队长审批通过后查看</p>
+        <div className="flex gap-2 mt-4">
+          <Button variant="outline" onClick={() => navigate('/teams')}>
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            返回战队列表
+          </Button>
+          <Button onClick={submitJoin}>申请加入</Button>
+        </div>
+      </div>
+    );
+  }
+
   if (!team.id) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[600px]">
@@ -510,6 +541,13 @@ export function TeamDetailPage() {
             <ArrowLeft className="w-4 h-4 mr-2" />
             返回
           </Button>
+          <AvatarDisplay
+            src={team.logo}
+            alt={team.name}
+            className="w-12 h-12 bg-primary/10"
+          >
+            <span className="text-xl font-bold text-primary">{team.name.charAt(0).toUpperCase()}</span>
+          </AvatarDisplay>
           <div>
             <h1 className="text-3xl font-bold">{team.name}</h1>
             <p className="text-muted-foreground">{team.description || '暂无描述'}</p>

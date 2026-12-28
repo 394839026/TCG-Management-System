@@ -46,6 +46,17 @@ const userSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  // 注册来源：邀请码与兑换获得该邀请码的用户
+  inviteCode: {
+    type: String,
+    trim: true,
+    default: ''
+  },
+  invitedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null
+  },
   // 用户角色 - 普通用户、管理员、超级管理员
   role: {
     type: String,
@@ -62,6 +73,47 @@ const userSchema = new mongoose.Schema({
     type: String,
     maxlength: [500, '个人简介不能超过500个字符'],
     default: ''
+  },
+  // 官方小程序 / APP 账号绑定（不同游戏 IP 的 ID 与昵称不同，按 IP 分别绑定）
+  officialAccounts: {
+    type: [{
+      game: {
+        type: String,
+        trim: true,
+        default: '',
+        maxlength: [40, '游戏 IP 不能超过40个字符']
+      },
+      officialId: {
+        type: String,
+        trim: true,
+        default: '',
+        maxlength: [64, '官方 ID 不能超过64个字符']
+      },
+      officialNickname: {
+        type: String,
+        trim: true,
+        default: '',
+        maxlength: [40, '官方昵称不能超过40个字符']
+      },
+    }],
+    default: [],
+    validate: {
+      validator: arr => !arr || arr.length <= 20,
+      message: '最多绑定20个游戏 IP 账号'
+    }
+  },
+  // 旧版单组官方账号字段（保留兼容，新绑定统一写入 officialAccounts）
+  officialId: {
+    type: String,
+    trim: true,
+    default: '',
+    maxlength: [64, '官方 ID 不能超过64个字符']
+  },
+  officialNickname: {
+    type: String,
+    trim: true,
+    default: '',
+    maxlength: [40, '官方昵称不能超过40个字符']
   },
   // 用户设置
   settings: {
@@ -159,6 +211,11 @@ const userSchema = new mongoose.Schema({
   },
   // 每日经验领取记录
   lastDailyExpGrant: String,
+  // 赛事激励查看时间（用于红点提示）
+  lastTournamentRewardViewAt: {
+    type: Date,
+    default: null
+  },
   // 签到系统
   lastCheckInDate: String,
   totalCheckIns: {

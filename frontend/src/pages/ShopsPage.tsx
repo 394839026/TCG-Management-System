@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Store, Plus, DollarSign, ShoppingCart, Search, MapPin, Users2, Edit, Trash2, Settings, Globe, Zap, BookOpen } from 'lucide-react'
 import { shopService, Shop, ShopType } from '@/services/api'
+import { AvatarDisplay } from '@/components/common/AvatarDisplay'
 import { ShopFormDialog } from '@/components/shops/ShopFormDialog'
 import { formatCurrency } from '@/lib/utils'
 import { toast } from 'sonner'
@@ -191,13 +192,13 @@ export function ShopsPage() {
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
                   <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center overflow-hidden">
-                      {shop.logo ? (
-                        <img src={shop.logo} alt={shop.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
-                      ) : (
-                        getShopTypeIcon(shop.type || 'physical')
-                      )}
-                    </div>
+                    <AvatarDisplay
+                      src={shop.logo}
+                      alt={shop.name}
+                      className="w-12 h-12 bg-primary/10"
+                    >
+                      {getShopTypeIcon(shop.type || 'physical')}
+                    </AvatarDisplay>
                     <div>
                       <CardTitle className="text-lg flex items-center gap-2">
                         {shop.name}

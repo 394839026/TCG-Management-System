@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Users, Plus, Trophy, Target, Search, Trash2, Edit, UserPlus } from 'lucide-react'
 import { teamService, Team } from '@/services/api'
+import { AvatarDisplay } from '@/components/common/AvatarDisplay'
 import { TeamFormDialog } from '@/components/teams/TeamFormDialog'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
@@ -26,6 +27,15 @@ export function TeamsPage() {
     queryFn: () => teamService.getAll(),
   })
 
+  const { data: myRequestsData } = useQuery({
+    queryKey: ['myJoinRequests'],
+    queryFn: () => teamService.getMyJoinRequests(),
+  })
+
+  const pendingTeamIds = new Set<string>(
+    (myRequestsData?.data || []).map((r: any) => String(r.team?._id || r.team))
+  )
+
   const deleteMutation = useMutation({
     mutationFn: (id: string) => teamService.delete(id),
     onSuccess: () => {
@@ -42,6 +52,7 @@ export function TeamsPage() {
     mutationFn: (teamId: string) => teamService.joinTeam(teamId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['teams'] })
+      queryClient.invalidateQueries({ queryKey: ['myJoinRequests'] })
       toast.success('申请已提交，等待队长审核')
     },
     onError: (error: any) => {
@@ -194,9 +205,13 @@ export function TeamsPage() {
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-lg font-bold text-primary">
-                      {team.name.charAt(0).toUpperCase()}
-                    </div>
+                    <AvatarDisplay
+                      src={team.logo}
+                      alt={team.name}
+                      className="w-10 h-10 bg-primary/10"
+                    >
+                      <span className="text-lg font-bold text-primary">{team.name.charAt(0).toUpperCase()}</span>
+                    </AvatarDisplay>
                     <div>
                       <CardTitle className="text-lg">{team.name}</CardTitle>
                       <div className="flex items-center gap-2 mt-1">
@@ -242,14 +257,31 @@ export function TeamsPage() {
                     <p className="text-sm text-muted-foreground line-clamp-2">{team.description}</p>
                   )}
                   
-                  {/* Members preview */}
+                  {/* Members preview：显示成员真实头像，无头像时回退为用户名首字 */}
                   <div className="flex items-center gap-2">
                     <div className="flex -space-x-2">
-                      {[...Array(Math.min(3, team.members?.length || 0))].map((_, i) => (
-                        <div key={i} className="w-7 h-7 rounded-full border-2 bg-primary/10 flex items-center justify-center text-xs font-semibold text-primary">
-                          {String.fromCharCode(65 + i)}
-                        </div>
-                      ))}
+                      {(team.members || []).slice(0, 3).map((member: any, i: number) => {
+                        const memberUser = typeof member?.user === 'object' && member.user ? member.user : null
+                        const memberName = memberUser?.username || '成员'
+                        return (
+                          <div
+                            key={member?._id || i}
+                            title={memberName}
+                            className="w-7 h-7 rounded-full border-2 border-background bg-primary/10 overflow-hidden flex items-center justify-center"
+                          >
+                            <AvatarDisplay
+                              src={memberUser?.avatar || ''}
+                              alt={memberName}
+                              shape="circle"
+                              className="w-full h-full"
+                            >
+                              <span className="text-xs font-semibold text-primary">
+                                {memberName.charAt(0).toUpperCase()}
+                              </span>
+                            </AvatarDisplay>
+                          </div>
+                        )
+                      })}
                     </div>
                     {team.members && team.members.length > 3 && (
                       <span className="text-xs text-muted-foreground">+{team.members.length - 3}</span>
@@ -272,15 +304,18 @@ export function TeamsPage() {
                         variant="outline"
                         size="sm"
                         className="flex-1"
+                        disabled={pendingTeamIds.has(String(team.id))}
                         onClick={() => joinMutation.mutate(String(team.id))}
                       >
                         <UserPlus className="w-4 h-4 mr-2" />
-                        申请加入
+                        {pendingTeamIds.has(String(team.id)) ? '待队长审批' : '申请加入'}
                       </Button>
                     )}
                     <Button
                       size="sm"
                       className="flex-1"
+                      disabled={!isTeamMember(team) && !isTeamLeader(team) && !isAdmin}
+                      title={!isTeamMember(team) && !isTeamLeader(team) && !isAdmin ? '加入战队后可查看详情' : undefined}
                       onClick={() => navigate(`/teams/${team.id}`)}
                     >
                       查看详情

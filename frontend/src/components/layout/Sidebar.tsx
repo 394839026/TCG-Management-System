@@ -1,5 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { tournamentService } from '@/services/api'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
 import { useResponsive } from '@/hooks/useResponsive'
@@ -41,6 +43,8 @@ import {
   X,
   CalendarDays,
   PackageCheck,
+  ShieldAlert,
+  Flag,
 } from 'lucide-react'
 
 const navigationGroups = [
@@ -52,6 +56,9 @@ const navigationGroups = [
       { name: '公告中心', href: '/announcements', icon: Bell },
       { name: '个人中心', href: '/dashboard', icon: LayoutDashboard },
       { name: '产品发售日历', href: '/product-releases', icon: CalendarDays },
+      { name: '预定接龙', href: '/preorders', icon: PackageCheck },
+      { name: '赛事清单', href: '/tournament-rewards', icon: Trophy, badgeKey: 'tournament' },
+      { name: '意见反馈', href: '/feedback', icon: ShieldAlert },
     ],
   },
   {
@@ -96,6 +103,7 @@ const adminNavigation = [
   { name: '卡片类型管理', href: '/card-type-management', icon: Layers },
   { name: '抽卡概率管理', href: '/gacha-probability', icon: SettingsIcon },
   { name: '音乐管理', href: '/music-management', icon: Music },
+  { name: '反馈管理', href: '/feedback-management', icon: Flag },
 ]
 
 const superadminNavigation = [
@@ -114,7 +122,6 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
   const navigate = useNavigate()
   const { user, logout } = useAuth()
   const { isMobile } = useResponsive()
-  const [activeTab, setActiveTab] = useState(0) // 0: 用户页, 1: 管理页
   const [isOpen, setIsOpen] = useState(false) // 用于移动端侧边栏开关
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     cards: true,
@@ -125,6 +132,15 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
   const isAdmin = user?.role === 'admin' || user?.role === 'superadmin'
   const isSuperadmin = user?.role === 'superadmin'
 
+  const { data: tournamentRewards } = useQuery({
+    queryKey: ['tournament-my-rewards'],
+    queryFn: () => tournamentService.getMyRewards(),
+    enabled: Boolean(user),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  })
+  const tournamentUnread = tournamentRewards?.stats?.unreadCount || 0
+
   // 监听collapsed状态变化，在移动端打开/关闭侧边栏
   useEffect(() => {
     if (isMobile) {
@@ -134,7 +150,13 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
 
   const handleLogout = () => {
     logout()
-    navigate('/login')
+    navigate('/login', { replace: true })
+    // 兜底：若 401 重定向或异步状态刷新弹回了原页面，强制回到登录页
+    window.setTimeout(() => {
+      if (!window.location.pathname.startsWith('/login')) {
+        window.location.replace('/login')
+      }
+    }, 300)
   }
 
   const handleToggle = () => {
@@ -155,21 +177,12 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
     '/permissions',
     '/inventory-data-management',
     '/gacha-probability',
-    '/music-management'
+    '/music-management',
+    '/feedback-management'
   ].some(path => location.pathname.startsWith(path))
 
-  // 上次的路径，用于检测路径变化
-  const [lastPath, setLastPath] = useState(location.pathname)
-
-  // 只在从用户页面导航到管理页面时自动切换标签
-  useEffect(() => {
-    if (location.pathname !== lastPath) {
-      setLastPath(location.pathname)
-      if (isAdmin && isOnAdminPage) {
-        setActiveTab(1)
-      }
-    }
-  }, [location.pathname, lastPath, isAdmin, isOnAdminPage])
+  // 由当前路由派生左侧页签（0: 用户页, 1: 管理页），避免刷新/重挂载/路径切换后高亮漂移
+  const activeTab = isAdmin && isOnAdminPage ? 1 : 0
 
   // 当前路由所在分组自动展开，保证深链接进入时菜单可见
   useEffect(() => {
@@ -198,8 +211,9 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
     setOpenGroups(prev => ({ ...prev, [id]: !prev[id] }))
   }
 
-  const renderNavItem = (item: { name: string; href: string; icon: React.ElementType }) => {
+  const renderNavItem = (item: { name: string; href: string; icon: React.ElementType; badgeKey?: string }) => {
     const isActive = location.pathname.startsWith(item.href)
+    const badge = item.badgeKey === 'tournament' ? tournamentUnread : 0
     return (
       <Link
         key={item.name}
@@ -216,7 +230,14 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
         )}
         title={collapsed ? item.name : undefined}
       >
-        <item.icon className={cn('w-5 h-5', collapsed && 'mx-auto')} />
+        <span className="relative inline-flex shrink-0">
+          <item.icon className="w-5 h-5" />
+          {badge > 0 && (
+            <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-4 text-center shadow-sm">
+              {badge > 99 ? '99+' : badge}
+            </span>
+          )}
+        </span>
         {!collapsed && <span>{item.name}</span>}
       </Link>
     )
@@ -284,7 +305,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
                 <span className="text-white font-bold text-lg">TCG</span>
               </div>
               <div>
-                <h1 className="text-sidebar-foreground font-semibold">星沉智库</h1>
+                <h1 className="text-sm text-sidebar-foreground font-semibold truncate whitespace-nowrap">星轨 · 智能管理中枢</h1>
                 <p className="text-xs text-sidebar-foreground/60">{user?.username || '玩家'}</p>
               </div>
             </div>
@@ -301,7 +322,6 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
             <div className="flex items-center justify-center px-4 py-2 border-b border-sidebar-border gap-1">
               <button
                 onClick={() => {
-                  setActiveTab(0)
                   if (isOnAdminPage) {
                     navigate('/dashboard')
                   }
@@ -318,7 +338,6 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
               </button>
               <button
                 onClick={() => {
-                  setActiveTab(1)
                   if (!isOnAdminPage) {
                     navigate('/group-chats')
                   }
@@ -383,7 +402,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
         </div>
         {!collapsed && (
           <div className="overflow-hidden">
-            <h1 className="text-sidebar-foreground font-semibold truncate">星沉智库</h1>
+            <h1 className="text-sm text-sidebar-foreground font-semibold truncate">星轨 · 智能管理中枢</h1>
             <p className="text-xs text-sidebar-foreground/60 truncate">{user?.username || '玩家'}</p>
           </div>
         )}
@@ -406,7 +425,6 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
         <div className="flex items-center justify-center px-4 py-2 border-b border-sidebar-border gap-1">
           <button
             onClick={() => {
-              setActiveTab(0)
               if (isOnAdminPage) {
                 navigate('/dashboard')
               }
@@ -423,7 +441,6 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
           </button>
           <button
             onClick={() => {
-              setActiveTab(1)
               if (!isOnAdminPage) {
                 navigate('/group-chats')
               }

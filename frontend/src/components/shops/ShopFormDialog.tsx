@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { shopService, Shop, ShopType } from '@/services/api'
+import { AvatarUploader } from '@/components/common/AvatarUploader'
 import { toast } from 'sonner'
 
 const getShopTypeLabel = (type: ShopType) => {
@@ -148,6 +149,21 @@ export function ShopFormDialog({ open, onOpenChange, shop }: ShopFormDialogProps
     },
   })
 
+  // 编辑已有店铺时，头像上传/移除后立即绑定，避免只上传未保存导致界面不显示
+  const handleLogoChange = async (url: string) => {
+    setFormData((prev) => ({ ...prev, logo: url }))
+    if (!shop?._id) return
+    try {
+      await shopService.update(shop._id, { logo: url })
+      queryClient.invalidateQueries({ queryKey: ['shops'] })
+      queryClient.invalidateQueries({ queryKey: ['shop', shop._id] })
+      toast.success('店铺头像已保存')
+    } catch (error: any) {
+      setFormData((prev) => ({ ...prev, logo: shop.logo || '' }))
+      toast.error(error?.response?.data?.message || '店铺头像保存失败')
+    }
+  }
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     const submitData = {
@@ -225,12 +241,14 @@ export function ShopFormDialog({ open, onOpenChange, shop }: ShopFormDialogProps
               </div>
               
               <div className="grid gap-2">
-                <Label htmlFor="logo">Logo URL</Label>
-                <Input
-                  id="logo"
+                <Label>店铺头像</Label>
+                <AvatarUploader
+                  scope="shop"
+                  label="店铺头像"
+                  shape="rounded"
                   value={formData.logo}
-                  onChange={(e) => setFormData({ ...formData, logo: e.target.value })}
-                  placeholder="Logo URL (可选)"
+                  onChange={handleLogoChange}
+                  autoSave={!!shop?._id}
                 />
               </div>
               

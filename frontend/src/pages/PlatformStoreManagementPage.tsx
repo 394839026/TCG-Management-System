@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
-import { ShoppingCart, Plus, Edit, Trash2, Package, Star, Coins, Shield, Sparkles, Gift, Search } from 'lucide-react'
+import { ShoppingCart, Plus, Edit, Trash2, Package, Star, Coins, Shield, Sparkles, Gift, Search, KeyRound, Ban } from 'lucide-react'
 
 // 工具函数：日期格式化
 const formatDate = (dateString?: string) => {
@@ -36,6 +36,7 @@ const getItemIcon = (itemType: string) => {
     case 'exp': return Star
     case 'badge': return Shield
     case 'title': return Gift
+    case 'invite_code': return KeyRound
     default: return Package
   }
 }
@@ -61,6 +62,7 @@ const getItemTypeText = (itemType: string) => {
     case 'digital_item': return '数字物品'
     case 'coupon': return '优惠券'
     case 'membership': return '会员资格'
+    case 'invite_code': return '注册邀请码'
     default: return '其他'
   }
 }
@@ -84,6 +86,25 @@ const getAllowedForText = (allowedFor: string) => {
   }
 }
 
+interface AdminInviteCode {
+  _id: string
+  code: string
+  status: 'unused' | 'used' | 'expired' | 'revoked'
+  createdBy?: { _id: string; username: string; email: string; uid?: string } | null
+  usedBy?: { _id: string; username: string; email: string; uid?: string } | null
+  storeItem?: { itemName: string } | null
+  expiresAt?: string | null
+  usedAt?: string | null
+  createdAt: string
+}
+
+const INVITE_STATUS_CONFIG: Record<string, { label: string; className: string }> = {
+  unused: { label: '未使用', className: 'bg-green-500/15 text-green-600 border-green-500/30' },
+  used: { label: '已使用', className: 'bg-blue-500/15 text-blue-600 border-blue-500/30' },
+  expired: { label: '已过期', className: 'bg-orange-500/15 text-orange-600 border-orange-500/30' },
+  revoked: { label: '已撤销', className: 'bg-red-500/15 text-red-600 border-red-500/30' },
+}
+
 export function PlatformStoreManagementPage() {
   const confirm = useConfirm()
   const { user } = useAuth()
@@ -94,6 +115,8 @@ export function PlatformStoreManagementPage() {
   const [editFormData, setEditFormData] = useState<Partial<PlatformStoreItem>>({})
   const [createFormData, setCreateFormData] = useState<Partial<PlatformStoreItem>>({})
   const [searchTerm, setSearchTerm] = useState('')
+  const [inviteStatusFilter, setInviteStatusFilter] = useState('all')
+  const [inviteSearch, setInviteSearch] = useState('')
 
   // 获取所有商品
   const { data: storeItemsData, isLoading } = useQuery({
@@ -110,6 +133,7 @@ export function PlatformStoreManagementPage() {
       setShowCreateDialog(false)
       setCreateFormData({})
       queryClient.invalidateQueries({ queryKey: ['platformStoreAdminItems'] })
+      queryClient.invalidateQueries({ queryKey: ['platformStoreItems'] })
     },
     onError: (error: any) => {
       toast.error(error.response?.data?.message || '创建失败')
@@ -125,6 +149,7 @@ export function PlatformStoreManagementPage() {
       setShowEditDialog(false)
       setEditFormData({})
       queryClient.invalidateQueries({ queryKey: ['platformStoreAdminItems'] })
+      queryClient.invalidateQueries({ queryKey: ['platformStoreItems'] })
     },
     onError: (error: any) => {
       toast.error(error.response?.data?.message || '更新失败')
@@ -138,11 +163,40 @@ export function PlatformStoreManagementPage() {
     onSuccess: () => {
       toast.success('删除成功！')
       queryClient.invalidateQueries({ queryKey: ['platformStoreAdminItems'] })
+      queryClient.invalidateQueries({ queryKey: ['platformStoreItems'] })
     },
     onError: (error: any) => {
       toast.error(error.response?.data?.message || '删除失败')
     },
   })
+
+  // 邀请码记录
+  const { data: inviteCodesData, isLoading: isInviteCodesLoading, refetch: refetchInviteCodes } = useQuery({
+    queryKey: ['adminInviteCodes', inviteStatusFilter, inviteSearch],
+    queryFn: () => platformStoreService.getAdminInviteCodes({
+      status: inviteStatusFilter === 'all' ? undefined : inviteStatusFilter,
+      search: inviteSearch.trim() || undefined
+    })
+  })
+
+  const revokeInviteMutation = useMutation({
+    mutationFn: (id: string) => platformStoreService.revokeInviteCode(id),
+    onSuccess: () => {
+      toast.success('邀请码已撤销')
+      refetchInviteCodes()
+      queryClient.invalidateQueries({ queryKey: ['backpack'] })
+      queryClient.invalidateQueries({ queryKey: ['backpack-count'] })
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || '撤销失败')
+    },
+  })
+
+  const handleRevokeInvite = async (code: AdminInviteCode) => {
+    if (await confirm(`确定要撤销邀请码 ${code.code} 吗？撤销后新用户将无法使用它注册。`)) {
+      revokeInviteMutation.mutate(code._id)
+    }
+  }
 
   // 处理创建
   const handleCreate = () => {
@@ -372,6 +426,118 @@ export function PlatformStoreManagementPage() {
         </div>
       )}
 
+      {/* 邀请码记录 */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <KeyRound className="w-5 h-5 text-primary" />
+                邀请码记录
+              </CardTitle>
+              <CardDescription className="mt-1">
+                用户通过兑换中心兑换「注册邀请码」后生成，每个邀请码仅供一名新用户注册使用
+              </CardDescription>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => refetchInviteCodes()}>刷新</Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+            {(['total', 'unused', 'used', 'expired', 'revoked'] as const).map(key => (
+              <div key={key} className="rounded-lg border p-3 text-center">
+                <div className="text-2xl font-bold">
+                  {key === 'total' ? (inviteCodesData?.summary?.total ?? 0) : (inviteCodesData?.summary?.[key] ?? 0)}
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">
+                  {key === 'total' ? '总数' : INVITE_STATUS_CONFIG[key].label}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                value={inviteSearch}
+                onChange={(e) => setInviteSearch(e.target.value)}
+                placeholder="搜索邀请码"
+                className="pl-9"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {(['all', 'unused', 'used', 'expired', 'revoked'] as const).map(status => (
+                <Button
+                  key={status}
+                  size="sm"
+                  variant={inviteStatusFilter === status ? 'default' : 'outline'}
+                  onClick={() => setInviteStatusFilter(status)}
+                >
+                  {status === 'all' ? '全部' : INVITE_STATUS_CONFIG[status].label}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          {isInviteCodesLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+            </div>
+          ) : (inviteCodesData?.data || []).length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-6">暂无邀请码记录</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left text-muted-foreground">
+                    <th className="py-2 pr-4 font-medium">邀请码</th>
+                    <th className="py-2 pr-4 font-medium">状态</th>
+                    <th className="py-2 pr-4 font-medium">兑换人</th>
+                    <th className="py-2 pr-4 font-medium">注册用户</th>
+                    <th className="py-2 pr-4 font-medium">有效期至</th>
+                    <th className="py-2 font-medium text-right">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(inviteCodesData?.data || []).map((code: AdminInviteCode) => (
+                    <tr key={code._id} className="border-b last:border-0">
+                      <td className="py-2 pr-4 font-mono font-medium">{code.code}</td>
+                      <td className="py-2 pr-4">
+                        <Badge variant="outline" className={INVITE_STATUS_CONFIG[code.status]?.className}>
+                          {INVITE_STATUS_CONFIG[code.status]?.label || code.status}
+                        </Badge>
+                      </td>
+                      <td className="py-2 pr-4">
+                        {code.createdBy?.username || '-'}
+                        {code.createdBy?.uid && <span className="text-muted-foreground ml-1">({code.createdBy.uid})</span>}
+                      </td>
+                      <td className="py-2 pr-4">{code.usedBy?.username || '-'}</td>
+                      <td className="py-2 pr-4 text-muted-foreground">
+                        {code.expiresAt ? formatDate(code.expiresAt) : '长期有效'}
+                      </td>
+                      <td className="py-2 text-right">
+                        {code.status === 'unused' && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleRevokeInvite(code)}
+                            disabled={revokeInviteMutation.isPending}
+                          >
+                            <Ban className="w-3.5 h-3.5 mr-1" />
+                            撤销
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* 创建商品对话框 */}
       <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
         <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -427,6 +593,7 @@ export function PlatformStoreManagementPage() {
                     <SelectItem value="digital_item">数字物品</SelectItem>
                     <SelectItem value="coupon">优惠券</SelectItem>
                     <SelectItem value="membership">会员资格</SelectItem>
+                    <SelectItem value="invite_code">注册邀请码</SelectItem>
                     <SelectItem value="other">其他</SelectItem>
                   </SelectContent>
                 </Select>

@@ -1,4 +1,5 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const { protect, authorize } = require('../middleware/auth');
 const InventoryItem = require('../models/Inventory');
@@ -255,7 +256,8 @@ router.get('/', protect, async (req, res) => {
   }
 });
 
-router.delete('/clear-all', protect, async (req, res) => {
+// 清空个人电子卡册属于高危操作，仅管理员及以上角色可用
+router.delete('/clear-all', protect, authorize('admin', 'superadmin'), async (req, res) => {
   try {
     // 存在占用中的卡牌时拒绝清空，否则取消挂单/删除卡组会凭空重建卡册记录
     const activeTrade = await TradeListing.countDocuments({
@@ -395,6 +397,9 @@ router.get('/stats', protect, async (req, res) => {
 // 避免前端先读取总数再写回造成并发更新互相覆盖。
 router.put('/:id/increment', protect, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ message: '物品不存在' });
+    }
     const quantity = Number(req.body?.quantity);
     if (!Number.isInteger(quantity) || quantity <= 0) {
       return res.status(400).json({ success: false, message: '新增数量必须为正整数' });
@@ -450,6 +455,9 @@ router.put('/:id/increment', protect, async (req, res) => {
 
 router.put('/:id', protect, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ message: '物品不存在' });
+    }
     const allowedData = filterSensitiveFields(req.body, USER_INVENTORY_ALLOWED);
 
     const inventoryItem = await InventoryItem.findById(req.params.id);

@@ -1,4 +1,5 @@
 import { Bell, Sparkles, LayoutGrid, User, LogOut, Coins, Award, Menu } from 'lucide-react'
+import { AvatarDisplay } from '@/components/common/AvatarDisplay'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useQuery } from '@tanstack/react-query'
@@ -56,7 +57,13 @@ export function Header({ title, onMenuToggle }: HeaderProps) {
 
   const handleLogout = () => {
     logout()
-    navigate('/login')
+    navigate('/login', { replace: true })
+    // 兜底：若 401 重定向或异步状态刷新弹回了原页面，强制回到登录页
+    window.setTimeout(() => {
+      if (!window.location.pathname.startsWith('/login')) {
+        window.location.replace('/login')
+      }
+    }, 300)
   }
 
   return (
@@ -87,7 +94,7 @@ export function Header({ title, onMenuToggle }: HeaderProps) {
             size="icon"
             onClick={() => setTheme(theme === 'guild' ? 'classic' : 'guild')}
             title={theme === 'guild' ? '切换到标准风格' : '切换到Q版糖果风格'}
-            className={`rounded-full transition-all ${
+            className={`h-9 w-9 sm:h-10 sm:w-10 rounded-full transition-all ${
               theme === 'guild'
                 ? 'bg-gradient-to-br from-pink-400 to-violet-500 text-white shadow-md hover:from-pink-500 hover:to-violet-600'
                 : ''
@@ -96,23 +103,29 @@ export function Header({ title, onMenuToggle }: HeaderProps) {
             {theme === 'guild' ? <Sparkles className="w-5 h-5" /> : <LayoutGrid className="w-5 h-5" />}
           </Button>
 
-          <Button 
-            variant="ghost" 
-            size="icon" 
-            className="rounded-full relative"
-            onClick={handleMessageClick}
-            title="消息中心"
-          >
-            <Bell className="w-5 h-5" />
+          {/* 角标放在按钮外层的 relative 容器内：.lucian-btn 带 overflow:hidden 实现扫光，
+              角标若渲染在 Button 内部会被裁掉右上角 */}
+          <div className="relative inline-flex">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 sm:h-10 sm:w-10 rounded-full"
+              onClick={handleMessageClick}
+              title="消息中心"
+              aria-label={totalNotifications > 0 ? `消息中心，${totalNotifications} 条未读` : '消息中心'}
+            >
+              <Bell className="w-5 h-5" />
+            </Button>
             {totalNotifications > 0 && (
-              <Badge 
-                variant="destructive" 
-                className="absolute -top-1 -right-1 h-5 w-5 p-0 text-xs flex items-center justify-center"
+              <Badge
+                variant="destructive"
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-1 -right-1 z-10 h-5 min-w-[20px] px-1 py-0 rounded-full border-2 border-background bg-red-500 text-[11px] font-bold leading-none text-white tabular-nums flex items-center justify-center whitespace-nowrap shadow-sm"
               >
                 {totalNotifications > 99 ? '99+' : totalNotifications}
               </Badge>
             )}
-          </Button>
+          </div>
 
           <div className="flex items-center gap-1 sm:gap-2 sm:pl-2 border-l">
             <div className="text-right hidden sm:block mr-4">
@@ -120,32 +133,39 @@ export function Header({ title, onMenuToggle }: HeaderProps) {
               <p className="text-xs text-muted-foreground">{user?.role || 'player'}</p>
             </div>
             
-            {/* 星币和积分显示 - 在小屏幕上简化 */}
-            <div className="flex items-center gap-1 sm:gap-2 md:gap-4 mr-1 sm:mr-2 md:mr-4">
-              <div className="hidden sm:flex items-center gap-2">
-                <Award className="w-4 h-4 text-yellow-600" />
-                <span className="font-medium text-sm">{user?.points || 0}</span>
+            {/* 积分与星币：手机端也完整显示，用紧凑尺寸避免顶栏拥挤 */}
+            <div className="flex items-center gap-2 sm:gap-2 md:gap-4 mr-1 sm:mr-2 md:mr-4">
+              <div className="flex items-center gap-1 sm:gap-2" title="积分">
+                <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-yellow-600" />
+                <span className="font-medium text-xs sm:text-sm tabular-nums">{user?.points || 0}</span>
               </div>
-              <div className="flex items-center gap-2">
-                <Coins className="w-4 h-4 text-amber-600" />
-                <span className="font-medium text-sm">{user?.coins || 0}</span>
+              <div className="flex items-center gap-1 sm:gap-2" title="星币">
+                <Coins className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600" />
+                <span className="font-medium text-xs sm:text-sm tabular-nums">{user?.coins || 0}</span>
               </div>
             </div>
             
             <Button 
               variant="ghost" 
               size="icon" 
-              className="rounded-full"
+              className="h-9 w-9 sm:h-10 sm:w-10 rounded-full p-0 overflow-hidden"
               onClick={() => navigate('/settings')}
               title="个人设置"
             >
-              <User className="w-5 h-5" />
+              <AvatarDisplay
+                src={user?.avatar}
+                alt={user?.username || '用户头像'}
+                shape="circle"
+                className="h-full w-full"
+              >
+                <User className="w-5 h-5" />
+              </AvatarDisplay>
             </Button>
             <Button
               variant="ghost"
               size="icon"
               onClick={handleLogout}
-              className="rounded-full text-red-500 hover:text-red-600 hover:bg-red-50"
+              className="h-9 w-9 sm:h-10 sm:w-10 rounded-full text-red-500 hover:text-red-600 hover:bg-red-50"
               title="退出登录"
             >
               <LogOut className="w-5 h-5" />

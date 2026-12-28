@@ -208,7 +208,8 @@ async function clearAll() {
   const storeItems = await PlatformStoreItem.insertMany([
     { itemName: '限量卡套（符文之地）', description: '官方授权卡套 60 张装', itemType: 'physical_item', isPhysical: true, currencyType: 'coins', allowedFor: 'personal', price: 1200, stock: 30, sortOrder: 1, isActive: true },
     { itemName: '500 积分礼包', description: '兑换后直接到账 500 积分', itemType: 'points', currencyType: 'coins', allowedFor: 'both', price: 800, stock: -1, sortOrder: 2, isActive: true },
-    { itemName: '卡店展示位（7 天）', description: '战队/店铺首页推荐位 7 天', itemType: 'digital_item', currencyType: 'points', allowedFor: 'both', price: 500, stock: 10, sortOrder: 3, isActive: true }
+    { itemName: '卡店展示位（7 天）', description: '战队/店铺首页推荐位 7 天', itemType: 'digital_item', currencyType: 'points', allowedFor: 'both', price: 500, stock: 10, sortOrder: 3, isActive: true },
+    { itemName: '注册邀请码', description: '兑换后获得一次性注册邀请码，可分享给新用户完成注册', itemType: 'invite_code', currencyType: 'points', allowedFor: 'personal', price: 100, stock: -1, itemQuantity: 1, sortOrder: 4, isActive: true }
   ]);
   console.log(`  已创建 ${storeItems.length} 个兑换商品`);
 

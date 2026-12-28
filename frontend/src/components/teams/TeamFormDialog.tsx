@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { teamService, Team } from '@/services/api'
+import { AvatarUploader } from '@/components/common/AvatarUploader'
 import { toast } from 'sonner'
 
 interface TeamFormDialogProps {
@@ -19,6 +20,7 @@ export function TeamFormDialog({ open, onOpenChange, team }: TeamFormDialogProps
   const [formData, setFormData] = useState({
     name: '',
     description: '',
+    logo: '',
   })
 
   useEffect(() => {
@@ -26,11 +28,13 @@ export function TeamFormDialog({ open, onOpenChange, team }: TeamFormDialogProps
       setFormData({
         name: team.name || '',
         description: team.description || '',
+        logo: team.logo || '',
       })
     } else {
       setFormData({
         name: '',
         description: '',
+        logo: '',
       })
     }
   }, [team, open])
@@ -84,6 +88,16 @@ export function TeamFormDialog({ open, onOpenChange, team }: TeamFormDialogProps
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label>战队头像</Label>
+              <AvatarUploader
+                scope="team"
+                label="战队头像"
+                shape="rounded"
+                value={formData.logo}
+                onChange={(url) => setFormData({ ...formData, logo: url })}
+              />
+            </div>
             <div className="grid gap-2">
               <Label htmlFor="name">战队名称</Label>
               <Input

@@ -135,11 +135,11 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* Profile section */}
+      {/* Profile section · Lucian #062 渐变玻璃横幅 */}
       <Card className="overflow-hidden">
-        <div className="bg-gradient-to-r from-primary/20 via-accent/10 to-primary/20 p-4 sm:p-6">
+        <div className="lucian-profile-hero p-4 sm:p-6">
           <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6">
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-2xl sm:text-3xl font-bold text-white shrink-0">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[var(--ux-grad)] flex items-center justify-center text-2xl sm:text-3xl font-bold text-white shrink-0 shadow-[0_12px_28px_-12px_var(--ux-shadow-strong)]">
               {user?.username?.charAt(0) || '玩'}
             </div>
             <div className="flex-1 min-w-0 space-y-3">
@@ -191,7 +191,7 @@ export function DashboardPage() {
                 编辑资料
               </Button>
               <Button 
-                className="flex-1 sm:flex-none bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-600 hover:to-green-600"
+                className="flex-1 sm:flex-none bg-[linear-gradient(120deg,#119C72,#1FB89A)] text-white hover:brightness-105"
                 onClick={() => checkInMutation.mutate()}
                 disabled={!canCheckIn || checkInMutation.isPending}
               >
@@ -216,7 +216,7 @@ export function DashboardPage() {
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
           {stats.map((stat) => (
             <Card key={stat.title} className="relative overflow-hidden">
-              <div className="absolute inset-0 bg-gradient-to-br from-green-500 to-emerald-500 opacity-5" />
+              <div className="absolute inset-0 bg-[var(--ux-grad)] opacity-[0.07]" />
               <CardHeader className="relative pb-2">
                 <div className="flex items-center justify-between">
                   <CardDescription>{stat.title}</CardDescription>

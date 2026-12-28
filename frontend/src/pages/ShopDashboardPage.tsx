@@ -12,6 +12,7 @@ import { BarChart as ReBarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Resp
 import { useAuth } from '@/contexts/AuthContext';
 import { useState, useEffect, useMemo } from 'react';
 import { OrderDialog } from '@/components/shops/OrderDialog';
+import { AvatarDisplay } from '@/components/common/AvatarDisplay';
 
 const getShopTypeLabel = (type: ShopType) => {
   const labels = {
@@ -240,13 +241,13 @@ export function ShopDashboardPage() {
             返回
           </Button>
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-lg bg-primary/10 flex items-center justify-center overflow-hidden">
-              {shop.logo ? (
-                <img src={shop.logo} alt={shop.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
-              ) : (
-                getShopTypeIcon(shop.type || 'physical')
-              )}
-            </div>
+            <AvatarDisplay
+              src={shop.logo}
+              alt={shop.name}
+              className="w-16 h-16 bg-primary/10"
+            >
+              {getShopTypeIcon(shop.type || 'physical')}
+            </AvatarDisplay>
             <div>
               <h1 className="text-3xl font-bold flex items-center gap-2">
                 {shop.name}

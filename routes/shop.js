@@ -12,6 +12,7 @@ const { body, validationResult } = require('express-validator');
 const path = require('path');
 const fs = require('fs');
 const { escapeRegex } = require('../utils/regex');
+const { cleanupAvatarFile } = require('../utils/avatar');
 const { parsePagination } = require('../utils/pagination');
 
 // @route   POST /api/shops
@@ -177,6 +178,7 @@ router.put('/:id', protect, abac({ resource: 'shop', actions: ['manage'] }), asy
     }
 
     // 更新字段
+    const oldLogo = shop.logo;
     if (name) shop.name = name;
     if (description !== undefined) shop.description = description;
     if (logo !== undefined) shop.logo = logo;
@@ -188,6 +190,7 @@ router.put('/:id', protect, abac({ resource: 'shop', actions: ['manage'] }), asy
     if (settings) shop.settings = { ...shop.settings, ...settings };
 
     await shop.save();
+    if (shop.logo !== oldLogo) cleanupAvatarFile(oldLogo);
 
     res.json({
       success: true,
@@ -220,6 +223,7 @@ router.delete('/:id', protect, abac({ resource: 'shop', actions: ['delete'] }), 
     );
 
     await shop.deleteOne();
+    cleanupAvatarFile(shop.logo);
 
     res.json({
       success: true,

@@ -6,7 +6,6 @@ import { Label } from '@/components/ui/label';
 import { inventoryService, InventoryItem } from '@/services/inventory';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
-import { formatCurrency } from '@/lib/utils';
 
 interface UserInventoryEditDialogProps {
   open: boolean;
@@ -80,7 +79,7 @@ export function UserInventoryEditDialog({ open, onClose, item }: UserInventoryEd
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="value">单价 ({formatCurrency(1)})</Label>
+            <Label htmlFor="value">购入价</Label>
             <Input
               id="value"
               type="number"

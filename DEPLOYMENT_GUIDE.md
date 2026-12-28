@@ -550,13 +550,15 @@ https://your-domain.com
 
 ### 6.2 API 接口验证
 
-**测试用户注册接口**：
+**测试用户注册接口**（新注册必须携带在兑换中心兑换获得的一次性邀请码）：
 
 ```bash
 curl -X POST http://your-server-ip:8000/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"username": "testuser", "email": "test@example.com", "password": "password123"}'
+  -d '{"username": "testuser", "email": "test@example.com", "password": "password123", "inviteCode": "INV-XXXX-XXXX-XXXX"}'
 ```
+
+邀请码由管理员在「智库兑换窗口管理」上架「注册邀请码」商品，用户兑换后在「我的背包」中查看并复制。未使用邀请码可在「智库兑换窗口管理 → 邀请码记录」中查询或撤销。
 
 **成功响应示例**：
 ```json

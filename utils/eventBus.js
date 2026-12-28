@@ -62,6 +62,18 @@ shared.subscribe(event => {
 function clientCount() { return clients.size; }
 
 /**
+ * 优雅关闭时主动结束所有 SSE 长连接。
+ * 否则 server.close() 会一直等待这些长连接结束，直到 30s 兜底超时被强制杀掉，
+ * 同时让 Nginx 记录 upstream prematurely closed connection。
+ */
+function closeAllClients() {
+  for (const entry of clients) {
+    try { entry.res.end(); } catch (_) { /* 连接已断开 */ }
+  }
+  clients.clear();
+}
+
+/**
  * 广播新消息给指定接收者（私聊只推参与者，群聊推全部成员）。
  * @param {string} conversationId
  * @param {{seq:number, sender:string, recipients?:string[], resource?:string}} payload
@@ -82,4 +94,4 @@ function broadcastMessage(conversationId, payload) {
   broadcast(event, targets.size ? [...targets] : null);
 }
 
-module.exports = { addClient, broadcast, broadcastMessage, clientCount };
+module.exports = { addClient, broadcast, broadcastMessage, clientCount, closeAllClients };

@@ -20,6 +20,7 @@ import {
   ChevronUp,
   Sparkles,
   Key,
+  KeyRound,
   Calendar,
   Tag
 } from 'lucide-react';
@@ -44,7 +45,7 @@ interface BackpackItem {
   itemName: string;
   itemDescription: string;
   redemptionCode: string;
-  itemType: 'physical' | 'digital' | 'coupon' | 'membership' | 'other';
+  itemType: 'physical' | 'digital' | 'coupon' | 'membership' | 'invite_code' | 'other';
   quantity: number;
   status: 'unused' | 'used' | 'expired';
   expirationDate: string | null;
@@ -60,6 +61,7 @@ const ITEM_TYPE_CONFIG = {
   digital: { label: '数字物品', icon: Gift, color: 'bg-purple-500' },
   coupon: { label: '优惠券', icon: Ticket, color: 'bg-green-500' },
   membership: { label: '会员资格', icon: CreditCard, color: 'bg-blue-500' },
+  invite_code: { label: '注册邀请码', icon: KeyRound, color: 'bg-cyan-500' },
   other: { label: '其他', icon: Sparkles, color: 'bg-gray-500' }
 };
 
@@ -69,12 +71,37 @@ const STATUS_CONFIG = {
   expired: { label: '已过期', icon: XCircle, color: 'bg-red-500', textColor: 'text-red-600', bgColor: 'bg-red-50' }
 };
 
+// 兑换码到期倒计时：沿用寄存/取件页按天+小时展示，每分钟刷新一次
+function formatExpiryCountdown(expirationDate: string | null | undefined, now: number): { text: string; urgent: boolean; expired: boolean } | null {
+  if (!expirationDate) return null;
+  const target = new Date(expirationDate).getTime();
+  if (Number.isNaN(target)) return null;
+  const diff = target - now;
+  if (diff <= 0) return { text: '已过期', urgent: true, expired: true };
+  const totalMinutes = Math.floor(diff / 60000);
+  const days = Math.floor(totalMinutes / (60 * 24));
+  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+  const minutes = totalMinutes % 60;
+  const text = days > 0
+    ? `剩余 ${days} 天 ${hours} 小时`
+    : hours > 0
+      ? `剩余 ${hours} 小时 ${minutes} 分`
+      : `剩余 ${minutes} 分钟`;
+  return { text, urgent: days <= 3, expired: false };
+}
+
 export function BackpackPage() {
   const confirm = useConfirm()
   const [activeFilter, setActiveFilter] = useState<'all' | 'unused' | 'used' | 'expired'>('all');
   const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const { data: backpackItems, isLoading, refetch } = useQuery({
     queryKey: ['backpack', activeFilter],
@@ -123,10 +150,10 @@ export function BackpackPage() {
     }
   });
 
-  const copyToClipboard = async (code: string) => {
+  const copyToClipboard = async (code: string, label = '兑换码') => {
     await navigator.clipboard.writeText(code);
     setCopiedCode(code);
-    toast.success('兑换码已复制');
+    toast.success(`${label}已复制`);
     setTimeout(() => setCopiedCode(null), 2000);
   };
 
@@ -224,8 +251,8 @@ export function BackpackPage() {
         ) : (
           <div className="space-y-4">
             {filteredItems.map(item => {
-              const typeConfig = ITEM_TYPE_CONFIG[item.itemType];
-              const statusConfig = STATUS_CONFIG[item.status];
+              const typeConfig = ITEM_TYPE_CONFIG[item.itemType] || ITEM_TYPE_CONFIG.other;
+              const statusConfig = STATUS_CONFIG[item.status] || STATUS_CONFIG.unused;
               const TypeIcon = typeConfig.icon;
               const StatusIcon = statusConfig.icon;
               const isExpanded = expandedItems.has(item._id);
@@ -269,12 +296,22 @@ export function BackpackPage() {
                             <Calendar className="w-3 h-3" />
                             获得于 {new Date(item.createdAt).toLocaleDateString()}
                           </span>
-                          {item.expirationDate && (
-                            <span className="flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
-                              到期 {new Date(item.expirationDate).toLocaleDateString()}
-                            </span>
-                          )}
+                          {item.expirationDate && (() => {
+                            const countdown = formatExpiryCountdown(item.expirationDate, now);
+                            return (
+                              <span className="flex items-center gap-1">
+                                <Clock className="w-3 h-3" />
+                                到期 {new Date(item.expirationDate).toLocaleDateString()}
+                                {countdown && (
+                                  <span className={cn('ml-1 font-medium',
+                                    countdown.expired || countdown.urgent ? 'text-red-600' : 'text-amber-600'
+                                  )}>
+                                    （{countdown.text}）
+                                  </span>
+                                )}
+                              </span>
+                            );
+                          })()}
                         </div>
                       </div>
                       
@@ -294,13 +331,31 @@ export function BackpackPage() {
                     
                     {isExpanded && (
                       <div className="mt-4 pt-4 border-t border-border space-y-4">
-                        <div className="bg-muted/50 rounded-lg p-4">
+                        {item.status === 'unused' && item.expirationDate && (() => {
+                          const countdown = formatExpiryCountdown(item.expirationDate, now);
+                          if (!countdown) return null;
+                          const codeLabel = item.itemType === 'invite_code' ? '邀请码' : '兑换码';
+                          return (
+                            <div className={cn('flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium',
+                              countdown.expired ? 'bg-red-50 text-red-700' :
+                              countdown.urgent ? 'bg-amber-50 text-amber-700' : 'bg-muted/60 text-muted-foreground'
+                            )}>
+                              <Clock className="w-3.5 h-3.5 shrink-0" />
+                              <span>{countdown.expired
+                                ? `${codeLabel}已过期（${new Date(item.expirationDate).toLocaleDateString()}）`
+                                : `${codeLabel}${countdown.text}到期（${new Date(item.expirationDate).toLocaleDateString()}）`}</span>
+                            </div>
+                          );
+                        })()}
+                        <div className={`lucian-code-box rounded-xl p-4 ${item.itemType === 'invite_code' ? 'is-invite' : ''}`}>
                           <div className="flex items-center justify-between mb-2">
-                            <span className="text-sm font-medium text-foreground">兑换码</span>
+                            <span className="text-sm font-medium text-foreground">
+                              {item.itemType === 'invite_code' ? '邀请码（分享给新用户注册使用）' : '兑换码'}
+                            </span>
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => copyToClipboard(item.redemptionCode)}
+                              onClick={() => copyToClipboard(item.redemptionCode, item.itemType === 'invite_code' ? '邀请码' : '兑换码')}
                               className="gap-1"
                             >
                               {copiedCode === item.redemptionCode ? (
@@ -348,7 +403,7 @@ export function BackpackPage() {
                         )}
                         
                         <div className="flex flex-wrap gap-2">
-                          {item.status === 'unused' && (
+                          {item.status === 'unused' && item.itemType !== 'invite_code' && (
                             <>
                               <Button
                                 onClick={() => handleUseItem(item._id)}

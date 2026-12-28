@@ -18,6 +18,7 @@ import { authService, User } from '@/services/auth'
 import { toast } from 'sonner'
 import { Package, Search, Plus, Trash2, ArrowLeft, Boxes, Edit, Users, UserPlus, UserX, LayoutDashboard, MoveUpRight, ShoppingCart, Clock, CheckCircle, XCircle, Eye, MessageCircle, Briefcase, Upload, FileText, Download, RefreshCw, Undo2 } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
+import { AvatarUploader } from '@/components/common/AvatarUploader'
 import { SigningManagementDialog } from '@/components/teams/SigningManagementDialog'
 import { SignTeamDialog } from '@/components/shops/SignTeamDialog'
 
@@ -546,6 +547,7 @@ export function ShopManagementPage() {
     mutationFn: (data: any) => shopService.update(shopId!, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['shop', shopId] })
+      queryClient.invalidateQueries({ queryKey: ['shops'] })
       toast.success('店铺信息更新成功')
       setEditShopDialogOpen(false)
     },
@@ -748,6 +750,20 @@ export function ShopManagementPage() {
       return
     }
     addEmployeeMutation.mutate({ email: newEmployeeEmail, role: newEmployeeRole })
+  }
+
+  // 店铺头像上传/移除后即时保存，避免只上传未提交导致店铺页不显示
+  const handleEditLogoChange = async (url: string) => {
+    setEditShopForm((prev) => ({ ...prev, logo: url }))
+    try {
+      await shopService.update(shopId!, { logo: url })
+      queryClient.invalidateQueries({ queryKey: ['shop', shopId] })
+      queryClient.invalidateQueries({ queryKey: ['shops'] })
+      toast.success('店铺头像已保存')
+    } catch (error: any) {
+      setEditShopForm((prev) => ({ ...prev, logo: shop?.logo || '' }))
+      toast.error(error?.response?.data?.message || '店铺头像保存失败')
+    }
   }
 
   const handleEditShop = () => {
@@ -2521,11 +2537,14 @@ export function ShopManagementPage() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">Logo 地址</label>
-              <Input
-                placeholder="请输入 Logo 图片地址"
+              <label className="text-sm font-medium">店铺头像</label>
+              <AvatarUploader
+                scope="shop"
+                label="店铺头像"
+                shape="rounded"
                 value={editShopForm.logo}
-                onChange={(e) => setEditShopForm({ ...editShopForm, logo: e.target.value })}
+                onChange={handleEditLogoChange}
+                autoSave
               />
             </div>
 

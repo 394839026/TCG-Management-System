@@ -158,6 +158,11 @@ export const teamService = {
     return response.data
   },
 
+  getMyJoinRequests: async () => {
+    const response = await apiClient.get('/teams/my-join-requests')
+    return response.data
+  },
+
   handleJoinRequest: async (teamId: string, requestId: string, action: 'approve' | 'reject') => {
     const response = await apiClient.put(`/teams/${teamId}/members/requests/${requestId}`, { action })
     return response.data
@@ -1634,6 +1639,166 @@ export const productReleaseService = {
   },
 }
 
+// ===== 新品预定接龙 =====
+export interface PreorderTier {
+  label: string
+  deadline: string
+  capacity: number
+  minLevel: number
+  rewardPoints: number
+  rewardCoins: number
+  costPoints?: number
+  costCoins?: number
+  maxPerUser?: number
+  note?: string
+  usedCount?: number
+  remaining?: number | null
+}
+
+export interface PreorderSpecialRules {
+  maxTotalPerUser: number
+  allowCancel: boolean
+}
+
+export interface PreorderEntry {
+  _id: string
+  campaign: string | { _id: string; title: string; productName: string; type?: 'normal' | 'special'; specialRules?: PreorderSpecialRules; imageUrl?: string; releaseDate?: string; status?: string; createdBy?: string }
+  user: string | { _id: string; username: string; avatar?: string; level?: number }
+  tierIndex: number
+  serialNo: number
+  quantity?: number
+  rewardSnapshot?: {
+    points: number
+    coins: number
+    minLevel: number
+    tierLabel: string
+    deadline?: string
+  }
+  costSnapshot?: { points: number; coins: number }
+  paid?: { points: number; coins: number }
+  refunded?: { points: number; coins: number }
+  status: 'pending' | 'fulfilled' | 'rejected' | 'cancelled'
+  granted?: { points: number; coins: number }
+  fulfilledAt?: string
+  rejectReason?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PreorderCampaign {
+  _id: string
+  title: string
+  productName: string
+  type?: 'normal' | 'special'
+  specialRules?: PreorderSpecialRules
+  gameType?: string
+  description?: string
+  imageUrl?: string
+  releaseDate?: string | null
+  linkedRelease?: string | null
+  status: 'draft' | 'active' | 'closed' | 'cancelled'
+  tiers: PreorderTier[]
+  activeTier?: (PreorderTier & { index: number }) | null
+  myEntries?: PreorderEntry[]
+  stats?: { totalJoined: number; totalPeople?: number }
+  myEntry?: PreorderEntry | null
+  entries?: PreorderEntry[]
+  serialCounter?: number
+  createdBy?: string | { _id: string; username: string; avatar?: string }
+  createdAt: string
+  updatedAt: string
+}
+
+export const preorderService = {
+  getCampaigns: async (params?: { status?: string; keyword?: string; mine?: string; type?: string }) => {
+    const response = await apiClient.get('/preorders', { params })
+    return response.data as { success: boolean; count: number; data: PreorderCampaign[] }
+  },
+
+  getCampaign: async (id: string) => {
+    const response = await apiClient.get(`/preorders/${id}`)
+    return response.data as { success: boolean; data: PreorderCampaign }
+  },
+
+  getEntries: async (id: string) => {
+    const response = await apiClient.get(`/preorders/${id}/entries`)
+    return response.data as { success: boolean; count: number; data: PreorderEntry[] }
+  },
+
+  getMyPending: async () => {
+    const response = await apiClient.get('/preorders/my-pending')
+    return response.data as { success: boolean; count: number; data: PreorderEntry[] }
+  },
+
+  getPendingEntries: async () => {
+    const response = await apiClient.get('/preorders/pending-entries')
+    return response.data as { success: boolean; count: number; data: PreorderEntry[] }
+  },
+
+  createCampaign: async (data: {
+    title: string
+    productName: string
+    type?: 'normal' | 'special'
+    specialRules?: PreorderSpecialRules
+    gameType?: string
+    description?: string
+    imageUrl?: string
+    releaseDate?: string | null
+    linkedRelease?: string | null
+    status?: string
+    tiers: PreorderTier[]
+  }) => {
+    const response = await apiClient.post('/preorders', data)
+    return response.data as { success: boolean; message: string; data: PreorderCampaign }
+  },
+
+  updateCampaign: async (id: string, data: Partial<{
+    title: string
+    productName: string
+    type: 'normal' | 'special'
+    specialRules: PreorderSpecialRules
+    gameType: string
+    description: string
+    imageUrl: string
+    releaseDate: string | null
+    status: string
+    tiers: PreorderTier[]
+  }>) => {
+    const response = await apiClient.put(`/preorders/${id}`, data)
+    return response.data as { success: boolean; message: string; data: PreorderCampaign }
+  },
+
+  deleteCampaign: async (id: string) => {
+    const response = await apiClient.delete(`/preorders/${id}`)
+    return response.data as { success: boolean; message: string }
+  },
+
+  join: async (id: string, quantity = 1, tierIndex?: number) => {
+    const response = await apiClient.post(`/preorders/${id}/join`, { quantity, ...(tierIndex !== undefined ? { tierIndex } : {}) })
+    return response.data as { success: boolean; message: string; data: PreorderEntry }
+  },
+
+  changeQuantity: async (id: string, quantity: number, entryId?: string) => {
+    const response = await apiClient.post(`/preorders/${id}/quantity`, { quantity, ...(entryId ? { entryId } : {}) })
+    return response.data as { success: boolean; message: string; data: PreorderEntry }
+  },
+
+  leave: async (id: string, entryId?: string) => {
+    const response = await apiClient.post(`/preorders/${id}/leave`, entryId ? { entryId } : {})
+    return response.data as { success: boolean; message: string }
+  },
+
+  fulfill: async (entryId: string, data: {
+    action: 'approve' | 'reject'
+    points?: number
+    coins?: number
+    reason?: string
+  }) => {
+    const response = await apiClient.post(`/preorders/entries/${entryId}/fulfill`, data)
+    return response.data as { success: boolean; message: string; data: PreorderEntry }
+  },
+}
+
 export interface OrderItem {
   shopInventoryItem: string | {
     _id: string
@@ -2230,7 +2395,7 @@ export interface PlatformStoreItem {
   _id: string
   itemName: string
   description?: string
-  itemType: 'inventory_item' | 'points' | 'exp' | 'badge' | 'title' | 'physical_item' | 'digital_item' | 'coupon' | 'membership' | 'other'
+  itemType: 'inventory_item' | 'points' | 'exp' | 'badge' | 'title' | 'physical_item' | 'digital_item' | 'coupon' | 'membership' | 'invite_code' | 'other'
   currencyType: 'points' | 'coins'
   price: number
   inventoryItem?: any
@@ -2324,6 +2489,18 @@ export const platformStoreService = {
   // 删除商店物品
   deleteStoreItem: async (id: string) => {
     const response = await apiClient.delete(`/platform-store/${id}`)
+    return response.data
+  },
+
+  // 获取邀请码列表与统计（管理员）
+  getAdminInviteCodes: async (params?: { status?: string; search?: string }) => {
+    const response = await apiClient.get('/platform-store/admin/invite-codes', { params })
+    return response.data
+  },
+
+  // 撤销未使用的邀请码（管理员）
+  revokeInviteCode: async (id: string) => {
+    const response = await apiClient.post(`/platform-store/admin/invite-codes/${id}/revoke`)
     return response.data
   },
 }
@@ -2910,5 +3087,307 @@ export const consignmentService = {
   cancel: async (id: string) => {
     const response = await apiClient.post(`/consignments/${id}/cancel`)
     return response.data as { success: boolean; message: string; data: Consignment }
+  },
+}
+
+export interface TournamentRegistration {
+  _id: string
+  tournament: string
+  user: string | TournamentCandidate
+  status: 'active' | 'cancelled'
+  note: string
+  registeredAt: string
+  rewarded?: boolean
+}
+
+export interface Tournament {
+  _id: string
+  title: string
+  game: string
+  description: string
+  eventDate: string | null
+  registrationDeadline: string | null
+  capacity: number
+  minLevel: number
+  status: 'active' | 'closed'
+  createdBy?: string
+  createdAt: string
+  updatedAt: string
+  stats?: { count: number; points: number; coins: number; exp: number; registrationCount?: number }
+  registration?: {
+    deadline: string | null
+    capacity: number
+    minLevel: number
+    usedCount: number
+    remaining: number | null
+    open: boolean
+    reason: string
+  }
+  myRegistration?: TournamentRegistration | null
+}
+
+export interface OfficialAccount {
+  game: string
+  officialId: string
+  officialNickname: string
+}
+
+export interface TournamentCandidate {
+  _id: string
+  username: string
+  email?: string
+  avatar?: string
+  level: number
+  points: number
+  coins: number
+  officialAccounts?: OfficialAccount[]
+  officialId?: string
+  officialNickname?: string
+}
+
+export interface TournamentGrantItem {
+  userId: string
+  tierLabel?: string
+  rank?: number | null
+  points?: number
+  coins?: number
+  exp?: number
+  otherReward?: string
+  note?: string
+}
+
+export interface TournamentRewardRecord {
+  _id: string
+  tournament: string | Tournament
+  user: string | TournamentCandidate
+  batchId: string
+  tierLabel: string
+  rank: number | null
+  points: number
+  coins: number
+  exp: number
+  otherReward: string
+  note: string
+  grantedAt: string
+}
+
+export const tournamentService = {
+  getTournaments: async () => {
+    const response = await apiClient.get('/tournaments')
+    return response.data as { success: boolean; data: Tournament[] }
+  },
+
+  createTournament: async (data: {
+    title: string
+    game?: string
+    description?: string
+    eventDate?: string | null
+    registrationDeadline?: string | null
+    capacity?: number
+    minLevel?: number
+    status?: 'active' | 'closed'
+  }) => {
+    const response = await apiClient.post('/tournaments', data)
+    return response.data as { success: boolean; message: string; data: Tournament }
+  },
+
+  updateTournament: async (id: string, data: Partial<{
+    title: string
+    game: string
+    description: string
+    eventDate: string | null
+    registrationDeadline: string | null
+    capacity: number
+    minLevel: number
+    status: 'active' | 'closed'
+  }>) => {
+    const response = await apiClient.put(`/tournaments/${id}`, data)
+    return response.data as { success: boolean; message: string; data: Tournament }
+  },
+
+  deleteTournament: async (id: string) => {
+    const response = await apiClient.delete(`/tournaments/${id}`)
+    return response.data as { success: boolean; message: string }
+  },
+
+  getCandidates: async (q = '', game = '') => {
+    const response = await apiClient.get('/tournaments/candidates', { params: { q, game } })
+    return response.data as { success: boolean; data: TournamentCandidate[] }
+  },
+
+  resolveUsers: async (names: string[], game = '') => {
+    const response = await apiClient.post('/tournaments/resolve', { names, game })
+    return response.data as {
+      success: boolean
+      data: { matches: { query: string; user: TournamentCandidate }[]; missing: string[] }
+    }
+  },
+
+  getRegistrations: async (id: string) => {
+    const response = await apiClient.get(`/tournaments/${id}/registrations`)
+    return response.data as { success: boolean; count: number; data: TournamentRegistration[] }
+  },
+
+  register: async (id: string, note = '') => {
+    const response = await apiClient.post(`/tournaments/${id}/register`, { note })
+    return response.data as { success: boolean; message: string; data: TournamentRegistration }
+  },
+
+  importRegistrations: async (id: string, names: string[]) => {
+    const response = await apiClient.post(`/tournaments/${id}/registrations/import`, { names })
+    return response.data as {
+      success: boolean
+      message: string
+      data: {
+        added: string[]
+        reactivated: string[]
+        skipped: string[]
+        unmatched: string[]
+        totalActive: number
+      }
+    }
+  },
+
+  unregister: async (id: string) => {
+    const response = await apiClient.post(`/tournaments/${id}/unregister`)
+    return response.data as { success: boolean; message: string }
+  },
+
+  getRewards: async (id: string) => {
+    const response = await apiClient.get(`/tournaments/${id}/rewards`)
+    return response.data as { success: boolean; data: TournamentRewardRecord[] }
+  },
+
+  grantRewards: async (id: string, batchId: string, items: TournamentGrantItem[]) => {
+    const response = await apiClient.post(`/tournaments/${id}/grant`, { batchId, items })
+    return response.data as {
+      success: boolean
+      message: string
+      data: { count: number; totalPoints: number; totalCoins: number; totalExp: number }
+    }
+  },
+
+  getMyRewards: async () => {
+    const response = await apiClient.get('/tournaments/my-rewards')
+    return response.data as {
+      success: boolean
+      data: TournamentRewardRecord[]
+      stats: { totalCount: number; totalPoints: number; totalCoins: number; totalExp: number; unreadCount: number }
+      lastViewAt: string | null
+    }
+  },
+
+  markRead: async () => {
+    const response = await apiClient.post('/tournaments/my-rewards/read')
+    return response.data as { success: boolean; message: string }
+  },
+}
+
+export type AvatarScope = 'user' | 'shop' | 'team'
+
+export const avatarService = {
+  // 上传头像：服务端统一压缩裁切为 256x256 WebP，返回可访问 URL
+  upload: async (file: File, scope: AvatarScope = 'user'): Promise<{
+    success: boolean
+    message: string
+    data: { url: string; scope: AvatarScope; width: number; height: number; size: number }
+  }> => {
+    const formData = new FormData()
+    formData.append('avatar', file)
+    formData.append('scope', scope)
+    const response = await apiClient.post('/avatars/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    return response.data
+  },
+}
+
+// ==================== 意见反馈 / 举报 / Bug / 建议 ====================
+export type FeedbackCategory = 'report' | 'bug' | 'suggestion' | 'other'
+export type FeedbackStatus = 'pending' | 'processing' | 'resolved' | 'rejected'
+export type FeedbackTargetType = 'user' | 'shop' | 'team' | 'listing' | 'order' | 'message' | 'other'
+
+export interface FeedbackItem {
+  id: string
+  user: { id: string; username: string; avatar?: string; level?: number } | string
+  category: FeedbackCategory
+  title: string
+  content: string
+  targetType?: FeedbackTargetType
+  targetId?: string
+  targetName?: string
+  pageUrl?: string
+  contact?: string
+  status: FeedbackStatus
+  adminReply?: string
+  handledBy?: { id: string; username: string } | string | null
+  handledAt?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface FeedbackSubmitPayload {
+  category: FeedbackCategory
+  title: string
+  content: string
+  targetType?: FeedbackTargetType
+  targetId?: string
+  targetName?: string
+  pageUrl?: string
+  contact?: string
+}
+
+export interface FeedbackAdminStats {
+  total: number
+  pending: number
+  processing: number
+  resolved: number
+  rejected: number
+  byCategory: Record<FeedbackCategory, number>
+}
+
+export const feedbackService = {
+  submit: async (payload: FeedbackSubmitPayload) => {
+    const response = await apiClient.post('/feedback', payload)
+    return response.data as { success: boolean; message: string; data: FeedbackItem }
+  },
+
+  getMine: async (params?: { category?: FeedbackCategory | ''; page?: number; limit?: number }) => {
+    const response = await apiClient.get('/feedback/mine', { params })
+    return response.data as {
+      success: boolean
+      data: FeedbackItem[]
+      total: number
+      page: number
+      limit: number
+    }
+  },
+
+  getAdminList: async (params?: {
+    category?: FeedbackCategory | ''
+    status?: FeedbackStatus | ''
+    q?: string
+    page?: number
+    limit?: number
+  }) => {
+    const response = await apiClient.get('/feedback/admin', { params })
+    return response.data as {
+      success: boolean
+      data: FeedbackItem[]
+      total: number
+      page: number
+      limit: number
+      stats: FeedbackAdminStats
+    }
+  },
+
+  update: async (id: string, payload: { status?: FeedbackStatus; adminReply?: string }) => {
+    const response = await apiClient.patch(`/feedback/admin/${id}`, payload)
+    return response.data as { success: boolean; message: string; data: FeedbackItem }
+  },
+
+  remove: async (id: string) => {
+    const response = await apiClient.delete(`/feedback/admin/${id}`)
+    return response.data as { success: boolean; message: string }
   },
 }

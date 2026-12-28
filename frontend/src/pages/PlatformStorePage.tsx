@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
-import { ShoppingCart, Gift, Star, Sparkles, Coins, Timer, Package, Users } from 'lucide-react'
+import { ShoppingCart, Gift, Star, Sparkles, Coins, Timer, Package, Users, KeyRound } from 'lucide-react'
 
 // 工具函数：日期格式化
 const formatDate = (dateString?: string) => {
@@ -35,6 +35,7 @@ const getItemIcon = (itemType: string) => {
     case 'exp': return Star
     case 'badge': return Star
     case 'title': return Gift
+    case 'invite_code': return KeyRound
     default: return Package
   }
 }
@@ -56,6 +57,11 @@ const getItemTypeText = (itemType: string) => {
     case 'exp': return '经验'
     case 'badge': return '徽章'
     case 'title': return '称号'
+    case 'invite_code': return '注册邀请码'
+    case 'physical_item': return '实物物品'
+    case 'digital_item': return '数字物品'
+    case 'coupon': return '优惠券'
+    case 'membership': return '会员资格'
     default: return '其他'
   }
 }
@@ -93,6 +99,11 @@ export function PlatformStorePage() {
   const { data: storeItemsData, isLoading: isItemsLoading } = useQuery({
     queryKey: ['platformStoreItems'],
     queryFn: platformStoreService.getStoreItems,
+    // 后台修改商品/价格/库存后，进入页面或切回窗口立即拉取最新数据，
+    // 避免被全局 5 分钟 staleTime 挡住（SSE 在线时还会实时失效）
+    staleTime: 0,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
   })
 
   // 获取我的兑换记录
@@ -134,10 +145,17 @@ export function PlatformStorePage() {
     mutationFn: ({ id, quantity }: { id: string; quantity: number }) =>
       platformStoreService.redeemStoreItem(id, quantity),
     onSuccess: (response) => {
-      toast.success('兑换成功！')
+      const codes: string[] = response?.data?.inviteCodes || []
+      if (codes.length) {
+        toast.success(`兑换成功！邀请码已存入背包：${codes.join('、')}`, { duration: 8000 })
+      } else {
+        toast.success('兑换成功！')
+      }
       setShowDetailDialog(false)
       queryClient.invalidateQueries({ queryKey: ['platformStoreItems'] })
       queryClient.invalidateQueries({ queryKey: ['platformStoreRedemptions'] })
+      queryClient.invalidateQueries({ queryKey: ['backpack'] })
+      queryClient.invalidateQueries({ queryKey: ['backpack-count'] })
       
       // 更新用户星币/积分，确保安全地处理响应数据
       if (response?.success && response?.data?.user && user && setUser) {
@@ -306,7 +324,7 @@ export function PlatformStorePage() {
                 return (
                   <Card
                     key={item._id}
-                    className={`overflow-hidden transition-all hover:shadow-lg ${isOutOfStock ? 'opacity-60' : ''}`}
+                    className={`lucian-choice-card overflow-hidden ${item.itemType === 'invite_code' ? 'ring-1 ring-[var(--ux-accent)]/40' : ''} ${isOutOfStock ? 'opacity-60' : ''}`}
                   >
                     {item.image && (
                       <div className="h-40 bg-cover bg-center" style={{ backgroundImage: `url(${item.image})` }} />

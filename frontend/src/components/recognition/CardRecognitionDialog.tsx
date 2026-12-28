@@ -33,6 +33,36 @@ const GAME_LABELS: Record<string, string> = {
 }
 
 /**
+ * 上传前压缩超大图片：最长边限制在 1920px、JPEG 0.86。
+ * 低带宽下减少上传体积，也降低服务端 sharp 解码耗时；小图/已是 JPEG 的小文件原样上传。
+ */
+async function compressImage(file: File, maxSide = 1920, quality = 0.86): Promise<File> {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') return file
+  try {
+    const bitmap = await createImageBitmap(file)
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
+    if (scale >= 1 && file.size <= 1.5 * 1024 * 1024) {
+      bitmap.close?.()
+      return file
+    }
+    const width = Math.max(1, Math.round(bitmap.width * scale))
+    const height = Math.max(1, Math.round(bitmap.height * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) { bitmap.close?.(); return file }
+    ctx.drawImage(bitmap, 0, 0, width, height)
+    bitmap.close?.()
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
+    if (!blob || blob.size >= file.size) return file
+    return new File([blob], `${file.name.replace(/\.[^.]+$/, '')}.jpg`, { type: 'image/jpeg' })
+  } catch {
+    return file
+  }
+}
+
+/**
  * 通用卡牌图片识别弹窗，四个场景共用：
  * 上传/预览 → 识别（OCR+图像比对）→ 候选列表 → 选中确认。
  */
@@ -40,25 +70,35 @@ export function CardRecognitionDialog({
   open,
   onOpenChange,
   title = '识别卡牌',
-  description = '上传卡牌图片或截图，自动识别是哪张卡',
+  description = '上传卡牌图片或截图，自动识别是哪张卡（图像先出候选，必要时 OCR 精修）',
   confirmText = '确认选择',
   multiSelect = false,
   gameType,
   onConfirm
 }: CardRecognitionDialogProps) {
   const fileRef = useRef<HTMLInputElement>(null)
+  const refineTokenRef = useRef(0)
+  const selectedRef = useRef<Set<number>>(new Set())
   const [selectedGame, setSelectedGame] = useState(gameType || '')
   const [preview, setPreview] = useState('')
   const [candidates, setCandidates] = useState<RecognizedCandidate[]>([])
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [recognizing, setRecognizing] = useState(false)
+  const [refining, setRefining] = useState(false)
   const [ocrText, setOcrText] = useState('')
 
+  const resetSelection = () => {
+    selectedRef.current = new Set()
+    setSelected(new Set())
+  }
+
   const reset = () => {
+    refineTokenRef.current++
     setPreview('')
     setCandidates([])
-    setSelected(new Set())
+    resetSelection()
     setOcrText('')
+    setRefining(false)
     if (fileRef.current) fileRef.current.value = ''
   }
 
@@ -69,9 +109,11 @@ export function CardRecognitionDialog({
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    refineTokenRef.current++
     setCandidates([])
-    setSelected(new Set())
+    resetSelection()
     setOcrText('')
+    setRefining(false)
     if (!file) { setPreview(''); return }
     if (!file.type.startsWith('image/')) { toast.error('请选择图片文件'); return }
     const reader = new FileReader()
@@ -79,38 +121,67 @@ export function CardRecognitionDialog({
     reader.readAsDataURL(file)
   }
 
+  /** 后台用完整 OCR 精修 provisional 候选；用户已点选时保留用户选择不覆盖 */
+  const refineCandidates = async (file: File, game: string | undefined, token: number) => {
+    try {
+      const full = await recognitionService.identify(file, { topN: multiSelect ? 20 : 8, gameType: game })
+      if (refineTokenRef.current !== token) return
+      setRefining(false)
+      if (full.candidates.length) {
+        setOcrText(full.meta?.ocrText || '')
+        if (selectedRef.current.size === 0) setCandidates(full.candidates)
+      }
+    } catch {
+      if (refineTokenRef.current === token) setRefining(false)
+    }
+  }
+
   const runIdentify = async () => {
     const file = fileRef.current?.files?.[0]
     if (!file) { toast.error('请先上传卡牌图片'); return }
+    const token = ++refineTokenRef.current
     setRecognizing(true)
+    setRefining(false)
     setCandidates([])
-    setSelected(new Set())
+    resetSelection()
+    setOcrText('')
     try {
-      const result = await recognitionService.identify(file, { topN: multiSelect ? 20 : 8, gameType: selectedGame || gameType || undefined })
+      const prepared = await compressImage(file)
+      const game = selectedGame || gameType || undefined
+      // fast=1：图像 ≥0.85 立即返回候选（约 0.3~0.7s），中等置信时后台再 OCR 精修；不确定时自动全量 OCR
+      const useFast = !multiSelect
+      const result = await recognitionService.identify(prepared, {
+        topN: multiSelect ? 20 : 8,
+        gameType: game,
+        fast: useFast,
+      })
+      if (refineTokenRef.current !== token) return
       setCandidates(result.candidates)
       setOcrText(result.meta?.ocrText || '')
       if (!result.candidates.length) {
         toast.warning('未能识别到卡牌，请尝试更清晰的卡图')
+      } else if (useFast && result.meta?.provisional) {
+        setRefining(true)
+        refineCandidates(prepared, game, token)
       }
     } catch (err: any) {
       toast.error(err?.response?.data?.message || err?.message || '识别失败，请重试')
     } finally {
-      setRecognizing(false)
+      if (refineTokenRef.current === token) setRecognizing(false)
     }
   }
 
   const toggleSelect = (index: number) => {
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (multiSelect) {
-        if (next.has(index)) next.delete(index)
-        else next.add(index)
-      } else {
-        next.clear()
-        next.add(index)
-      }
-      return next
-    })
+    const next = new Set(selectedRef.current)
+    if (multiSelect) {
+      if (next.has(index)) next.delete(index)
+      else next.add(index)
+    } else {
+      next.clear()
+      next.add(index)
+    }
+    selectedRef.current = next
+    setSelected(next)
   }
 
   const handleConfirm = () => {
@@ -170,7 +241,7 @@ export function CardRecognitionDialog({
                 识别范围
                 <select
                   value={selectedGame}
-                  onChange={(e) => { setSelectedGame(e.target.value); setCandidates([]); setSelected(new Set()) }}
+                  onChange={(e) => { setSelectedGame(e.target.value); refineTokenRef.current++; setRefining(false); setCandidates([]); resetSelection() }}
                   className="flex-1 h-9 rounded-md border border-input bg-background px-2 text-sm"
                 >
                   <option value="">自动识别（全部 IP）</option>
@@ -212,6 +283,12 @@ export function CardRecognitionDialog({
                 <span className="text-xs text-muted-foreground">{deduped.length} 张候选</span>
               )}
             </div>
+            {refining && (
+              <div className="flex items-center gap-1.5 rounded-md border border-sky-300/60 bg-sky-50 px-2.5 py-1.5 text-xs text-sky-700 dark:border-sky-700 dark:bg-sky-950/40 dark:text-sky-300">
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                已先返回图像候选，正在用 OCR 精准确认…
+              </div>
+            )}
             {deduped.length === 0 ? (
               <div className="border rounded-lg min-h-[220px] flex items-center justify-center text-sm text-muted-foreground">
                 {recognizing ? '正在识别，请稍候…' : '识别结果将显示在这里'}

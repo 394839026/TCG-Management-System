@@ -1,9 +1,10 @@
-// 实时同步 hook —— 订阅后端 SSE 事件，在后台删除数据后精准失效前端缓存。
+// 实时同步 hook —— 订阅后端 SSE 事件，在后台增删改数据后精准失效前端缓存。
 // 使用 fetch 流式读取而非 EventSource，以便携带 Authorization header 通过鉴权。
 
 import { useEffect, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/contexts/AuthContext'
+import { registerRealtimeDisconnect } from '@/lib/realtimeControl'
 
 /**
  * 全局 SSE 连接状态：由唯一的 useRealtimeSync 连接维护。
@@ -52,11 +53,13 @@ const RESOURCE_QUERY_KEYS: Record<string, string[][]> = {
   inventory: [['inventory'], ['inventory-templates'], ['inventoryTemplates'], ['inventoryStats'], ['deckUsage'], ['tradeUsage'], ['cardPool'], ['userInventory']],
   music: [['musicList'], ['adminMusicList']],
   platformStoreItem: [['platformStoreItems'], ['platformStoreAdminItems'], ['platformStoreRedemptions'], ['teamStoreRedemptions']],
+  platformStoreInviteCode: [['adminInviteCodes'], ['backpack'], ['backpack-count']],
   deck: [['decks'], ['deck'], ['myDecks'], ['deckUsage']],
+  feedback: [['feedbackMine'], ['feedbackAdminList']],
 }
 
 interface RealtimeEvent {
-  type: 'delete' | 'message' | 'connected' | 'ping' | 'heartbeat'
+  type: 'delete' | 'sync' | 'message' | 'connected' | 'ping' | 'heartbeat'
   resource?: string
   id?: string
   conversationId?: string
@@ -166,7 +169,7 @@ export function useRealtimeSync() {
               event.type === 'heartbeat'
             ) continue
 
-            if (event.type === 'delete' && event.resource) {
+            if ((event.type === 'delete' || event.type === 'sync') && event.resource) {
               const keys = RESOURCE_QUERY_KEYS[event.resource]
               if (keys) {
                 keys.forEach(key => queryClient.invalidateQueries({ queryKey: key }))
@@ -226,12 +229,19 @@ export function useRealtimeSync() {
       void connect()
     }
     document.addEventListener('visibilitychange', handleVisibilityChange)
+    registerRealtimeDisconnect(() => {
+      stopped = true
+      clearReconnectTimer()
+      abortController?.abort()
+      publishStatus('offline')
+    })
 
     void connect()
 
     return () => {
       stopped = true
       publishStatus('offline')
+      registerRealtimeDisconnect(null)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       clearReconnectTimer()
       abortController?.abort()
