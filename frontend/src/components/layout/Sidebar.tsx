@@ -77,12 +77,19 @@ const navigationGroups = [
   },
   {
     id: 'social',
-    label: '社交与交易',
+    label: '社交',
     icon: UsersRound,
     items: [
       { name: '好友系统', href: '/friends', icon: Users2 },
       { name: '消息中心', href: '/messages', icon: MessageCircle },
       { name: '战队', href: '/teams', icon: Users },
+    ],
+  },
+  {
+    id: 'trade',
+    label: '交易',
+    icon: ShoppingCart,
+    items: [
       { name: '店铺列表', href: '/shops', icon: Store },
       { name: '星网订单', href: '/marketplace', icon: Repeat },
       { name: '我的订单与收藏', href: '/favorites', icon: Heart },
@@ -126,6 +133,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     cards: true,
     social: true,
+    trade: true,
     system: false,
   })
 
