@@ -21,6 +21,7 @@ import { formatCurrency } from '@/lib/utils'
 import { AvatarUploader } from '@/components/common/AvatarUploader'
 import { SigningManagementDialog } from '@/components/teams/SigningManagementDialog'
 import { SignTeamDialog } from '@/components/shops/SignTeamDialog'
+import { ProxiedCardImage } from '@/components/ProxiedCardImage'
 
 interface ShopInventoryItem {
   _id: string
@@ -936,9 +937,19 @@ export function ShopManagementPage() {
                   <CardHeader className="pb-2">
                     <div className="flex items-start justify-between">
                       <div className="flex items-start gap-3">
-                        <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center">
-                          <Package className="w-6 h-6 text-primary" />
-                        </div>
+                        {item.template?.images?.[0] ? (
+                          <div className="w-12 h-16 shrink-0 rounded-md border bg-muted/30 overflow-hidden">
+                            <ProxiedCardImage
+                              src={item.template.images[0]}
+                              alt={item.template?.itemName || '卡牌图片'}
+                              wrapperClassName="w-full h-full"
+                            />
+                          </div>
+                        ) : (
+                          <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center">
+                            <Package className="w-6 h-6 text-primary" />
+                          </div>
+                        )}
                         <div>
                           <CardTitle className="text-lg flex items-center gap-2">
                             {item.template?.itemName}
@@ -1276,9 +1287,19 @@ export function ShopManagementPage() {
                               <CardContent className="p-4">
                                 <div className="flex items-center justify-between">
                                   <div className="flex items-center gap-4">
-                                    <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                                      <Package className="w-5 h-5 text-primary" />
-                                    </div>
+                                    {item.inventoryItem?.template?.images?.[0] ? (
+                                      <div className="w-10 h-14 shrink-0 rounded-md border bg-muted/30 overflow-hidden">
+                                        <ProxiedCardImage
+                                          src={item.inventoryItem.template.images[0]}
+                                          alt={item.inventoryItem?.template?.itemName || '卡牌图片'}
+                                          wrapperClassName="w-full h-full"
+                                        />
+                                      </div>
+                                    ) : (
+                                      <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                                        <Package className="w-5 h-5 text-primary" />
+                                      </div>
+                                    )}
                                     <div>
                                       <p className="font-medium">{item.inventoryItem?.template?.itemName}</p>
                                       <div className="flex items-center gap-3 text-sm text-muted-foreground">

@@ -13,6 +13,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useState, useEffect, useMemo } from 'react';
 import { OrderDialog } from '@/components/shops/OrderDialog';
 import { AvatarDisplay } from '@/components/common/AvatarDisplay';
+import { ProxiedCardImage } from '@/components/ProxiedCardImage';
 
 const getShopTypeLabel = (type: ShopType) => {
   const labels = {
@@ -630,71 +631,82 @@ export function ShopDashboardPage() {
                           return (
                             <Card key={item._id} className="border-2 hover:border-primary transition-colors">
                               <CardContent className="p-4">
-                                <div className="flex items-start justify-between">
-                                  <div className="space-y-1">
-                                    <p className="font-medium">{item.inventoryItem?.template?.itemName}</p>
-                                    {item.inventoryItem?.template?.runeCardInfo?.cardNumber && (
-                                      <p className="text-xs text-muted-foreground">编号: {item.inventoryItem.template.runeCardInfo.cardNumber}</p>
-                                    )}
-                                    <p className="text-sm text-muted-foreground">数量: {item.quantity}</p>
+                                <div className="flex items-start gap-4">
+                                  <div className="w-20 h-28 shrink-0 rounded-md border bg-muted/30 overflow-hidden">
+                                    <ProxiedCardImage
+                                      src={item.inventoryItem?.template?.images?.[0]}
+                                      alt={item.inventoryItem?.template?.itemName || '卡牌图片'}
+                                      wrapperClassName="w-full h-full"
+                                    />
                                   </div>
-                                  <div className="text-right flex flex-col items-end gap-2">
-                                    <p className="text-lg font-bold text-primary">
-                                      {formatCurrency(item.inventoryItem?.price)}
-                                    </p>
-                                    <div className="flex items-center gap-1">
-                                      {inOrder ? (
-                                        <>
-                                          <Button
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() => {
-                                              const newItems = [...orderItems];
-                                              const index = newItems.findIndex(
-                                                i => i.shelfItem.inventoryItem._id === item.inventoryItem._id
-                                              );
-                                              if (index >= 0) {
-                                                if (newItems[index].quantity > 1) {
-                                                  newItems[index].quantity -= 1;
-                                                } else {
-                                                  newItems.splice(index, 1);
-                                                }
-                                                setOrderItems(newItems);
-                                              }
-                                            }}
-                                            className="h-8 w-8 p-0"
-                                          >
-                                            <Minus className="w-3 h-3" />
-                                          </Button>
-                                          <Button
-                                            size="sm"
-                                            onClick={() => addToOrderFromCard(item)}
-                                            disabled={item.quantity <= 0 || (orderItem?.quantity || 0) >= item.quantity}
-                                            className="px-3"
-                                          >
-                                            <span className="flex items-center gap-1">
-                                              <Plus className="w-3 h-3" />
-                                              {orderItem?.quantity || 0}
-                                            </span>
-                                          </Button>
-                                        </>
-                                      ) : (
-                                        <Button
-                                          size="sm"
-                                          onClick={() => addToOrderFromCard(item)}
-                                          disabled={item.quantity <= 0}
-                                        >
-                                          <Plus className="w-4 h-4" />
-                                        </Button>
-                                      )}
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="space-y-1 min-w-0">
+                                        <p className="font-medium break-words">{item.inventoryItem?.template?.itemName}</p>
+                                        {item.inventoryItem?.template?.runeCardInfo?.cardNumber && (
+                                          <p className="text-xs text-muted-foreground">编号: {item.inventoryItem.template.runeCardInfo.cardNumber}</p>
+                                        )}
+                                        <p className="text-sm text-muted-foreground">数量: {item.quantity}</p>
+                                      </div>
+                                      <div className="text-right flex flex-col items-end gap-2 shrink-0">
+                                        <p className="text-lg font-bold text-primary">
+                                          {formatCurrency(item.inventoryItem?.price)}
+                                        </p>
+                                        <div className="flex items-center gap-1">
+                                          {inOrder ? (
+                                            <>
+                                              <Button
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => {
+                                                  const newItems = [...orderItems];
+                                                  const index = newItems.findIndex(
+                                                    i => i.shelfItem.inventoryItem._id === item.inventoryItem._id
+                                                  );
+                                                  if (index >= 0) {
+                                                    if (newItems[index].quantity > 1) {
+                                                      newItems[index].quantity -= 1;
+                                                    } else {
+                                                      newItems.splice(index, 1);
+                                                    }
+                                                    setOrderItems(newItems);
+                                                  }
+                                                }}
+                                                className="h-8 w-8 p-0"
+                                              >
+                                                <Minus className="w-3 h-3" />
+                                              </Button>
+                                              <Button
+                                                size="sm"
+                                                onClick={() => addToOrderFromCard(item)}
+                                                disabled={item.quantity <= 0 || (orderItem?.quantity || 0) >= item.quantity}
+                                                className="px-3"
+                                              >
+                                                <span className="flex items-center gap-1">
+                                                  <Plus className="w-3 h-3" />
+                                                  {orderItem?.quantity || 0}
+                                                </span>
+                                              </Button>
+                                            </>
+                                          ) : (
+                                            <Button
+                                              size="sm"
+                                              onClick={() => addToOrderFromCard(item)}
+                                              disabled={item.quantity <= 0}
+                                            >
+                                              <Plus className="w-4 h-4" />
+                                            </Button>
+                                          )}
+                                        </div>
+                                      </div>
                                     </div>
+                                    {item.inventoryItem?.addedBy?.username && (
+                                      <p className="text-xs text-muted-foreground mt-2">
+                                        来源: {item.inventoryItem.addedBy.username}
+                                      </p>
+                                    )}
                                   </div>
                                 </div>
-                                {item.inventoryItem?.addedBy?.username && (
-                                  <p className="text-xs text-muted-foreground mt-2">
-                                    来源: {item.inventoryItem.addedBy.username}
-                                  </p>
-                                )}
                               </CardContent>
                             </Card>
                           );

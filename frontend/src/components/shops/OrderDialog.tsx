@@ -8,6 +8,7 @@ import { orderService } from '@/services/api'
 import { toast } from 'sonner'
 import { ShoppingCart, Minus, Plus, Trash2, Package } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
+import { ProxiedCardImage } from '@/components/ProxiedCardImage'
 
 interface ShopInventoryItemData {
   _id: string
@@ -185,9 +186,16 @@ export function OrderDialog({ open, onOpenChange, shopId, shopName, shelves, ini
                             inOrder ? 'border-primary bg-primary/5' : 'hover:border-primary/50'
                           }`}
                         >
-                          <div className="flex-1">
+                          <div className="w-10 h-14 shrink-0 rounded border bg-muted/30 overflow-hidden">
+                            <ProxiedCardImage
+                              src={item.inventoryItem?.template?.images?.[0]}
+                              alt={item.inventoryItem?.template?.itemName || '卡牌图片'}
+                              wrapperClassName="w-full h-full"
+                            />
+                          </div>
+                          <div className="flex-1 min-w-0 pl-3">
                             <div className="flex items-center gap-2">
-                              <p className="font-medium">{item.inventoryItem?.template?.itemName}</p>
+                              <p className="font-medium break-words">{item.inventoryItem?.template?.itemName}</p>
                               {item.inventoryItem?.template?.rarity && (
                                 <Badge variant="outline" className="text-xs">
                                   {getRarityDisplay(item.inventoryItem.template.rarity)}
@@ -232,9 +240,16 @@ export function OrderDialog({ open, onOpenChange, shopId, shopName, shelves, ini
             ) : (
               <div className="space-y-2 max-h-[300px] overflow-y-auto pr-2">
                 {orderItems.map((item, index) => (
-                  <div key={item.shelfItem.inventoryItem._id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
-                    <div className="flex-1">
-                      <p className="font-medium">{item.shelfItem.inventoryItem.template?.itemName}</p>
+                  <div key={item.shelfItem.inventoryItem._id} className="flex items-center justify-between gap-3 p-3 bg-muted/50 rounded-lg">
+                    <div className="w-9 h-12 shrink-0 rounded border bg-background/60 overflow-hidden">
+                      <ProxiedCardImage
+                        src={item.shelfItem.inventoryItem.template?.images?.[0]}
+                        alt={item.shelfItem.inventoryItem.template?.itemName || '卡牌图片'}
+                        wrapperClassName="w-full h-full"
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium break-words">{item.shelfItem.inventoryItem.template?.itemName}</p>
                       <p className="text-sm text-muted-foreground">
                         {formatCurrency(item.shelfItem.inventoryItem.price)} × {item.quantity}
                       </p>
