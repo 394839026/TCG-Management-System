@@ -14,6 +14,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { OrderDialog } from '@/components/shops/OrderDialog';
 import { AvatarDisplay } from '@/components/common/AvatarDisplay';
 import { ProxiedCardImage } from '@/components/ProxiedCardImage';
+import { getShopItemName, getShopItemImage, getShopItemCardNumber, isCustomShopItem } from '@/lib/shopItem';
 
 const getShopTypeLabel = (type: ShopType) => {
   const labels = {
@@ -634,19 +635,24 @@ export function ShopDashboardPage() {
                                 <div className="flex items-start gap-4">
                                   <div className="w-20 h-28 shrink-0 rounded-md border bg-muted/30 overflow-hidden">
                                     <ProxiedCardImage
-                                      src={item.inventoryItem?.template?.images?.[0]}
-                                      alt={item.inventoryItem?.template?.itemName || '卡牌图片'}
+                                      src={getShopItemImage(item.inventoryItem)}
+                                      alt={getShopItemName(item.inventoryItem)}
                                       wrapperClassName="w-full h-full"
                                     />
                                   </div>
                                   <div className="flex-1 min-w-0">
                                     <div className="flex items-start justify-between gap-2">
                                       <div className="space-y-1 min-w-0">
-                                        <p className="font-medium break-words">{item.inventoryItem?.template?.itemName}</p>
-                                        {item.inventoryItem?.template?.runeCardInfo?.cardNumber && (
-                                          <p className="text-xs text-muted-foreground">编号: {item.inventoryItem.template.runeCardInfo.cardNumber}</p>
+                                        <p className="font-medium break-words">{getShopItemName(item.inventoryItem)}</p>
+                                        {getShopItemCardNumber(item.inventoryItem) && (
+                                          <p className="text-xs text-muted-foreground">编号: {getShopItemCardNumber(item.inventoryItem)}</p>
                                         )}
-                                        <p className="text-sm text-muted-foreground">数量: {item.quantity}</p>
+                                        {isCustomShopItem(item.inventoryItem) && item.inventoryItem?.customItem?.category && (
+                                          <Badge variant="outline" className="text-xs">{item.inventoryItem.customItem.category}</Badge>
+                                        )}
+                                        <p className="text-sm text-muted-foreground">
+                                          数量: {item.quantity}{isCustomShopItem(item.inventoryItem) && item.inventoryItem?.customItem?.unit ? ` ${item.inventoryItem.customItem.unit}` : ''}
+                                        </p>
                                       </div>
                                       <div className="text-right flex flex-col items-end gap-2 shrink-0">
                                         <p className="text-lg font-bold text-primary">

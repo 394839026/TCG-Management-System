@@ -686,6 +686,20 @@ export const shopService = {
     return response.data;
   },
 
+  addCustomItem: async (shopId: string, data: {
+    name: string
+    price: number
+    quantity: number
+    description?: string
+    category?: string
+    imageUrl?: string
+    unit?: string
+    shelfId?: string
+  }) => {
+    const response = await apiClient.post(`/shops/${shopId}/inventory/custom`, data);
+    return response.data;
+  },
+
   removeFromInventory: async (shopId: string, itemId: string) => {
     const response = await apiClient.delete(`/shops/${shopId}/inventory/${itemId}`)
     return response.data

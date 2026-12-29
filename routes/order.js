@@ -14,6 +14,7 @@ const Notification = require('../models/Notification');
 const { body, validationResult } = require('express-validator');
 const { withLock } = require('../middleware/concurrencyControl');
 const { parsePagination } = require('../utils/pagination');
+const { getShopItemName, getShopItemImages, getShopItemType } = require('../utils/shopItem');
 
 const createNotification = async (recipient, type, title, content, data = {}) => {
   try {
@@ -68,19 +69,21 @@ router.post('/', protect, [
         return res.status(404).json({ message: `物品 ${item.shopInventoryItemId} 不存在` });
       }
 
+      const itemDisplayName = getShopItemName(shopInventoryItem);
+
       if (shopInventoryItem.shop.toString() !== shopId) {
-        return res.status(400).json({ message: `物品 ${shopInventoryItem.template?.itemName || item.shopInventoryItemId} 不属于该店铺` });
+        return res.status(400).json({ message: `物品 ${itemDisplayName} 不属于该店铺` });
       }
 
       if (shopInventoryItem.quantity < item.quantity) {
-        return res.status(400).json({ 
-          message: `物品 ${shopInventoryItem.template?.itemName || item.shopInventoryItemId} 库存不足，当前库存: ${shopInventoryItem.quantity}` 
+        return res.status(400).json({
+          message: `物品 ${itemDisplayName} 库存不足，当前库存: ${shopInventoryItem.quantity}`
         });
       }
 
       if (!shopInventoryItem.isListed) {
-        return res.status(400).json({ 
-          message: `物品 ${shopInventoryItem.template?.itemName || item.shopInventoryItemId} 未上架，无法订购` 
+        return res.status(400).json({
+          message: `物品 ${itemDisplayName} 未上架，无法订购`
         });
       }
 
@@ -91,12 +94,12 @@ router.post('/', protect, [
         shopInventoryItem: shopInventoryItem._id,
         quantity: item.quantity,
         price: shopInventoryItem.price,
-        itemName: shopInventoryItem.template?.itemName || '未知物品',
+        itemName: itemDisplayName,
         itemSnapshot: {
           rarity: shopInventoryItem.template?.rarity,
-          itemType: shopInventoryItem.template?.itemType,
+          itemType: getShopItemType(shopInventoryItem),
           gameType: shopInventoryItem.template?.gameType,
-          images: shopInventoryItem.template?.images,
+          images: getShopItemImages(shopInventoryItem),
           runeCardInfo: shopInventoryItem.template?.runeCardInfo
         }
       });
@@ -531,12 +534,14 @@ router.put('/:orderId/complete', protect, injectShopIdFromOrder, abac({ resource
         return { error: error.message };
       }
 
-      // 获取店铺库存物品信息，用于添加物品到用户电子卡册（原子 upsert，避免并发丢失更新）
+      // 仅卡牌商品入用户电子卡册（原子 upsert）；自定义商品不入库，由店家线下交付
       const credited = [];
+      let hasCardItem = false;
       try {
         for (const item of claimed.items) {
           const shopInventoryItem = await ShopInventoryItem.findById(item.shopInventoryItem);
-          if (!shopInventoryItem) continue;
+          if (!shopInventoryItem?.template) continue;
+          hasCardItem = true;
           await UserInventory.findOneAndUpdate(
             { userId: claimed.user, inventoryItemId: shopInventoryItem.template },
             {
@@ -575,12 +580,12 @@ router.put('/:orderId/complete', protect, injectShopIdFromOrder, abac({ resource
         claimed.user,
         'order_completed',
         '订单已完成',
-        `您的订单 ${claimed.orderNumber} 已完成，感谢购买！商品已添加到您的电子卡册。`,
+        `您的订单 ${claimed.orderNumber} 已完成，感谢购买！${hasCardItem ? '卡牌已添加到您的电子卡册' : '请与店家确认交付方式'}。`,
         { orderId: claimed._id, shopId: claimed.shop }
       );
 
       await setGroupChatExpiration(claimed, req.user._id, 3);
-      return { order: claimed };
+      return { order: claimed, hasCardItem };
     });
 
     if (result.error === 'ORDER_NOT_CLAIMABLE') {
@@ -592,7 +597,7 @@ router.put('/:orderId/complete', protect, injectShopIdFromOrder, abac({ resource
 
     res.json({
       success: true,
-      message: '订单已完成，库存已扣减，商品已添加到用户电子卡册',
+      message: result.hasCardItem ? '订单已完成，库存已扣减，卡牌已添加到用户电子卡册' : '订单已完成，库存已扣减',
       data: result.order
     });
   } catch (error) {

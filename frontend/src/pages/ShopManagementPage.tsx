@@ -22,10 +22,17 @@ import { AvatarUploader } from '@/components/common/AvatarUploader'
 import { SigningManagementDialog } from '@/components/teams/SigningManagementDialog'
 import { SignTeamDialog } from '@/components/shops/SignTeamDialog'
 import { ProxiedCardImage } from '@/components/ProxiedCardImage'
+import {
+  getShopItemName,
+  getShopItemImage,
+  getShopItemCardNumber,
+  getShopItemRarity,
+  isCustomShopItem,
+} from '@/lib/shopItem'
 
 interface ShopInventoryItem {
   _id: string
-  template: {
+  template?: {
     _id: string
     itemName: string
     rarity: string
@@ -39,7 +46,14 @@ interface ShopInventoryItem {
     cardProperty?: string
     value?: number
     description?: string
-  }
+  } | null
+  customItem?: {
+    name: string
+    description?: string
+    category?: string
+    imageUrl?: string
+    unit?: string
+  } | null
   quantity: number
   price: number
   shop: string
@@ -100,6 +114,10 @@ export function ShopManagementPage() {
   const [showZeroQuantity, setShowZeroQuantity] = useState(true)
   const [selectedRarity, setSelectedRarity] = useState<string>('all')
   const [addDialogOpen, setAddDialogOpen] = useState(false)
+  const [customDialogOpen, setCustomDialogOpen] = useState(false)
+  const [customForm, setCustomForm] = useState({
+    name: '', price: 0, quantity: 1, description: '', category: '其他', imageUrl: '', unit: '件', shelfId: ''
+  })
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [addEmployeeDialogOpen, setAddEmployeeDialogOpen] = useState(false)
   const [addShelfDialogOpen, setAddShelfDialogOpen] = useState(false)
@@ -111,6 +129,9 @@ export function ShopManagementPage() {
   const [selectedShelf, setSelectedShelf] = useState<Shelf | null>(null)
   const [selectedShelfItem, setSelectedShelfItem] = useState<ShelfItem | null>(null)
   const [editForm, setEditForm] = useState({ quantity: 0, price: 0 })
+  const [editCustomForm, setEditCustomForm] = useState({
+    name: '', description: '', category: '其他', imageUrl: '', unit: '件'
+  })
   const [shelfForm, setShelfForm] = useState({ name: '', description: '', location: '', capacity: 0 })
   const [shelfItemForm, setShelfItemForm] = useState({ inventoryItemId: '', quantity: 1, position: '' })
   const [listItemForm, setListItemForm] = useState({ shelfId: '', quantity: 1, position: '' })
@@ -469,10 +490,11 @@ export function ShopManagementPage() {
 
   const removeMutation = useMutation({
     mutationFn: (itemId: string) => shopService.removeFromInventory(shopId!, itemId),
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['shopInventory', shopId] })
+      queryClient.invalidateQueries({ queryKey: ['shopShelves', shopId] })
       queryClient.invalidateQueries({ queryKey: ['userInventory'] })
-      toast.success('物品已从店铺库存移除并还回电子卡册')
+      toast.success(data?.message || '物品已移除')
     },
     onError: (error: any) => {
       toast.error(error?.response?.data?.message || '移除失败')
@@ -516,6 +538,20 @@ export function ShopManagementPage() {
     },
     onError: (error: any) => {
       toast.error(error?.response?.data?.message || '添加失败')
+    },
+  })
+
+  const addCustomItemMutation = useMutation({
+    mutationFn: (data: typeof customForm) => shopService.addCustomItem(shopId!, data),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['shopInventory', shopId] })
+      queryClient.invalidateQueries({ queryKey: ['shopShelves', shopId] })
+      toast.success(data?.message || '自定义商品已添加')
+      setCustomDialogOpen(false)
+      setCustomForm({ name: '', price: 0, quantity: 1, description: '', category: '其他', imageUrl: '', unit: '件', shelfId: '' })
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || '添加自定义商品失败')
     },
   })
 
@@ -696,9 +732,10 @@ export function ShopManagementPage() {
     cancelled: { label: '已取消', color: 'bg-red-100 text-red-800' },
   }
 
-  const filteredInventory = inventory.filter(item => 
-    item.template?.itemName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.template?.runeCardInfo?.cardNumber?.toLowerCase().includes(searchTerm.toLowerCase())
+  const filteredInventory = inventory.filter(item =>
+    getShopItemName(item).toLowerCase().includes(searchTerm.toLowerCase()) ||
+    getShopItemCardNumber(item).toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (item.customItem?.description || '').toLowerCase().includes(searchTerm.toLowerCase())
   )
 
   const filteredEmployees = employees.filter(emp => 
@@ -734,6 +771,13 @@ export function ShopManagementPage() {
       quantity: item.quantity,
       price: item.price
     })
+    setEditCustomForm({
+      name: item.customItem?.name || '',
+      description: item.customItem?.description || '',
+      category: item.customItem?.category || '其他',
+      imageUrl: item.customItem?.imageUrl || '',
+      unit: item.customItem?.unit || '件'
+    })
     setEditDialogOpen(true)
   }
 
@@ -741,7 +785,9 @@ export function ShopManagementPage() {
     if (!selectedItem) return
     updateMutation.mutate({
       itemId: selectedItem._id,
-      data: editForm
+      data: isCustomShopItem(selectedItem)
+        ? { ...editForm, customItem: editCustomForm }
+        : editForm
     })
   }
 
@@ -908,10 +954,16 @@ export function ShopManagementPage() {
                 </div>
               </CardContent>
             </Card>
-            <Button onClick={() => setAddDialogOpen(true)}>
-              <Plus className="w-4 h-4 mr-2" />
-              添加物品
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setCustomDialogOpen(true)}>
+                <Package className="w-4 h-4 mr-2" />
+                添加自定义商品
+              </Button>
+              <Button onClick={() => setAddDialogOpen(true)}>
+                <Plus className="w-4 h-4 mr-2" />
+                添加卡牌物品
+              </Button>
+            </div>
           </div>
 
           {/* 库存列表 */}
@@ -937,11 +989,11 @@ export function ShopManagementPage() {
                   <CardHeader className="pb-2">
                     <div className="flex items-start justify-between">
                       <div className="flex items-start gap-3">
-                        {item.template?.images?.[0] ? (
+                        {getShopItemImage(item) ? (
                           <div className="w-12 h-16 shrink-0 rounded-md border bg-muted/30 overflow-hidden">
                             <ProxiedCardImage
-                              src={item.template.images[0]}
-                              alt={item.template?.itemName || '卡牌图片'}
+                              src={getShopItemImage(item)}
+                              alt={getShopItemName(item)}
                               wrapperClassName="w-full h-full"
                             />
                           </div>
@@ -950,26 +1002,35 @@ export function ShopManagementPage() {
                             <Package className="w-6 h-6 text-primary" />
                           </div>
                         )}
-                        <div>
+                        <div className="min-w-0">
                           <CardTitle className="text-lg flex items-center gap-2">
-                            {item.template?.itemName}
+                            <span className="break-words">{getShopItemName(item)}</span>
                             {!item.isListed && (
                               <Badge variant="outline" className="text-gray-500 bg-gray-100">
                                 已下架
                               </Badge>
                             )}
                           </CardTitle>
-                          {item.template?.runeCardInfo?.cardNumber && (
-                            <p className="text-sm text-muted-foreground">编号: {item.template.runeCardInfo.cardNumber}</p>
+                          {getShopItemCardNumber(item) && (
+                            <p className="text-sm text-muted-foreground">编号: {getShopItemCardNumber(item)}</p>
+                          )}
+                          {isCustomShopItem(item) && item.customItem?.category && (
+                            <Badge variant="outline" className="text-xs mt-1">{item.customItem.category}</Badge>
                           )}
                         </div>
                       </div>
-                      <Badge className={getRarityColor(item.template?.rarity)}>{item.template?.rarity}</Badge>
+                      {isCustomShopItem(item) ? (
+                        <Badge variant="secondary">自定义</Badge>
+                      ) : (
+                        getShopItemRarity(item) && (
+                          <Badge className={getRarityColor(getShopItemRarity(item))}>{getShopItemRarity(item)}</Badge>
+                        )
+                      )}
                     </div>
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-3">
-                      {item.addedBy?.username && (
+                      {!isCustomShopItem(item) && item.addedBy?.username && (
                         <div className="flex items-center justify-between">
                           <span className="text-sm text-muted-foreground">来源</span>
                           <span className="text-sm">来源于 {item.addedBy.username}</span>
@@ -977,8 +1038,13 @@ export function ShopManagementPage() {
                       )}
                       <div className="flex items-center justify-between">
                         <span className="text-sm text-muted-foreground">数量</span>
-                        <span className="font-bold">{item.quantity}</span>
+                        <span className="font-bold">
+                          {item.quantity}{isCustomShopItem(item) && item.customItem?.unit ? ` ${item.customItem.unit}` : ''}
+                        </span>
                       </div>
+                      {isCustomShopItem(item) && item.customItem?.description && (
+                        <p className="text-sm text-muted-foreground break-words">{item.customItem.description}</p>
+                      )}
                       <div className="flex items-center justify-between">
                         <span className="text-sm text-muted-foreground">单价</span>
                         <span className="font-bold">{formatCurrency(item.price)}</span>
@@ -1287,11 +1353,11 @@ export function ShopManagementPage() {
                               <CardContent className="p-4">
                                 <div className="flex items-center justify-between">
                                   <div className="flex items-center gap-4">
-                                    {item.inventoryItem?.template?.images?.[0] ? (
+                                    {getShopItemImage(item.inventoryItem) ? (
                                       <div className="w-10 h-14 shrink-0 rounded-md border bg-muted/30 overflow-hidden">
                                         <ProxiedCardImage
-                                          src={item.inventoryItem.template.images[0]}
-                                          alt={item.inventoryItem?.template?.itemName || '卡牌图片'}
+                                          src={getShopItemImage(item.inventoryItem)}
+                                          alt={getShopItemName(item.inventoryItem)}
                                           wrapperClassName="w-full h-full"
                                         />
                                       </div>
@@ -1301,10 +1367,10 @@ export function ShopManagementPage() {
                                       </div>
                                     )}
                                     <div>
-                                      <p className="font-medium">{item.inventoryItem?.template?.itemName}</p>
+                                      <p className="font-medium">{getShopItemName(item.inventoryItem)}</p>
                                       <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                                        {item.inventoryItem?.template?.runeCardInfo?.cardNumber && (
-                                          <span>编号: {item.inventoryItem.template.runeCardInfo.cardNumber}</span>
+                                        {getShopItemCardNumber(item.inventoryItem) && (
+                                          <span>编号: {getShopItemCardNumber(item.inventoryItem)}</span>
                                         )}
                                         <span>数量: {item.quantity}</span>
                                         <span className="text-primary font-medium">
@@ -1951,6 +2017,130 @@ export function ShopManagementPage() {
         </DialogContent>
       </Dialog>
 
+      {/* 添加自定义商品对话框 */}
+      <Dialog open={customDialogOpen} onOpenChange={setCustomDialogOpen}>
+        <DialogContent className="sm:max-w-[560px]">
+          <DialogHeader>
+            <DialogTitle>添加自定义商品</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <p className="text-sm text-muted-foreground">
+              上架卡牌之外的商品（如卡套、卡盒、周边、代购服务等），不占用电子卡册库存
+            </p>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">商品名称 *</label>
+              <Input
+                value={customForm.name}
+                maxLength={100}
+                placeholder="例如：卡套 100 张装"
+                onChange={(e) => setCustomForm({ ...customForm, name: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">分类</label>
+                <Input
+                  value={customForm.category}
+                  maxLength={40}
+                  placeholder="其他"
+                  onChange={(e) => setCustomForm({ ...customForm, category: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">单位</label>
+                <Input
+                  value={customForm.unit}
+                  maxLength={20}
+                  placeholder="件"
+                  onChange={(e) => setCustomForm({ ...customForm, unit: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">单价（¥）*</label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={customForm.price}
+                  onChange={(e) => setCustomForm({ ...customForm, price: parseFloat(e.target.value) || 0 })}
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">数量 *</label>
+                <Input
+                  type="number"
+                  min="1"
+                  max="1000"
+                  value={customForm.quantity}
+                  onChange={(e) => setCustomForm({ ...customForm, quantity: parseInt(e.target.value) || 1 })}
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">商品图片地址（可选，http(s) 或站内路径）</label>
+              <Input
+                value={customForm.imageUrl}
+                maxLength={500}
+                placeholder="https://... 或 /uploads/..."
+                onChange={(e) => setCustomForm({ ...customForm, imageUrl: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">商品描述（可选）</label>
+              <Input
+                value={customForm.description}
+                maxLength={500}
+                placeholder="规格、材质、备注等"
+                onChange={(e) => setCustomForm({ ...customForm, description: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">直接上架到货架（可选）</label>
+              <Select
+                value={customForm.shelfId || 'none'}
+                onValueChange={(value) => setCustomForm({ ...customForm, shelfId: value === 'none' ? '' : value })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="仅加入库存，稍后上架" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">仅加入库存，稍后上架</SelectItem>
+                  {shelves.map((shelf) => (
+                    <SelectItem key={shelf._id} value={shelf._id}>{shelf.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCustomDialogOpen(false)}>取消</Button>
+            <Button
+              onClick={() => {
+                if (!customForm.name.trim()) {
+                  toast.error('请输入商品名称')
+                  return
+                }
+                const imageUrl = customForm.imageUrl.trim()
+                if (imageUrl && !/^(https?:\/\/|\/(?!\/))/.test(imageUrl)) {
+                  toast.error('图片地址仅支持 http(s) 或站内路径')
+                  return
+                }
+                addCustomItemMutation.mutate({
+                  ...customForm,
+                  name: customForm.name.trim(),
+                  imageUrl,
+                  shelfId: customForm.shelfId || undefined
+                })
+              }}
+              disabled={addCustomItemMutation.isPending}
+            >
+              {addCustomItemMutation.isPending ? '保存中...' : '保存商品'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* 添加物品对话框 */}
       <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
         <DialogContent className="sm:max-w-[700px]">
@@ -2070,20 +2260,70 @@ export function ShopManagementPage() {
           {selectedItem && (
             <div className="space-y-4 py-4">
               <div className="p-3 bg-muted rounded-lg">
-                <p className="font-medium">{selectedItem.template?.itemName}</p>
-                {selectedItem.template?.runeCardInfo?.cardNumber && (
-                  <p className="text-sm text-muted-foreground">编号: {selectedItem.template.runeCardInfo.cardNumber}</p>
+                <p className="font-medium">{getShopItemName(selectedItem)}</p>
+                {getShopItemCardNumber(selectedItem) && (
+                  <p className="text-sm text-muted-foreground">编号: {getShopItemCardNumber(selectedItem)}</p>
                 )}
                 <p className="text-xs text-muted-foreground mt-1">
-                  其他属性由库存模板管理，不可直接编辑
+                  {isCustomShopItem(selectedItem)
+                    ? '自定义商品可直接编辑下方属性'
+                    : '其他属性由库存模板管理，不可直接编辑'}
                 </p>
               </div>
+              {isCustomShopItem(selectedItem) && (
+                <div className="space-y-3">
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium">商品名称 *</label>
+                    <Input
+                      value={editCustomForm.name}
+                      maxLength={100}
+                      onChange={(e) => setEditCustomForm({ ...editCustomForm, name: e.target.value })}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-2">
+                      <label className="text-sm font-medium">分类</label>
+                      <Input
+                        value={editCustomForm.category}
+                        maxLength={40}
+                        onChange={(e) => setEditCustomForm({ ...editCustomForm, category: e.target.value })}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label className="text-sm font-medium">单位</label>
+                      <Input
+                        value={editCustomForm.unit}
+                        maxLength={20}
+                        onChange={(e) => setEditCustomForm({ ...editCustomForm, unit: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium">图片地址（http(s) 或站内路径）</label>
+                    <Input
+                      value={editCustomForm.imageUrl}
+                      maxLength={500}
+                      placeholder="https://..."
+                      onChange={(e) => setEditCustomForm({ ...editCustomForm, imageUrl: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium">商品描述</label>
+                    <Input
+                      value={editCustomForm.description}
+                      maxLength={500}
+                      onChange={(e) => setEditCustomForm({ ...editCustomForm, description: e.target.value })}
+                    />
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <label className="text-sm font-medium">数量</label>
                   <Input
                     type="number"
-                    min="0"
+                    min="1"
+                    max="1000"
                     value={editForm.quantity}
                     onChange={(e) => setEditForm({ ...editForm, quantity: parseInt(e.target.value) || 0 })}
                   />
@@ -2280,7 +2520,7 @@ export function ShopManagementPage() {
                       const available = item.quantity - totalOnShelves
                       return (
                         <SelectItem key={item._id} value={item._id}>
-                          {item.template?.itemName} - 库存: {item.quantity} - 已上架: {totalOnShelves} - 可上架: {available}
+                          {getShopItemName(item)} - 库存: {item.quantity} - 已上架: {totalOnShelves} - 可上架: {available}
                         </SelectItem>
                       )
                     })}
@@ -2353,9 +2593,9 @@ export function ShopManagementPage() {
           {selectedItem && (
             <div className="space-y-4 py-4">
               <div className="p-3 bg-muted rounded-lg">
-                <p className="font-medium">{selectedItem.template?.itemName}</p>
-                {selectedItem.template?.runeCardInfo?.cardNumber && (
-                  <p className="text-sm text-muted-foreground">编号: {selectedItem.template.runeCardInfo.cardNumber}</p>
+                <p className="font-medium">{getShopItemName(selectedItem)}</p>
+                {getShopItemCardNumber(selectedItem) && (
+                  <p className="text-sm text-muted-foreground">编号: {getShopItemCardNumber(selectedItem)}</p>
                 )}
                 <p className="text-sm text-muted-foreground mt-1">库存数量: {selectedItem.quantity}</p>
                 <p className="text-sm text-muted-foreground">已上架: {getTotalOnShelves(selectedItem._id)}</p>
@@ -2455,9 +2695,9 @@ export function ShopManagementPage() {
             {selectedShelfItem && (
               <div className="space-y-4">
                 <div className="p-3 bg-muted rounded-lg">
-                  <p className="font-medium">{selectedShelfItem.inventoryItem?.template?.itemName}</p>
-                  {selectedShelfItem.inventoryItem?.template?.runeCardInfo?.cardNumber && (
-                    <p className="text-sm text-muted-foreground">编号: {selectedShelfItem.inventoryItem.template.runeCardInfo.cardNumber}</p>
+                  <p className="font-medium">{getShopItemName(selectedShelfItem.inventoryItem)}</p>
+                  {getShopItemCardNumber(selectedShelfItem.inventoryItem) && (
+                    <p className="text-sm text-muted-foreground">编号: {getShopItemCardNumber(selectedShelfItem.inventoryItem)}</p>
                   )}
                   {selectedShelfItem.inventoryItem && (
                     <>

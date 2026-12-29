@@ -6,10 +6,18 @@ const shopInventoryItemSchema = new mongoose.Schema({
     ref: 'Shop',
     required: [true, '店铺是必填项']
   },
+  // 卡牌商品关联全局库存模板；自定义商品（非卡牌）不占用模板，改由 customItem 承载
   template: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'InventoryItem',
-    required: [true, '库存模板是必填项']
+    default: null
+  },
+  customItem: {
+    name: { type: String, trim: true, maxlength: 100, default: '' },
+    description: { type: String, trim: true, maxlength: 500, default: '' },
+    category: { type: String, trim: true, maxlength: 40, default: '其他' },
+    imageUrl: { type: String, trim: true, maxlength: 500, default: '' },
+    unit: { type: String, trim: true, maxlength: 20, default: '件' }
   },
   quantity: {
     type: Number,
@@ -30,7 +38,7 @@ const shopInventoryItemSchema = new mongoose.Schema({
   },
   source: {
     type: String,
-    enum: ['personal_inventory', 'purchase', 'trade', 'other'],
+    enum: ['personal_inventory', 'purchase', 'trade', 'other', 'custom'],
     default: 'personal_inventory'
   },
   sourceNote: {
@@ -51,9 +59,24 @@ const shopInventoryItemSchema = new mongoose.Schema({
   }
 });
 
-// 索引优化
+// 校验：卡牌商品必须有 template，自定义商品必须有名称，二者互斥
+shopInventoryItemSchema.pre('validate', function () {
+  if (this.template) {
+    if (this.customItem?.name) {
+      throw new Error('卡牌商品不能同时填写自定义商品信息');
+    }
+  } else if (!this.customItem?.name) {
+    throw new Error('库存模板或自定义商品名称至少填写一项');
+  }
+});
+
+// 索引优化：唯一约束仅作用于有 template 的卡牌商品，避免多个自定义商品 template=null 冲突
 shopInventoryItemSchema.index({ shop: 1 });
 shopInventoryItemSchema.index({ template: 1 });
-shopInventoryItemSchema.index({ shop: 1, template: 1 }, { unique: true });
+shopInventoryItemSchema.index(
+  { shop: 1, template: 1 },
+  { unique: true, partialFilterExpression: { template: { $type: 'objectId' } } }
+);
+shopInventoryItemSchema.index({ shop: 1, 'customItem.name': 1 });
 
 module.exports = mongoose.model('ShopInventoryItem', shopInventoryItemSchema);

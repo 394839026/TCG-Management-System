@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { ShoppingCart, Minus, Plus, Trash2, Package } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 import { ProxiedCardImage } from '@/components/ProxiedCardImage'
+import { getShopItemName, getShopItemImage, getShopItemCardNumber, getShopItemRarity } from '@/lib/shopItem'
 
 interface ShopInventoryItemData {
   _id: string
@@ -23,7 +24,14 @@ interface ShopInventoryItemData {
       version?: string
       cardNumber?: string
     }
-  }
+  } | null
+  customItem?: {
+    name: string
+    description?: string
+    category?: string
+    imageUrl?: string
+    unit?: string
+  } | null
   price: number
   quantity: number
   addedBy?: {
@@ -188,23 +196,23 @@ export function OrderDialog({ open, onOpenChange, shopId, shopName, shelves, ini
                         >
                           <div className="w-10 h-14 shrink-0 rounded border bg-muted/30 overflow-hidden">
                             <ProxiedCardImage
-                              src={item.inventoryItem?.template?.images?.[0]}
-                              alt={item.inventoryItem?.template?.itemName || '卡牌图片'}
+                              src={getShopItemImage(item.inventoryItem)}
+                              alt={getShopItemName(item.inventoryItem)}
                               wrapperClassName="w-full h-full"
                             />
                           </div>
                           <div className="flex-1 min-w-0 pl-3">
                             <div className="flex items-center gap-2">
-                              <p className="font-medium break-words">{item.inventoryItem?.template?.itemName}</p>
-                              {item.inventoryItem?.template?.rarity && (
+                              <p className="font-medium break-words">{getShopItemName(item.inventoryItem)}</p>
+                              {getShopItemRarity(item.inventoryItem) && (
                                 <Badge variant="outline" className="text-xs">
-                                  {getRarityDisplay(item.inventoryItem.template.rarity)}
+                                  {getRarityDisplay(getShopItemRarity(item.inventoryItem))}
                                 </Badge>
                               )}
                             </div>
                             <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
-                              {item.inventoryItem?.template?.runeCardInfo?.cardNumber && (
-                                <span>编号: {item.inventoryItem.template.runeCardInfo.cardNumber}</span>
+                              {getShopItemCardNumber(item.inventoryItem) && (
+                                <span>编号: {getShopItemCardNumber(item.inventoryItem)}</span>
                               )}
                               <span>库存: {item.quantity}</span>
                             </div>
@@ -243,13 +251,13 @@ export function OrderDialog({ open, onOpenChange, shopId, shopName, shelves, ini
                   <div key={item.shelfItem.inventoryItem._id} className="flex items-center justify-between gap-3 p-3 bg-muted/50 rounded-lg">
                     <div className="w-9 h-12 shrink-0 rounded border bg-background/60 overflow-hidden">
                       <ProxiedCardImage
-                        src={item.shelfItem.inventoryItem.template?.images?.[0]}
-                        alt={item.shelfItem.inventoryItem.template?.itemName || '卡牌图片'}
+                        src={getShopItemImage(item.shelfItem.inventoryItem)}
+                        alt={getShopItemName(item.shelfItem.inventoryItem)}
                         wrapperClassName="w-full h-full"
                       />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="font-medium break-words">{item.shelfItem.inventoryItem.template?.itemName}</p>
+                      <p className="font-medium break-words">{getShopItemName(item.shelfItem.inventoryItem)}</p>
                       <p className="text-sm text-muted-foreground">
                         {formatCurrency(item.shelfItem.inventoryItem.price)} × {item.quantity}
                       </p>
