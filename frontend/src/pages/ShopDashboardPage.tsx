@@ -700,11 +700,6 @@ export function ShopDashboardPage() {
                                         </div>
                                       </div>
                                     </div>
-                                    {item.inventoryItem?.addedBy?.username && (
-                                      <p className="text-xs text-muted-foreground mt-2">
-                                        来源: {item.inventoryItem.addedBy.username}
-                                      </p>
-                                    )}
                                   </div>
                                 </div>
                               </CardContent>
