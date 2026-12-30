@@ -8,7 +8,8 @@
     "dev:3001": "vite",
     "dev:3002": "vite --config vite.config.3002.ts",
     "build": "node scripts/safe-build.cjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:desktop": "tsc -b && vite build --mode desktop --outDir dist-desktop"
   },
   "dependencies": {
     "@capacitor/core": "^6.2.4",
@@ -68,6 +69,7 @@
   },
   "devDependencies": {
     "@tailwindcss/container-queries": "^0.1.1",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",

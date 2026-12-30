@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom'
-import { Apple, ArrowLeft, Download, Orbit, Smartphone, Sparkles } from 'lucide-react'
+import { Apple, ArrowLeft, Download, Monitor, Orbit, Smartphone, Sparkles } from 'lucide-react'
 
 const COMPANY_NAME = '星沉文化科技有限公司'
 const PRODUCT_NAME = '星轨 · Starlane'
 
-// 安装包发布后填入对应地址即可自动启用下载按钮，无需改动页面结构
+// 桌面端 EXE 已发布；移动端安装包发布后填入对应地址即可自动启用
+const DESKTOP_EXE_URL = '/downloads/StarAtlas-Setup.exe'
+const DESKTOP_VERSION = '3.25.0'
 const APK_DOWNLOAD_URL = ''
 const IOS_DOWNLOAD_URL = ''
 
@@ -57,15 +59,15 @@ export function AppDownloadPage() {
         <div className="text-center">
           <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/25 bg-cyan-500/10 px-4 py-1.5 font-mono text-xs tracking-wider text-cyan-300">
             <Sparkles className="h-3.5 w-3.5" />
-            APP 下载 · Mobile App
+            APP 下载 · Desktop & Mobile
           </div>
           <h1 className="mt-7 text-3xl font-bold sm:text-4xl lg:text-5xl">
             <span className="bg-gradient-to-r from-cyan-300 via-sky-200 to-purple-300 bg-clip-text text-transparent">
-              下载 {PRODUCT_NAME.split(' · ')[0]} APP
+              下载桌面端与 APP
             </span>
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-sm leading-relaxed text-slate-400 sm:text-base">
-            移动端安装包正在准备中，正式发布后可在此下载 {PRODUCT_NAME.split(' · ')[0]} APP。
+            Windows 桌面端已开放下载：不登录可离线使用，数据默认保存在本机；登录官网账号后可与网页端同步。移动端安装包正在准备中。
           </p>
         </div>
 
@@ -74,12 +76,51 @@ export function AppDownloadPage() {
           <div className="mb-6 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h2 className="text-xl font-bold text-white sm:text-2xl">安装包下载</h2>
-              <p className="mt-1 text-sm text-slate-400">正式安装包发布后，下载按钮将自动开放</p>
+              <p className="mt-1 text-sm text-slate-400">桌面端已开放，移动端发布后自动开放下载</p>
             </div>
-            <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-cyan-400/70">Coming Soon</span>
+            <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-emerald-400/80">Windows Available</span>
           </div>
 
           <div className="grid gap-5 md:grid-cols-2">
+            {/* Windows 桌面端 */}
+            <div className="relative overflow-hidden rounded-2xl border border-cyan-400/30 bg-gradient-to-br from-slate-900/90 via-slate-900/70 to-purple-950/35 p-6 backdrop-blur-xl sm:p-7 md:col-span-2">
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/60 to-transparent" />
+              <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+                <div className="max-w-2xl">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/15">
+                      <Monitor className="h-5 w-5 text-cyan-300" />
+                    </div>
+                    <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
+                      已开放 · v{DESKTOP_VERSION}
+                    </span>
+                  </div>
+                  <h3 className="mt-5 text-lg font-bold text-white">沉星 · StarAtlas Windows 桌面端</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-300">
+                    面向长期项目推进的桌面工作台：专注计时、阶段与交付、任务与甘特时间轴、复盘周报、笔记与到期事项。
+                    未登录即可离线使用，数据默认保存在本机客户端；登录官网账号后，可选择上传本地或拉取云端，实现与网页端同步。
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {['Windows 10 / 11 (64 位)', '离线本地保存', '官网账号登录', '与网页端同步'].map((tag) => (
+                      <span key={tag} className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] text-slate-300">
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-col items-stretch gap-2 lg:items-end">
+                  <a
+                    href={DESKTOP_EXE_URL}
+                    download
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 px-7 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:brightness-110"
+                  >
+                    <Download className="h-4 w-4" />
+                    下载 Windows 安装包 (.exe)
+                  </a>
+                  <span className="text-center text-[11px] text-slate-500 lg:text-right">默认所有官网用户均可使用</span>
+                </div>
+              </div>
+            </div>
             {/* Android */}
             <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-slate-900/70 p-6 backdrop-blur-xl sm:p-7">
               <div className="flex items-start justify-between gap-3">

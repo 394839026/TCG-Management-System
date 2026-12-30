@@ -1,0 +1,19 @@
+[package]
+name = "staratlas-desktop"
+version = "3.25.0"
+description = "沉星 · StarAtlas 桌面端"
+authors = ["星沉文化科技有限公司"]
+edition = "2021"
+
+[lib]
+name = "staratlas_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }

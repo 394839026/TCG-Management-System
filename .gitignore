@@ -17,6 +17,10 @@ scripts/card-url-aliases.json
 frontend/dist.old-*/
 frontend/.dist-archive-*/
 frontend/.dist-stage-*/
+frontend/dist-desktop/
+frontend/.dist-desktop-legacy/
+frontend/src-tauri/target/
+frontend/src-tauri/gen/
 
 # 运行时上传的用户文件（聊天图片等，不进 git）
 public/uploads/

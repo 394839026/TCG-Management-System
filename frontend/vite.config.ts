@@ -80,10 +80,14 @@ function manualChunks(id: string): string | undefined {
   return undefined
 }
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, mode }) => ({
   plugins: [react()],
+  // 桌面端只打包沉星工作台，不复制星轨的卡图库/OCR 语言包等大体积静态资源
+  publicDir: mode === 'desktop' ? false : 'public',
   define: {
     __APP_VERSION__: JSON.stringify(pkgVersion),
+    // 桌面端运行在 tauri://localhost，无法使用相对 /api；仅在检测到 Tauri 运行时切换为线上绝对地址
+    __DESKTOP_API_BASE__: JSON.stringify(process.env.VITE_DESKTOP_API_BASE || 'http://124.221.208.31'),
   },
   resolve: {
     alias: {

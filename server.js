@@ -91,6 +91,8 @@ app.use((req, res, next) => {
 const allowedOrigins = new Set([
   'http://localhost:3001', 'http://localhost:5173',
   'http://127.0.0.1:3001', 'http://127.0.0.1:5173',
+  // Tauri 2 Windows WebView2 桌面端来源
+  'http://tauri.localhost', 'https://tauri.localhost', 'tauri://localhost', 'http://localhost:1420',
   ...(process.env.CORS_ORIGIN || '').split(',').map(s => s.trim()).filter(Boolean),
 ]);
 app.use(cors({

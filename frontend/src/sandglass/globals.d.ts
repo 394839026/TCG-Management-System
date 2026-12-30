@@ -3,6 +3,7 @@ import 'react'
 
 declare global {
   const __APP_VERSION__: string
+  const __DESKTOP_API_BASE__: string
 }
 
 declare module 'react' {

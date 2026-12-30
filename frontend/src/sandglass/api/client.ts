@@ -4,8 +4,10 @@
  * - 仅访问合并后的 /api/snapshot 与 /api/files，鉴权沿用官网 JWT
  */
 
+import { isDesktopRuntime, resolveApiBase } from '../../lib/desktopRuntime';
+
 const TOKEN_KEY = 'token';
-const API_BASE = '/api';
+const API_BASE = resolveApiBase();
 
 export interface AuthUser {
   id: string;
@@ -76,7 +78,37 @@ export function setUser(user: AuthUser | null): void {
 
 function redirectToOfficialLogin(): void {
   if (typeof window === 'undefined') return;
+  // 桌面端不强制跳登录页：离线可用的同时，通过事件唤起账号条登录弹窗
+  if (isDesktopRuntime()) {
+    window.dispatchEvent(new CustomEvent('staratlas:login-required'));
+    return;
+  }
   window.location.assign(`/business-login?next=${encodeURIComponent('/sandglass')}`);
+}
+
+/** 桌面端登录：复用官网 /api/auth/login，token 与用户资料写入同一 localStorage 键 */
+export async function apiLoginWithPassword(email: string, password: string): Promise<AuthUser> {
+  const resp = await fetch(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  const body = (await resp.json().catch(() => ({}))) as {
+    success?: boolean;
+    message?: string;
+    error?: string;
+    data?: (Parameters<typeof mapOfficialUser>[0] & { token?: string; user?: Parameters<typeof mapOfficialUser>[0] });
+    token?: string;
+    user?: Parameters<typeof mapOfficialUser>[0];
+  };
+  if (!resp.ok) throw new Error(body.message || body.error || `登录失败 (${resp.status})`);
+  const token = body.data?.token || body.token;
+  const rawUser = body.data?.user || body.user || body.data;
+  if (!token || !rawUser) throw new Error('登录响应缺少 token 或用户资料');
+  setToken(token);
+  const user = mapOfficialUser(rawUser);
+  setUser(user);
+  return user;
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -119,7 +151,10 @@ export function apiLogout(): void {
   } catch {
     /* ignore */
   }
-  if (typeof window !== 'undefined') window.location.assign('/');
+  if (typeof window !== 'undefined') {
+    // 桌面端退出后回到离线模式，不跳官网首页
+    if (!isDesktopRuntime()) window.location.assign('/');
+  }
 }
 
 /** 读取快照 */

@@ -1,8 +1,9 @@
 import axios from 'axios';
 import { getOfficialLoginUrl, isOfficialPath } from './officialPaths';
+import { isDesktopRuntime, resolveApiBase } from './desktopRuntime';
 
-// 使用相对路径，让Vite代理生效
-const API_BASE_URL = '/api';
+// 网页版使用相对 /api；桌面端加载本地 dist 时指向线上服务
+const API_BASE_URL = resolveApiBase();
 
 // 转换深度上限：超出后保持原样引用，避免大卡池响应被无限深递归拖慢
 const MAX_CONVERT_DEPTH = 6;
@@ -156,7 +157,8 @@ apiClient.interceptors.response.use(
       activeToken = null;
       delete apiClient.defaults.headers.common.Authorization;
       // 主动登出时由 SPA 路由跳登录页，避免被中止/401 的旧请求触发整页刷新
-      if (!clearedByLogout) {
+      // 桌面端允许离线使用：登录态失效时只清 token，不强制跳转登录页
+      if (!clearedByLogout && !isDesktopRuntime()) {
         if (inOfficial) {
           // 官网登录态失效：回官网通用业务登录页，不回退星轨赛博登录页
           window.location.href = getOfficialLoginUrl(pathname + window.location.search + window.location.hash);

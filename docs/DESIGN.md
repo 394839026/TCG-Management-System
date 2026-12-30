@@ -457,3 +457,15 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 - **官网样式隔离补强**：`hooks/useUpdateCheck.ts` 将 `inert` 作用域限定在 `#sandglass-root`；`styles/tokens.css` 暗色色板选择器同时兼容弹层内部 `[data-motif]`，避免音景弹层脱离主题。
 - **构建优化**：`vite.config.ts` 拆分 `vendor-sandglass-{motion,dnd,editor,markdown,date,tauri}` 独立缓存块；将 `repository.ts` 与 `persistence.ts` 中已静态引入的模块改为静态导入，消除 4 处动态/静态混用警告。`StarAtlasPage` 主 chunk 由 1,050 kB（gzip 353 kB）降至 660 kB（gzip 228 kB）。
 - **验证**：线上 18 项 API E2E 全部通过（未激活门禁、快照读写与 revision、非法工作区 400、超大快照 413、合法 PNG 上传、危险扩展名/伪造 MIME 400、路径穿越 404、跨账号附件 403、账号间快照隔离），测试账号与附件已清理；发布守卫 exit=0。
+
+### 14.6 品牌与引导页统一（2026-12-31）
+- 全站中文品牌由「星轨 · 智能管理中枢」统一为「星轨 · Starlane」，官网首页英文副标题同步为 `STARLANE · TCG PLATFORM`；两张项目入口卡片的图标框、标题、正文、间距与按钮尺寸统一。
+- 用户中心新增「星图访问状态」区块（与「星轨访问状态」同规格，固定显示「已开通」并按官网账号登录即可用），从「官网快捷入口」移除重复入口。
+- 引导页主题网格由遗留 `grid-cols-4` 改为 `max-w-[400px] grid-cols-2` 居中，主题展示名「星图」改为「沉星」（`motif` key `starAtlas` 与英文标识保留，兼容既有快照与 CSS）。
+
+### 14.7 沉星桌面端 EXE（2026-12-31）
+- **目标**：保留并提供 Windows 桌面端 EXE 下载；统一官网账号；未登录可离线使用、数据默认保存在本机客户端；登录后可与网页端同步，首次登录由用户选择同步方向，避免静默覆盖丢数据。
+- **桌面壳**：`frontend/src-tauri/` 补齐 Tauri 2 Rust 壳（`Cargo.toml`、`build.rs`、`src/main.rs`、`src/lib.rs`、`capabilities/default.json`、`icons/`），本地 SQLite 落在 `%APPDATA%/com.xingchen.staratlas/staratlas.db`，实现 `execute_transaction`、`read_local_snapshot`、`backup_write`、`open_data_directory`、`open_local_path_cmd`、`show_main_window_cmd` 及桌面专属命令的安全降级。
+- **账号与同步**：`vite.config.ts` 注入 `__DESKTOP_API_BASE__`（默认 `http://124.221.208.31`，可经 `VITE_DESKTOP_API_BASE` 覆盖）；`lib/desktopRuntime.ts` 仅在 Tauri 运行时切换为绝对 API 地址，网页版仍走相对 `/api`。`server.js` CORS 白名单加入 `http://tauri.localhost` 等 Tauri 2 来源。`StarAtlasPage.tsx` 桌面端不强制登录；`AuthGate.tsx` 桌面端账号条提供离线状态、官网账号登录弹窗与「上传本地覆盖云端 / 拉取云端覆盖本地 / 暂不同步」选择，`sandglass/api/desktopSync.ts` 负责本地 SQLite 与 `/api/snapshot` 同步。
+- **构建与托管**：`npm run build:desktop` 以 `--mode desktop` 构建到 `frontend/dist-desktop`（禁用 `publicDir`，排除星轨 684MB 卡图库与 OCR 语言包）；`npx tauri build` 产出 NSIS 安装包 `StarAtlas_3.25.0_x64-setup.exe`（4.47 MiB），托管于 `/var/www/TCG-Management-System/downloads/StarAtlas-Setup.exe`，Nginx `location /downloads/` 以 `application/octet-stream` 强制下载；官网 `/app-download` 新增 Windows 桌面端下载卡片。
+- **验收口径**：EXE 可下载且 SHA256 一致；`Origin: http://tauri.localhost` 可正常登录并读写 `/api/snapshot`；未登录直接进入工作台并使用本地 SQLite；首次登录弹出同步方向选择；发布守卫 exit=0 且网页版关键路由与 chunk 全部 200。
