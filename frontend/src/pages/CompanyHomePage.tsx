@@ -4,7 +4,11 @@ import {
   ArrowUpRight,
   Boxes,
   Compass,
+  FolderKanban,
+  Gamepad2,
+  Handshake,
   Layers,
+  Mic2,
   Orbit,
   ShieldCheck,
   Sparkles,
@@ -26,6 +30,76 @@ const CAPABILITIES = [
   { icon: Trophy, label: '赛事清单与激励发放' },
   { icon: Swords, label: '对战工具与卡图识别' },
 ]
+
+const BUSINESS_MODULES = [
+  {
+    icon: Handshake,
+    title: '合作游戏项目',
+    en: 'CO-DEVELOPMENT & PUBLISHING',
+    description: '与 IP 方及发行伙伴开展联合立项、版本共研与运营协同，推动合作游戏项目落地与长线运营。',
+    tags: ['联合立项', '资源协同', '版本共研'],
+    accent: 'sky',
+  },
+  {
+    icon: Gamepad2,
+    title: '独立游戏',
+    en: 'INDIE GAME STUDIO',
+    description: '自研与孵化原创独立游戏作品，覆盖玩法原型、美术制作、测试调优到发行上线的完整链路。',
+    tags: ['原创自研', '项目孵化', '发行测试'],
+    accent: 'purple',
+  },
+  {
+    icon: Mic2,
+    title: '虚拟主播',
+    en: 'VIRTUAL TALENT & CONTENT',
+    description: '围绕虚拟形象开展角色企划、直播内容运营与跨界联动，构建可持续的虚拟内容生态。',
+    tags: ['形象企划', '内容运营', '跨界联动'],
+    accent: 'fuchsia',
+  },
+  {
+    icon: FolderKanban,
+    title: '项目管理',
+    en: 'PROJECT OPERATIONS',
+    description: '面向多业务线并行的立项排期、进度跟踪、资源协调与交付管理，保障各项目高效推进。',
+    tags: ['立项排期', '进度跟踪', '交付管理'],
+    accent: 'emerald',
+  },
+] as const
+
+const ACCENT_STYLES = {
+  sky: {
+    border: 'border-sky-400/25 hover:border-sky-300/50',
+    iconBorder: 'border-sky-400/30',
+    iconBg: 'bg-sky-500/15',
+    iconText: 'text-sky-300',
+    line: 'via-sky-400/50',
+    hoverShadow: 'hover:shadow-sky-500/10',
+  },
+  purple: {
+    border: 'border-purple-400/25 hover:border-purple-300/50',
+    iconBorder: 'border-purple-400/30',
+    iconBg: 'bg-purple-500/15',
+    iconText: 'text-purple-300',
+    line: 'via-purple-400/50',
+    hoverShadow: 'hover:shadow-purple-500/10',
+  },
+  fuchsia: {
+    border: 'border-fuchsia-400/25 hover:border-fuchsia-300/50',
+    iconBorder: 'border-fuchsia-400/30',
+    iconBg: 'bg-fuchsia-500/15',
+    iconText: 'text-fuchsia-300',
+    line: 'via-fuchsia-400/50',
+    hoverShadow: 'hover:shadow-fuchsia-500/10',
+  },
+  emerald: {
+    border: 'border-emerald-400/25 hover:border-emerald-300/50',
+    iconBorder: 'border-emerald-400/30',
+    iconBg: 'bg-emerald-500/15',
+    iconText: 'text-emerald-300',
+    line: 'via-emerald-400/50',
+    hoverShadow: 'hover:shadow-emerald-500/10',
+  },
+} as const
 
 /**
  * 公司官网首页：作为站点根路径 / 的公开门户，提供进入「星轨 · 智能管理中枢」的入口。
@@ -91,7 +165,7 @@ export function CompanyHomePage() {
         <section className="pt-20 pb-16 text-center sm:pt-28 sm:pb-20">
           <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/25 bg-cyan-500/10 px-4 py-1.5 font-mono text-xs tracking-wider text-cyan-300">
             <Sparkles className="h-3.5 w-3.5" />
-            官方门户 · 集换式卡牌数字化服务
+            官方门户 · 游戏研发与内容生态
           </div>
           <h1 className="mt-8 text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
             <span className="bg-gradient-to-r from-cyan-300 via-sky-200 to-purple-300 bg-clip-text text-transparent">
@@ -99,7 +173,7 @@ export function CompanyHomePage() {
             </span>
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-slate-400 sm:text-lg">
-            以集换式卡牌文化为纽带，连接玩家、店家与赛事，构建安全、高效的一体化数字管理生态。
+            布局合作游戏、独立游戏、虚拟主播与项目管理，以集换式卡牌数字化平台「星轨」连接玩家、店家与赛事，构建游戏与内容一体化生态。
           </p>
           <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
@@ -130,11 +204,11 @@ export function CompanyHomePage() {
             <div>
               <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.2em] text-cyan-400/80">
                 <Compass className="h-3.5 w-3.5" />
-                Products &amp; Portals
+                Business &amp; Portals
               </div>
-              <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">产品与项目入口</h2>
+              <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">业务布局与项目入口</h2>
             </div>
-            <p className="text-sm text-slate-400">选择项目，进入对应的管理平台</p>
+            <p className="text-sm text-slate-400">星轨已上线运行，其他业务板块持续推进</p>
           </div>
 
           <div className="relative overflow-hidden rounded-2xl border border-cyan-400/25 bg-gradient-to-br from-slate-900/90 via-slate-900/70 to-purple-950/40 p-6 shadow-2xl shadow-cyan-950/30 backdrop-blur-xl sm:p-9">
@@ -195,6 +269,54 @@ export function CompanyHomePage() {
                   登录与进入星轨相互独立 · 邀请码注册
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* 公司业务板块 */}
+          <div className="mt-10">
+            <div className="mb-5 flex items-center gap-2">
+              <span className="h-px w-8 bg-cyan-400/40" />
+              <h3 className="font-mono text-xs uppercase tracking-[0.2em] text-slate-400">
+                Business Modules · 公司业务板块
+              </h3>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {BUSINESS_MODULES.map(({ icon: Icon, title, en, description, tags, accent }) => {
+                const style = ACCENT_STYLES[accent]
+                return (
+                  <div
+                    key={title}
+                    className={`relative overflow-hidden rounded-2xl border bg-slate-900/60 p-6 backdrop-blur-xl transition hover:shadow-2xl ${style.border} ${style.hoverShadow}`}
+                  >
+                    <div
+                      className={`pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent ${style.line} to-transparent`}
+                    />
+                    <div className="flex items-start justify-between gap-3">
+                      <div
+                        className={`flex h-11 w-11 items-center justify-center rounded-xl border ${style.iconBorder} ${style.iconBg}`}
+                      >
+                        <Icon className={`h-5 w-5 ${style.iconText}`} />
+                      </div>
+                      <span className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 font-mono text-[10px] tracking-wider text-slate-400">
+                        业务板块
+                      </span>
+                    </div>
+                    <h4 className="mt-5 text-lg font-bold text-white">{title}</h4>
+                    <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.16em] text-slate-500">{en}</p>
+                    <p className="mt-3 text-sm leading-relaxed text-slate-400">{description}</p>
+                    <div className="mt-5 flex flex-wrap gap-2">
+                      {tags.map(tag => (
+                        <span
+                          key={tag}
+                          className="rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-slate-300"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           </div>
         </section>
