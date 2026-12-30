@@ -1,9 +1,9 @@
 // 主布局组件 - 提供应用的整体布局结构
 
-import { Outlet } from 'react-router-dom'
+import { Link, Outlet } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Header } from './Header'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { ExternalLink } from 'lucide-react'
 import { MusicPlayer } from '../MusicPlayer'
 import { useResponsive } from '@/hooks/useResponsive'
@@ -45,10 +45,13 @@ export function MainLayout() {
                   <span className="font-semibold text-primary">潮汐卡牌</span>
                 </div>
               </div>
-              {/* 了解更多按钮 */}
-              <Button variant="ghost" size="sm" className="gap-1">
+              {/* 了解更多按钮：跳转公司官网首页 */}
+              <Link
+                to="/"
+                className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'gap-1' })}
+              >
                 了解更多 <ExternalLink className="w-3 h-3" />
-              </Button>
+              </Link>
             </div>
           </div>
         )}
