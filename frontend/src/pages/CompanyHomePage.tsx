@@ -58,13 +58,21 @@ export function CompanyHomePage() {
               <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-cyan-400/70">XINGCHEN CULTURE</p>
             </div>
           </Link>
-          <Link
-            to="/login"
-            className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-medium text-cyan-200 transition hover:border-cyan-300 hover:bg-cyan-500/20 sm:px-4 sm:text-sm"
-          >
-            进入星轨
-            <ArrowUpRight className="h-4 w-4" />
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/app-download"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-purple-400/40 hover:text-purple-200 sm:text-sm"
+            >
+              下载 APP
+            </Link>
+            <Link
+              to="/portal"
+              className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-medium text-cyan-200 transition hover:border-cyan-300 hover:bg-cyan-500/20 sm:px-4 sm:text-sm"
+            >
+              进入星轨
+              <ArrowUpRight className="h-4 w-4" />
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -85,7 +93,7 @@ export function CompanyHomePage() {
           </p>
           <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
-              to="/login"
+              to="/portal"
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 px-7 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:brightness-110 sm:w-auto"
             >
               进入 {PRODUCT_NAME}
@@ -154,10 +162,10 @@ export function CompanyHomePage() {
 
               <div className="flex shrink-0 flex-col items-stretch gap-3 lg:items-end">
                 <Link
-                  to="/login"
+                  to="/portal"
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 px-8 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:brightness-110"
                 >
-                  登录星轨
+                  进入星轨
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <div className="flex items-center justify-center gap-1.5 font-mono text-[11px] text-slate-500 lg:justify-end">
@@ -173,8 +181,8 @@ export function CompanyHomePage() {
       <footer className="relative z-10 border-t border-white/10">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-5 py-6 text-xs text-slate-500 sm:flex-row sm:px-8">
           <p>© {new Date().getFullYear()} {COMPANY_NAME}</p>
-          <Link to="/login" className="transition hover:text-cyan-300">
-            {PRODUCT_NAME} 登录入口
+          <Link to="/portal" className="transition hover:text-cyan-300">
+            {PRODUCT_NAME} 统一登录入口
           </Link>
         </div>
       </footer>

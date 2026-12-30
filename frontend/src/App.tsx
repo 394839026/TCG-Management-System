@@ -15,6 +15,8 @@ import { featureFlags } from './config/features'
 import { MobileEntry, MOBILE_UI_ENABLED } from './mobile/MobileEntry'
 import { mobileRouteElements } from './mobile/mobileRoutes'
 import { CompanyHomePage } from './pages/CompanyHomePage'
+import { PortalPage } from './pages/PortalPage'
+import { AppDownloadPage } from './pages/AppDownloadPage'
 
 import { useAuth } from './contexts/AuthContext'
 
@@ -198,6 +200,10 @@ function App() {
           <Suspense fallback={<RouteFallback />}>
           <RootPathGate>
           <Routes>
+            {/* 公开入口：统一登录门户页与 APP 下载页 */}
+            <Route path="/portal" element={<PortalPage />} />
+            <Route path="/app-download" element={<AppDownloadPage />} />
+
             {/* 认证路由 - 无需登录即可访问 */}
             <Route path="/login" element={<LoginPage />} />
 
