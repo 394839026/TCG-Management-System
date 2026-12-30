@@ -10,7 +10,7 @@ import {
   Smartphone,
   Sparkles,
 } from 'lucide-react'
-import { useUnifiedEntry } from '@/lib/unifiedEntry'
+import { ACCOUNT_CENTER_PATH, useUnifiedEntry } from '@/lib/unifiedEntry'
 
 const COMPANY_NAME = '星沉文化科技有限公司'
 const PRODUCT_NAME = '星轨 · 智能管理中枢'
@@ -92,7 +92,7 @@ export function PortalPage() {
         <div className="mt-14 grid gap-5 md:grid-cols-3">
           {/* 账号登录（独立功能：登录后留在本页） */}
           <Link
-            to={isAuthenticated ? '/settings' : loginDestination}
+            to={isAuthenticated ? ACCOUNT_CENTER_PATH : loginDestination}
             className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-sky-400/25 bg-gradient-to-br from-slate-900/90 via-slate-900/70 to-sky-950/30 p-6 backdrop-blur-xl transition hover:border-sky-300/60 hover:shadow-2xl hover:shadow-sky-500/10 sm:p-7"
           >
             <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/60 to-transparent" />

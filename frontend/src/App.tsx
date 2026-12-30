@@ -33,6 +33,7 @@ function FeatureDisabledPage({ title }: { title: string }) {
 
 const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })))
 const BusinessLoginPage = lazy(() => import('./pages/BusinessLoginPage').then(m => ({ default: m.BusinessLoginPage })))
+const AccountCenterPage = lazy(() => import('./pages/AccountCenterPage').then(m => ({ default: m.AccountCenterPage })))
 const ActivatePage = lazy(() => import('./pages/ActivatePage').then(m => ({ default: m.ActivatePage })))
 
 // 高频页面复用同一组 loader：lazy 与登录后空闲预取共享 import，浏览器/模块图会自动去重
@@ -203,9 +204,10 @@ function App() {
           <Suspense fallback={<RouteFallback />}>
           <RootPathGate>
           <Routes>
-            {/* 公开入口：统一登录门户页、官网通用业务登录页与 APP 下载页 */}
+            {/* 公开入口：统一登录门户页、官网通用业务登录页、官网用户中心与 APP 下载页 */}
             <Route path="/portal" element={<PortalPage />} />
             <Route path="/business-login" element={<BusinessLoginPage />} />
+            <Route path="/account" element={<AccountCenterPage />} />
             <Route path="/app-download" element={<AppDownloadPage />} />
 
             {/* 认证路由 - 无需登录即可访问 */}

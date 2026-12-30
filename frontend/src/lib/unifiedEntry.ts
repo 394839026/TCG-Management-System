@@ -3,6 +3,7 @@ import { useAuth } from '@/contexts/AuthContext'
 export const DEFAULT_ENTRY_PATH = '/dashboard'
 export const DEFAULT_LOGIN_RETURN_PATH = '/'
 export const BUSINESS_LOGIN_PATH = '/business-login'
+export const ACCOUNT_CENTER_PATH = '/account'
 
 /**
  * 统一入口回跳目标白名单校验：仅允许站内相对路径，防止开放重定向。

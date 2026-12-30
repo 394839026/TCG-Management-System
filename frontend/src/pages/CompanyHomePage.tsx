@@ -16,7 +16,7 @@ import {
   Trophy,
   Users,
 } from 'lucide-react'
-import { useUnifiedEntry } from '@/lib/unifiedEntry'
+import { ACCOUNT_CENTER_PATH, useUnifiedEntry } from '@/lib/unifiedEntry'
 
 const COMPANY_NAME = '星沉文化科技有限公司'
 const PRODUCT_NAME = '星轨 · 智能管理中枢'
@@ -159,7 +159,7 @@ export function CompanyHomePage() {
               下载 APP
             </Link>
             <Link
-              to={isAuthenticated ? '/settings' : loginDestination}
+              to={isAuthenticated ? ACCOUNT_CENTER_PATH : loginDestination}
               className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-cyan-400/40 hover:text-cyan-200 sm:text-sm"
             >
               {isAuthenticated ? `已登录${user?.username ? `（${user.username}）` : ''}` : '登录'}
@@ -199,7 +199,7 @@ export function CompanyHomePage() {
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
-              to={isAuthenticated ? '/settings' : loginDestination}
+              to={isAuthenticated ? ACCOUNT_CENTER_PATH : loginDestination}
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-7 py-3.5 text-sm font-medium text-slate-200 transition hover:border-cyan-400/40 hover:bg-white/10 sm:w-auto"
             >
               {isAuthenticated ? '账号中心' : '登录'}

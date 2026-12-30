@@ -29,7 +29,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { authService } from '@/services/auth'
-import { DEFAULT_LOGIN_RETURN_PATH, sanitizeNextPath, useUnifiedEntry } from '@/lib/unifiedEntry'
+import { ACCOUNT_CENTER_PATH, DEFAULT_LOGIN_RETURN_PATH, sanitizeNextPath, useUnifiedEntry } from '@/lib/unifiedEntry'
 
 const COMPANY_NAME = '星沉文化科技有限公司'
 const PRODUCT_NAME = '星轨 · 智能管理中枢'
@@ -259,10 +259,10 @@ export function BusinessLoginPage() {
                   </Link>
                   <div className="grid grid-cols-2 gap-3">
                     <Link
-                      to="/settings"
+                      to={ACCOUNT_CENTER_PATH}
                       className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-sm font-medium text-slate-200 transition hover:border-cyan-400/40 hover:text-cyan-200"
                     >
-                      账号中心
+                      用户中心
                     </Link>
                     <Link
                       to={returnTo}

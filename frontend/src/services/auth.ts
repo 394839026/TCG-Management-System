@@ -42,6 +42,7 @@ export interface User {
   username: string
   email: string
   role: string
+  createdAt?: string
   avatar?: string
   bio?: string
   officialAccounts?: OfficialAccount[]
