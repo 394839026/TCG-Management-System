@@ -45,6 +45,38 @@ function manualChunks(id: string): string | undefined {
 
   if (p.includes('/node_modules/lucide-react/')) return 'vendor-icons'
 
+  // 星图工作台重依赖独立成块：降低 /sandglass 主 chunk 体积并让这些稳定依赖跨版本复用缓存
+  if (
+    p.includes('/node_modules/framer-motion/') ||
+    p.includes('/node_modules/motion-dom/') ||
+    p.includes('/node_modules/motion-utils/')
+  ) return 'vendor-sandglass-motion'
+
+  if (p.includes('/node_modules/@dnd-kit/')) return 'vendor-sandglass-dnd'
+
+  if (
+    p.includes('/node_modules/@codemirror/') ||
+    p.includes('/node_modules/@lezer/')
+  ) return 'vendor-sandglass-editor'
+
+  if (
+    p.includes('/node_modules/react-markdown/') ||
+    p.includes('/node_modules/remark-') ||
+    p.includes('/node_modules/rehype-') ||
+    p.includes('/node_modules/mdast-util-') ||
+    p.includes('/node_modules/hast-util-') ||
+    p.includes('/node_modules/unist-util-') ||
+    p.includes('/node_modules/unified/') ||
+    p.includes('/node_modules/micromark')
+  ) return 'vendor-sandglass-markdown'
+
+  if (
+    p.includes('/node_modules/react-day-picker/') ||
+    p.includes('/node_modules/date-fns/')
+  ) return 'vendor-sandglass-date'
+
+  if (p.includes('/node_modules/@tauri-apps/')) return 'vendor-sandglass-tauri'
+
   return undefined
 }
 

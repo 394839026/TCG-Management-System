@@ -1,11 +1,10 @@
 import type { MotifKey } from '../../domain/types';
 
 // 月复盘扉页。用主题色叠出远近三层，图案不编码时长，格内的刻度才表示每日目标。
-const pine = 'M0 0h1v2h1v2h1v1H2v1h1v1h1v2H3v1h1v1h1v2H1v2H0v-2h-4v-2h1v-1h1V9h-1V7h1V6h1V5h-1V4h1V2h1z';
 const spark = 'M0 -2h1v2h2v1H1v2H0V1h-2V0h2z';
 
 export function MonthLandscape({ motif, compact = false }: { motif: MotifKey; compact?: boolean }) {
-  const stars = motif === 'meridian';
+  const stars = motif === 'starAtlas';
   const sea = motif === 'tide';
   return (
     <svg aria-hidden className={compact ? 'device-scene' : 'sg-month-scene'} viewBox={compact ? '100 0 96 40' : '0 0 196 40'}
@@ -38,8 +37,6 @@ export function MonthLandscape({ motif, compact = false }: { motif: MotifKey; co
         <>
           <path opacity=".48" d="M0 32h24v-1h9v-1h24v1h19v-1h8v-2h7v-1h4v-2h8v-1h9v1h5v1h4v1h4v2h5v1h9v1h12v-2h5v-1h5v-2h6v-1h8v1h8v1h13v13H0z" />
           <path d="M0 36h18v-1h18v-2h7v-1h7v-2h7v-1h10v1h7v2h7v2h6v1h8v1h22v-1h9v-1h8v-1h7v-1h7v-2h6v-1h7v-1h7v1h5v1h8v2h9v1h6v7H0z" />
-          {motif === 'forest' && [[52, 23], [60, 16], [68, 21], [144, 19], [154, 15], [164, 18], [178, 10], [188, 16]].map(([x, y]) => <path key={x} d={pine} transform={`translate(${x} ${y}) scale(1 ${(35 - y) / 15})`} />)}
-          {motif === 'starAtlas' && <path d="M163 30V22h-3v-1h-1v-4h2v3h2v-6h2v10h2v-4h2v5h-1v1h-3v4zM73 33v-6h-2v-3h1v2h1v-4h2v11zM176 32v-7h2v3h1v-2h1v3h-2v3z" />}
           <path fill="var(--bg-surface)" opacity=".48" d="M48 35h4v1h-4zM55 33h9v1h-9zM63 37h4v1h-4zM142 36h4v1h-4zM149 34h8v1h-8zM165 32h4v1h-4zM172 36h3v1h-3z" />
         </>
       )}

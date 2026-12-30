@@ -297,7 +297,7 @@ export function SettingsView() {
           ))}
         </div>
         <div className="mt-2">
-          <Row label="外观" hint={settings.motif === 'meridian' ? '星轨在深色下效果最好' : undefined}>
+          <Row label="外观" hint={settings.motif === 'starAtlas' ? '星图在深色下效果最好' : undefined}>
             <Segmented<ThemeMode>
               value={settings.themeMode}
               onChange={(v) => void updateSettings({ themeMode: v })}

@@ -3,13 +3,28 @@ import { homeDir } from '@tauri-apps/api/path';
 import { setMaterialHomeDirectory } from '../domain/deliverables';
 import type { StarAtlasSnapshot } from '../domain/types';
 import type { WindowOp } from '../domain/windowOps';
+import { apiGetSnapshot, apiPutSnapshot, getToken, getUser } from '../api/client';
+import { backupService } from '../platform/backupService';
 import { createSeedSnapshot } from './seed';
 import { normalizeSnapshot, type RawSnapshot } from './normalize';
 import { STARATLAS_SCHEMA_V1 } from './schema';
 
 export { normalizeSnapshot };
 
-const BROWSER_STORAGE_KEY = 'starAtlas.snapshot.v3';
+const LEGACY_BROWSER_STORAGE_KEY = 'starAtlas.snapshot.v3';
+
+/** 官网统一账号下本地离线缓存按用户隔离，避免切换账号后读到上一账号的私有快照 */
+function browserStorageKey(): string {
+  const uid = getUser()?.id?.replace(/[^a-zA-Z0-9_-]/g, '') || '';
+  return uid ? `starAtlas.snapshot.v3.${uid}` : 'starAtlas.snapshot.v3.anon';
+}
+
+// 旧版单键缓存不区分用户，存在跨账号泄露风险，直接丢弃
+try {
+  if (typeof window !== 'undefined' && window.localStorage.getItem(LEGACY_BROWSER_STORAGE_KEY) !== null) {
+    window.localStorage.removeItem(LEGACY_BROWSER_STORAGE_KEY);
+  }
+} catch { /* ignore */ }
 
 export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -47,8 +62,12 @@ class StarAtlasRepository {
   private sqliteInitialized = false;
   /** 开发用大数据集（?stress）：只在内存里，不保存 */
   private ephemeral = false;
-  /** 网页版：云端快照的乐观并发版本号 */
-  private webRevision = 0;
+  /** 网页版：云端快照版本号按用户隔离，避免切换账号后带错 revision */
+  private webRevisions = new Map<string, number>();
+
+  private revisionKey(): string {
+    return getUser()?.id || 'anon';
+  }
 
   private async ensureSqlite(): Promise<void> {
     if (this.sqliteInitialized || !isTauriRuntime()) return;
@@ -97,7 +116,6 @@ class StarAtlasRepository {
         statements: [{ sql: UPSERT_SQL, params: [key, raw, Date.now()] }],
       }),
       savedAt === undefined ? undefined : async () => {
-        const { backupService } = await import('../platform/backupService');
         await backupService.beforeMaterials(raw, savedAt);
         onMigrated?.();
       },
@@ -131,17 +149,17 @@ class StarAtlasRepository {
       return createPerfSnapshot();
     }
 
-    // 网页版：优先从云端（MongoDB）加载，失败或未登录回退到 localStorage
-    const { apiGetSnapshot, getToken } = await import('../api/client');
+    // 网页版：优先从云端（MongoDB）加载，失败或未登录回退到当前用户的 localStorage 缓存
+    const storageKey = browserStorageKey();
     if (getToken()) {
       try {
         const res = await apiGetSnapshot();
-        this.webRevision = res.revision;
+        this.webRevisions.set(this.revisionKey(), res.revision);
         if (res.snapshot) {
           const value = JSON.stringify(res.snapshot);
-          try { window.localStorage.setItem(BROWSER_STORAGE_KEY, value); } catch { /* ignore */ }
+          try { window.localStorage.setItem(storageKey, value); } catch { /* ignore */ }
           return this.parseOrBackup(value, async (key) => {
-            window.localStorage.setItem(`${BROWSER_STORAGE_KEY}.${key}`, value);
+            window.localStorage.setItem(`${storageKey}.${key}`, value);
           });
         }
       } catch (err) {
@@ -152,16 +170,16 @@ class StarAtlasRepository {
 
     let raw: string | null = null;
     try {
-      raw = window.localStorage.getItem(BROWSER_STORAGE_KEY);
+      raw = window.localStorage.getItem(storageKey);
     } catch {
       raw = null;
     }
     if (raw) {
       const value = raw;
       return this.parseOrBackup(value, async (key) => {
-        window.localStorage.setItem(`${BROWSER_STORAGE_KEY}.${key}`, value);
+        window.localStorage.setItem(`${storageKey}.${key}`, value);
       }, async () => {
-        const key = `${BROWSER_STORAGE_KEY}.before-materials`;
+        const key = `${storageKey}.before-materials`;
         if (window.localStorage.getItem(key) === null) window.localStorage.setItem(key, value);
         onMigrated?.();
       });
@@ -221,15 +239,15 @@ class StarAtlasRepository {
       });
       return;
     }
-    // 网页版：优先写云端（MongoDB），同时留一份 localStorage 作为离线兜底
+    // 网页版：优先写云端（MongoDB），同时留一份按用户隔离的 localStorage 作为离线兜底
     try {
-      window.localStorage.setItem(BROWSER_STORAGE_KEY, serialized);
+      window.localStorage.setItem(browserStorageKey(), serialized);
     } catch { /* ignore */ }
-    const { apiPutSnapshot, getToken } = await import('../api/client');
     if (getToken()) {
+      const rk = this.revisionKey();
       try {
-        const res = await apiPutSnapshot(snapshot, this.webRevision);
-        this.webRevision = res.revision;
+        const res = await apiPutSnapshot(snapshot, this.webRevisions.get(rk) ?? 0);
+        this.webRevisions.set(rk, res.revision);
       } catch (err) {
         // 后端不可用时，数据已落在 localStorage，不阻断本地体验；由上层 saveError 提示
         throw err;

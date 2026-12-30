@@ -174,7 +174,7 @@ export function normalizeSnapshot(snapshot: RawSnapshot): StarAtlasSnapshot {
   const endDay = rawSettings.weeklyReportEndDay;
   const motif: string | undefined = rawSettings.motif;
   const migrateCatalog = (rawSettings.projectCatalogVersion ?? 0) < PROJECT_CATALOG_VERSION;
-  const theme = motif === 'ink' ? 'forest' : MOTIF_LIST.find(m => m.key === motif)?.key ?? DEFAULT_SETTINGS.motif;
+  const theme = motif === 'ink' ? DEFAULT_SETTINGS.motif : MOTIF_LIST.find(m => m.key === motif)?.key ?? DEFAULT_SETTINGS.motif;
   const soundMode = isSoundTrack(rawSettings.soundMode) ? rawSettings.soundMode : 'off';
   const preferredSound = soundMode !== 'off' ? soundMode :
     isSoundTrack(rawSettings.preferredSound) ? rawSettings.preferredSound : MOTIFS[theme].defaultSound;

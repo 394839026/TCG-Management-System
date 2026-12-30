@@ -75,10 +75,12 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
     const error = installationBlocker();
     if (error) return set({ error });
     set({ phase: 'installing', error: '' });
-    const inert = document.body.inert;
+    const scope = document.getElementById('sandglass-root');
+    const inert = scope ? scope.inert : document.body.inert;
     const blockShortcut = (e: KeyboardEvent) => { e.preventDefault(); e.stopImmediatePropagation(); };
     window.addEventListener('keydown', blockShortcut, true);
-    document.body.inert = true;
+    if (scope) scope.inert = true;
+    else document.body.inert = true;
     try {
       try {
         await useStarAtlasStore.getState().flushPersist(true);
@@ -91,7 +93,8 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
     } catch (err) {
       set({ phase: 'downloaded', error: typeof err === 'string' ? err : '无法启动安装器，请重试' });
     } finally {
-      document.body.inert = inert;
+      if (scope) scope.inert = inert;
+      else document.body.inert = inert;
       window.removeEventListener('keydown', blockShortcut, true);
     }
   },

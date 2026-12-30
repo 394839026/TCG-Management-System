@@ -1,6 +1,6 @@
 .sg-feeling { --low-tone: var(--proj-3); }
 #sandglass-root[data-motif='tide'] .sg-feeling { --low-tone: var(--proj-5); }
-#sandglass-root[data-motif='meridian'] .sg-feeling { --low-tone: var(--proj-4); }
+#sandglass-root[data-motif='starAtlas'] .sg-feeling { --low-tone: var(--proj-4); }
 .sg-feeling {
   position: relative;
   border: 1px solid color-mix(in srgb, var(--tone) 18%, transparent);

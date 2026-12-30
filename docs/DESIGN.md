@@ -439,7 +439,7 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 | `server.js` | `/api/snapshot` 单独放宽 JSON 上限至 20mb；挂载新路由并预加载 `Snapshot` |
 
 ### 14.3 前端移植与样式隔离
-- 源码放在 `frontend/src/sandglass/`，由 `pages/SandglassPage.tsx` 懒加载；外层容器 `#sandglass-root`。
+- 源码放在 `frontend/src/sandglass/`，由 `pages/StarAtlasPage.tsx` 懒加载；外层容器 `#sandglass-root`。
 - 原 `:root` / `html` / `body` / `[data-motif]` / `[data-theme]` 样式与 CSS 变量全部作用域化到 `#sandglass-root`，`document.documentElement.dataset.*` 改为写在同一容器上；弹窗 portal 与主题读取统一走 `utils/portalHost.ts` 的 `getSgRoot()`，避免污染官网全局样式。
 - `api/client.ts` 改写为复用 `localStorage.token`，不再提供独立注册/登录；401 回跳 `/business-login?next=/sandglass`。
 - `officialPaths.ts` 增加 `/sandglass`，保证官网侧 401 不回退星轨赛博登录页。
@@ -448,3 +448,12 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 - 未激活星轨用户登录后访问 `/api/snapshot` 与 `/api/files` 正常；星轨业务接口仍返回 `403 INVITE_REQUIRED`。
 - 官网首页、顶部导航与用户中心均可见工作台入口；入口与登录态共用，不出现二次登录。
 - 构建仍需通过 `safe-build.cjs` 的移动端路由守卫与基线校验，发布后守卫 exit=0。
+
+### 14.5 上游同步、优化与安全加固（2026-12-31）
+- **上游同步**：源项目 `staratlas` 提交 `a26363e`（主题合并为「星图 + 潮汐」、删除松林与星轨/meridian 主题，重做星图视觉）已源码级同步到 `frontend/src/sandglass/`；保留 40 个官网适配文件与 5 个重叠文件的本地化适配（作用域化 CSS、portal 宿主、统一账号、React 18/TS 兼容），删除已废弃的 `ForestEngine.ts`。旧快照中的 `forest`/`meridian`/`ink` 主题由 `normalizeSnapshot` 自动迁移到默认主题。
+- **跨账号数据隔离（关键修复）**：`data/repository.ts` 的 `BROWSER_STORAGE_KEY` 由全局单键改为按官网用户 ID 隔离（`starAtlas.snapshot.v3.<uid>`），启动时主动丢弃旧单键缓存；云端 `revision` 改为按用户 ID 的 Map 管理，避免切换账号后带错版本号或读到上一账号私有快照。
+- **文件接口安全**：`routes/sandglassFiles.js` 增加扩展名白名单与图片 MIME 一致性校验（拒绝 `.html`/`.svg`/脚本伪装）、按用户写入 `.owners` 归属并在读取时校验（越权返回 403）、拒绝含路径分隔符/`.` 段的参数、设置 `Cache-Control: private, no-store`、`Referrer-Policy: no-referrer` 与 `X-Content-Type-Options: nosniff`。
+- **快照接口安全**：`routes/sandglassSnapshot.js` 校验 `workspaceId`（`[a-zA-Z0-9_-]{1,64}`）、`revision` 非负整数，并限制序列化大小 12MB（低于 MongoDB 16MB 单文档上限，超限返回 413）。
+- **官网样式隔离补强**：`hooks/useUpdateCheck.ts` 将 `inert` 作用域限定在 `#sandglass-root`；`styles/tokens.css` 暗色色板选择器同时兼容弹层内部 `[data-motif]`，避免音景弹层脱离主题。
+- **构建优化**：`vite.config.ts` 拆分 `vendor-sandglass-{motion,dnd,editor,markdown,date,tauri}` 独立缓存块；将 `repository.ts` 与 `persistence.ts` 中已静态引入的模块改为静态导入，消除 4 处动态/静态混用警告。`StarAtlasPage` 主 chunk 由 1,050 kB（gzip 353 kB）降至 660 kB（gzip 228 kB）。
+- **验证**：线上 18 项 API E2E 全部通过（未激活门禁、快照读写与 revision、非法工作区 400、超大快照 413、合法 PNG 上传、危险扩展名/伪造 MIME 400、路径穿越 404、跨账号附件 403、账号间快照隔离），测试账号与附件已清理；发布守卫 exit=0。

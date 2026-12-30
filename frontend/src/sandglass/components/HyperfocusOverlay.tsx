@@ -40,7 +40,7 @@ export function HyperfocusOverlay() {
   const showCompleted = !!feedback && !active;
   const roundProgress = showCompleted ? Math.min(1, feedback.elapsedSeconds / (feedback.mode === 'pomodoro' ? timer.targetSeconds : 3600)) : progress;
   const copy = MOTIFS[settings.motif];
-  const sceneLabel = settings.motif === 'meridian' ? `${copy.name}主视觉`
+  const sceneLabel = settings.motif === 'starAtlas' ? `${copy.name}主视觉`
     : `${copy.name}主视觉：本轮专注 ${Math.floor(roundProgress * 100)}%`;
   const chamberKicker = showCompleted ? (feedback.auto ? '本轮专注完成' : '本轮专注已结束')
     : active && !timer.running ? '专注已暂停'

@@ -277,26 +277,13 @@ export function renderDailyArtifactPng(
     '-apple-system, "PingFang SC", sans-serif';
   const sans = '-apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   const mono = '"SF Mono", Menlo, monospace';
-  const radius = motif === 'forest' ? 10 : motif === 'tide' ? 22 : motif === 'meridian' ? 3 : 6;
+  const radius = motif === 'tide' ? 22 : 3;
 
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, width, height);
 
-  // 主题底纹：星图细点阵 / 潮汐底部水光 / 星轨坐标网格
-  if (motif === 'forest') {
-    ctx.fillStyle = withAlpha(inkAccent, 0.1);
-    for (let x = 0; x <= width; x += 48) {
-      const h = 64 + Math.sin(x * 0.057) * 24;
-      ctx.beginPath();
-      ctx.moveTo(x - 25, height);
-      ctx.lineTo(x, height - h);
-      ctx.lineTo(x + 25, height);
-      ctx.fill();
-    }
-  } else if (motif === 'starAtlas') {
-    ctx.fillStyle = withAlpha(ink, 0.07);
-    for (let gy = 10; gy < height; gy += 16) for (let gx = 10; gx < width; gx += 16) ctx.fillRect(gx, gy, 2, 2);
-  } else if (motif === 'tide') {
+  // 主题底纹：星图坐标网格 / 潮汐底部水光
+  if (motif === 'tide') {
     const glow = ctx.createRadialGradient(width / 2, height * 1.15, 40, width / 2, height * 1.15, height * 0.9);
     glow.addColorStop(0, withAlpha(accent, 0.35));
     glow.addColorStop(1, withAlpha(accent, 0));

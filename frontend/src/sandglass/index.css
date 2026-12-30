@@ -518,13 +518,8 @@
   outline-offset: 2px;
 }
 
-#sandglass-root[data-motif='meridian'] .sg-l1 {
+#sandglass-root[data-motif='starAtlas'] .sg-l1 {
   background: color-mix(in srgb, var(--bg-surface) 70%, transparent);
-}
-#sandglass-root[data-motif='forest'] .sg-empty-center .sg-empty-icon {
-  border-radius: 50% 15%;
-  background: var(--accent-soft);
-  color: var(--accent-ink);
 }
 
 .sg-l2 {

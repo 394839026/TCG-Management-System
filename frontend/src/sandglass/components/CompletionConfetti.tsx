@@ -4,7 +4,7 @@ import type { MotifKey } from '../domain/types';
 
 /**
  * 完成一件事时的小彩带：从点击位置向上喷出，受重力落下后淡出。
- * 形状随主题：星图 = 翻转的像素方片；潮汐 = 圆泡 + 小水圈；星轨 = 四芒星 + 细流星。
+ * 形状随主题：星图 = 四芒星 + 细流星；潮汐 = 圆泡 + 小水圈。
  * 颜色取当前主题的强调色与项目色槽，深浅色自动适配。
  */
 
@@ -35,16 +35,13 @@ interface Piece {
 }
 
 const PHYSICS: Record<MotifKey, { count: number; gravity: number; drag: number; speed: [number, number]; spread: number }> = {
-  starAtlas: { count: 42, gravity: 1500, drag: 0.9, speed: [380, 720], spread: 1.05 },
+  starAtlas: { count: 30, gravity: 900, drag: 1.1, speed: [460, 860], spread: 0.95 },
   tide: { count: 34, gravity: 520, drag: 1.6, speed: [260, 520], spread: 1.25 },
-  forest: { count: 22, gravity: 540, drag: 1.65, speed: [210, 440], spread: 1.05 },
-  meridian: { count: 30, gravity: 900, drag: 1.1, speed: [460, 860], spread: 0.95 },
 };
 
 function themeColors(): string[] {
   const cs = getComputedStyle(document.getElementById('sandglass-root') ?? document.documentElement);
   const read = (name: string) => cs.getPropertyValue(name).trim();
-  if ((document.getElementById('sandglass-root') ?? document.documentElement).dataset.motif === 'forest') return [read('--accent'), read('--proj-2'), read('--proj-4')];
   const list = [read('--accent'), read('--accent'), ...[1, 2, 3, 4, 5, 6].map((i) => read(`--proj-${i}`)), read('--warning')];
   return list.filter(Boolean);
 }
@@ -62,17 +59,7 @@ function drawPiece(ctx: CanvasRenderingContext2D, p: Piece, motif: MotifKey) {
   ctx.fillStyle = p.color;
   ctx.strokeStyle = p.color;
   const s = p.size;
-  if (motif === 'forest') {
-    ctx.beginPath();
-    ctx.moveTo(-s, 0);
-    ctx.quadraticCurveTo(0, -s, s, 0);
-    ctx.quadraticCurveTo(0, s, -s, 0);
-    ctx.fill();
-  } else if (motif === 'starAtlas') {
-    // 翻转方片：用 cos 压扁一边，模拟纸片在空中翻面
-    ctx.scale(1, Math.max(0.15, Math.abs(Math.cos(p.rot * 1.7))));
-    ctx.fillRect(-s / 2, -s / 2, s, p.kind ? s * 0.55 : s);
-  } else if (motif === 'tide') {
+  if (motif === 'tide') {
     ctx.beginPath();
     if (p.kind) {
       ctx.lineWidth = Math.max(1, s * 0.22);

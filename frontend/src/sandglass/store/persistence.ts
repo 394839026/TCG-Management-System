@@ -16,6 +16,7 @@ import { currentWindowLabel, desktopBridge } from '../platform/desktop';
 import { backupService, RESTORE_ACTIVE_TIMER, type SafetyReason } from '../platform/backupService';
 import { clearFileMapRecords, clearMaterialThumbnails } from '../platform/materials';
 import { timerIsActive, timerService } from '../platform/timerService';
+import { clearDevice } from '../platform/screenTime';
 import type { GetStore, PersistenceActions, StarAtlasStore, SetStore } from './types';
 
 const SAVE_DEBOUNCE_MS = 400;
@@ -600,7 +601,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
         catch { mapFailed = true; }
       }
       if (clearScreen) {
-        try { await (await import('../platform/screenTime')).clearDevice(); }
+        try { await clearDevice(); }
         catch {
           get().showToast('工作台已清空，附加记录未完全清除');
           await offerCopyCleanup(get, removed, versions);

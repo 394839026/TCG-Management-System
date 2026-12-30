@@ -22,10 +22,8 @@ export interface ReportOptions {
 
 const names = { day: '日报', week: '周报', month: '月报' };
 const palettes = {
-  starAtlas: ['#fff7e9', '#352719', '#846b50', '#ad5125', '#f5ab46', '#f2cd90', '#d88a51'],
+  starAtlas: ['#171d36', '#f5f5ff', '#b5bddc', '#b6adff', '#ffdda7', '#323865', '#535496'],
   tide: ['#eefaf9', '#103b45', '#50737a', '#08797d', '#f6b368', '#a2ddd9', '#56b7bb'],
-  forest: ['#f4f7eb', '#203a30', '#587260', '#21624d', '#eac76e', '#b8d3ae', '#659878'],
-  meridian: ['#171d36', '#f5f5ff', '#b5bddc', '#b6adff', '#ffdda7', '#323865', '#535496'],
 };
 
 function safeName(name: string) {
@@ -83,7 +81,7 @@ export function renderReport(card: Report, options: ReportOptions) {
   };
   const rule = (y: number) => rect(66, y, 828, 2, muted + '42');
   rect(0, 0, 960, canvas.height, paper);
-  text('S A N D G L A S S    /    ' + MOTIFS[motif].name, 66, 84, 24, accent, 700);
+  text('S T A R A T L A S    /    ' + MOTIFS[motif].name, 66, 84, 24, accent, 700);
   text(card.date, 894, 84, 26, muted, 500, true);
   rule(120);
   text((primary ? '键鼠' : '屏幕时间') + names[card.scope] + (card.preview ? ' · 模拟数据' : ''), 66, 191, 34, ink, 600);
@@ -97,17 +95,10 @@ export function renderReport(card: Report, options: ReportOptions) {
     const wave = motif === 'tide' ? 0.24 : 0.068;
     for (let i = 0; i < 3; i++) {
       const y = 54 + i * 5 + Math.round((motif === 'tide' ? 2 : 4) * Math.sin(x * wave + i * 2));
-      rect(x * 8, y * 8, 8, (70 - y) * 8, [hill, ridge, motif === 'meridian' ? '#786fb2' : accent][i]);
+      rect(x * 8, y * 8, 8, (70 - y) * 8, [hill, ridge, motif === 'starAtlas' ? '#786fb2' : accent][i]);
     }
   }
-  if (motif === 'forest') {
-    for (const x of [70, 124, 604, 650, 734, 892]) {
-      for (let i = 0; i < 9; i++) rect(x - i * 4, 408 + x % 48 + i * 10, 8 + i * 8, 10, accent);
-      const trunk = 486 + x % 48;
-      rect(x, trunk, 8, 560 - trunk, accent);
-    }
-  }
-  if (motif === 'meridian') {
+  if (motif === 'starAtlas') {
     for (const [x, y] of [[723, 223], [874, 182], [893, 289], [237, 442], [575, 401]]) {
       rect(x, y - 8, 4, 20, sun);
       rect(x - 8, y, 20, 4, sun);
