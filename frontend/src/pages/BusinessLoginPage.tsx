@@ -214,19 +214,6 @@ export function BusinessLoginPage() {
             </div>
           </div>
 
-          <div className="mt-8 rounded-2xl border border-sky-400/20 bg-slate-900/60 p-5 backdrop-blur-xl">
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-sky-400/30 bg-sky-500/15">
-                <ShieldCheck className="h-4 w-4 text-sky-300" />
-              </div>
-              <div className="text-sm leading-relaxed text-slate-400">
-                <p className="font-medium text-slate-200">官网注册 / 登录无需邀请码</p>
-                <p className="mt-1">
-                  填写邀请码可解锁星轨；也可稍后在激活页补填。已进入星轨的账号可直接共享本页登录态。
-                </p>
-              </div>
-            </div>
-          </div>
         </section>
 
         {/* 右侧：登录 / 注册表单或已登录态 */}
@@ -420,7 +407,7 @@ export function BusinessLoginPage() {
                               : 'text-slate-500'
                         }`}
                       >
-                        {inviteCheck.status === 'idle' && '不填也可完成官网注册；后续可在激活页补填邀请码进入星轨'}
+                        {inviteCheck.status === 'idle' && '选填，填写后可解锁星轨'}
                         {inviteCheck.status === 'checking' && <><Loader2 className="h-3 w-3 animate-spin" />{inviteCheck.message}</>}
                         {inviteCheck.status === 'valid' && <><CheckCircle2 className="h-3 w-3" />{inviteCheck.message}</>}
                         {inviteCheck.status === 'invalid' && <><AlertCircle className="h-3 w-3" />{inviteCheck.message}</>}
@@ -488,7 +475,7 @@ export function BusinessLoginPage() {
           <p>© {new Date().getFullYear()} {COMPANY_NAME}</p>
           <div className="flex items-center gap-1.5 font-mono text-[11px]">
             <ShieldCheck className="h-3.5 w-3.5 text-cyan-400/60" />
-            官网注册无需邀请码 · 进入星轨需填写邀请码 · 共享同一账号体系
+            统一账号体系 · 一次登录多业务复用
           </div>
         </div>
       </footer>
