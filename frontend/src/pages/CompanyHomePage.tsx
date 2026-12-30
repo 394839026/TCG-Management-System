@@ -31,17 +31,15 @@ const CAPABILITIES = [
   { icon: Swords, label: '对战工具与卡图识别' },
 ]
 
-const CORE_MODULE = {
-  icon: Layers,
-  title: '集换式卡牌',
-  en: 'TRADING CARD GAMES',
-  description:
-    '围绕集换式卡牌开展 IP 运营、赛事组织、卡店合作与玩家社区建设，并以「星轨 · 智能管理中枢」提供卡册、店铺、预定与赛事全流程数字化支撑。',
-  tags: ['卡牌运营', '赛事体系', '卡店生态', '星轨平台'],
-  accent: 'cyan',
-} as const
-
 const BUSINESS_MODULES = [
+  {
+    icon: Layers,
+    title: '集换式卡牌',
+    en: 'TRADING CARD GAMES',
+    description: '围绕集换式卡牌开展 IP 运营、赛事组织、卡店合作与玩家社区建设，并以「星轨 · 智能管理中枢」提供数字化支撑。',
+    tags: ['卡牌运营', '赛事体系', '卡店生态', '星轨平台'],
+    accent: 'cyan',
+  },
   {
     icon: Handshake,
     title: '合作游戏项目',
@@ -191,7 +189,7 @@ export function CompanyHomePage() {
             </span>
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-slate-400 sm:text-lg">
-            以集换式卡牌为核心，延伸合作游戏、独立游戏、虚拟主播与项目管理，并以「星轨 · 智能管理中枢」连接玩家、店家与赛事，构建游戏与内容一体化生态。
+            覆盖集换式卡牌、合作游戏、独立游戏、虚拟主播与项目管理，并以「星轨 · 智能管理中枢」连接玩家、店家与赛事，构建游戏与内容一体化生态。
           </p>
           <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
@@ -298,44 +296,7 @@ export function CompanyHomePage() {
                 Business Modules · 公司业务板块
               </h3>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {/* 核心业务：集换式卡牌（横向重点卡，跨两列） */}
-              <div
-                className={`relative overflow-hidden rounded-2xl border bg-slate-900/60 p-6 backdrop-blur-xl transition hover:shadow-2xl sm:col-span-2 ${ACCENT_STYLES[CORE_MODULE.accent].border} ${ACCENT_STYLES[CORE_MODULE.accent].hoverShadow}`}
-              >
-                <div
-                  className={`pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent ${ACCENT_STYLES[CORE_MODULE.accent].line} to-transparent`}
-                />
-                <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-7">
-                  <div
-                    className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border ${ACCENT_STYLES[CORE_MODULE.accent].iconBorder} ${ACCENT_STYLES[CORE_MODULE.accent].iconBg}`}
-                  >
-                    <CORE_MODULE.icon className={`h-7 w-7 ${ACCENT_STYLES[CORE_MODULE.accent].iconText}`} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h4 className="text-lg font-bold text-white">{CORE_MODULE.title}</h4>
-                      <span className="rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-0.5 font-mono text-[10px] tracking-wider text-cyan-300">
-                        核心业务
-                      </span>
-                    </div>
-                    <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.16em] text-slate-500">
-                      {CORE_MODULE.en}
-                    </p>
-                    <p className="mt-3 text-sm leading-relaxed text-slate-400">{CORE_MODULE.description}</p>
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      {CORE_MODULE.tags.map(tag => (
-                        <span
-                          key={tag}
-                          className="rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-slate-300"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {BUSINESS_MODULES.map(({ icon: Icon, title, en, description, tags, accent }) => {
                 const style = ACCENT_STYLES[accent]
                 return (
