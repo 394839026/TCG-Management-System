@@ -1,6 +1,7 @@
 import { useAuth } from '@/contexts/AuthContext'
 
 export const DEFAULT_ENTRY_PATH = '/dashboard'
+export const DEFAULT_LOGIN_RETURN_PATH = '/'
 
 /**
  * 统一入口回跳目标白名单校验：仅允许站内相对路径，防止开放重定向。
@@ -27,17 +28,31 @@ export function getLoginUrl(next?: string | null): string {
 }
 
 /**
- * 统一登录态入口：已登录直接前往目标页（默认星轨仪表板），未登录先去统一登录页并携带回跳目标。
- * 官网、门户页及后续其他网页共用此逻辑，避免二次登录。
+ * 仅登录入口：登录后回到来源页（默认官网 /），不自动进入星轨。
+ * 登录与进入星轨是两个独立动作，同一登录态可供后续其他功能/网页复用。
  */
-export function useUnifiedEntry(next?: string | null) {
+export function getLoginOnlyUrl(returnTo?: string | null): string {
+  return getLoginUrl(returnTo || DEFAULT_LOGIN_RETURN_PATH)
+}
+
+/**
+ * 统一入口：分别提供「进入星轨」与「仅登录」两个目标地址。
+ * - entryDestination：已登录直达目标页（默认星轨仪表板），未登录先登录并回跳目标页
+ * - loginDestination：仅完成登录并回到来源页，不自动进入星轨
+ * 官网、门户页及后续其他网页共用同一登录态，避免二次登录。
+ */
+export function useUnifiedEntry(next?: string | null, loginReturnTo = DEFAULT_LOGIN_RETURN_PATH) {
   const { isAuthenticated, isLoading, user } = useAuth()
   const target = sanitizeNextPath(next)
+  const entryDestination = isAuthenticated ? target : getLoginUrl(target)
+  const loginDestination = getLoginOnlyUrl(loginReturnTo)
   return {
     isAuthenticated,
     isLoading,
     user,
     target,
-    destination: isAuthenticated ? target : getLoginUrl(target),
+    destination: entryDestination,
+    entryDestination,
+    loginDestination,
   }
 }

@@ -33,7 +33,7 @@ const CAPABILITIES = [
  */
 export function CompanyHomePage() {
   const [searchParams] = useSearchParams()
-  const { isAuthenticated, user, destination } = useUnifiedEntry(searchParams.get('next'))
+  const { isAuthenticated, user, entryDestination, loginDestination } = useUnifiedEntry(searchParams.get('next'), '/')
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#050914] text-slate-100">
@@ -70,10 +70,16 @@ export function CompanyHomePage() {
               下载 APP
             </Link>
             <Link
-              to={destination}
+              to={isAuthenticated ? '/settings' : loginDestination}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-cyan-400/40 hover:text-cyan-200 sm:text-sm"
+            >
+              {isAuthenticated ? `已登录${user?.username ? `（${user.username}）` : ''}` : '登录'}
+            </Link>
+            <Link
+              to={entryDestination}
               className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-medium text-cyan-200 transition hover:border-cyan-300 hover:bg-cyan-500/20 sm:px-4 sm:text-sm"
             >
-              {isAuthenticated ? '进入星轨' : '登录 / 进入星轨'}
+              进入星轨
               <ArrowUpRight className="h-4 w-4" />
             </Link>
           </div>
@@ -97,22 +103,23 @@ export function CompanyHomePage() {
           </p>
           <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
-              to={destination}
+              to={entryDestination}
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 px-7 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:brightness-110 sm:w-auto"
             >
-              {isAuthenticated ? `直接进入 ${PRODUCT_NAME}` : `登录并进入 ${PRODUCT_NAME}`}
+              进入 {PRODUCT_NAME}
               <ArrowRight className="h-4 w-4" />
             </Link>
-            <a
-              href="#projects"
+            <Link
+              to={isAuthenticated ? '/settings' : loginDestination}
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-7 py-3.5 text-sm font-medium text-slate-200 transition hover:border-cyan-400/40 hover:bg-white/10 sm:w-auto"
             >
-              查看项目入口
-            </a>
+              {isAuthenticated ? '账号中心' : '登录'}
+              <ArrowUpRight className="h-4 w-4" />
+            </Link>
           </div>
           {isAuthenticated && (
             <p className="mt-4 font-mono text-xs text-emerald-300/80">
-              ● 已登录{user?.username ? `（${user.username}）` : ''}，进入星轨无需二次登录
+              ● 已登录{user?.username ? `（${user.username}）` : ''}，可直接进入星轨，无需二次登录
             </p>
           )}
         </section>
@@ -171,15 +178,21 @@ export function CompanyHomePage() {
 
               <div className="flex shrink-0 flex-col items-stretch gap-3 lg:items-end">
                 <Link
-                  to={destination}
+                  to={entryDestination}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 px-8 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:brightness-110"
                 >
-                  {isAuthenticated ? '直接进入星轨' : '登录并进入星轨'}
+                  进入星轨
                   <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  to={isAuthenticated ? '/settings' : loginDestination}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-300 transition hover:border-cyan-400/40 hover:text-cyan-200"
+                >
+                  {isAuthenticated ? '账号中心' : '仅登录（留在官网）'}
                 </Link>
                 <div className="flex items-center justify-center gap-1.5 font-mono text-[11px] text-slate-500 lg:justify-end">
                   <ShieldCheck className="h-3.5 w-3.5 text-cyan-400/60" />
-                  账号登录 · 邀请码注册
+                  登录与进入星轨相互独立 · 邀请码注册
                 </div>
               </div>
             </div>
@@ -190,7 +203,7 @@ export function CompanyHomePage() {
       <footer className="relative z-10 border-t border-white/10">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-5 py-6 text-xs text-slate-500 sm:flex-row sm:px-8">
           <p>© {new Date().getFullYear()} {COMPANY_NAME}</p>
-          <Link to={destination} className="transition hover:text-cyan-300">
+          <Link to="/portal" className="transition hover:text-cyan-300">
             {PRODUCT_NAME} 统一登录入口
           </Link>
         </div>
