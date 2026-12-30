@@ -254,7 +254,7 @@ export function CompanyHomePage() {
                       </span>
                     </div>
                     <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.18em] text-cyan-400/70">
-                      STAR ORBIT · INTELLIGENT MANAGEMENT HUB
+                      STARLANE · TCG PLATFORM
                     </p>
                   </div>
                 </div>
