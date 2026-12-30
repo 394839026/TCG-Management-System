@@ -32,7 +32,7 @@ export function Onboarding() {
     <motion.div
       role="dialog"
       aria-modal="true"
-      aria-label="欢迎使用星图"
+      aria-label="欢迎使用沉星"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -71,7 +71,7 @@ export function Onboarding() {
               把几个长期项目放在一张桌上：专注计时、阶段推进、交付验收和每日复盘，全部只存在本机。先挑一个你看着舒服的样子。
             </motion.p>
 
-            <motion.div variants={tm.item} className="mt-6 grid w-full grid-cols-4 gap-2.5">
+            <motion.div variants={tm.item} className="mt-6 grid w-full max-w-[400px] grid-cols-2 gap-2.5">
               {MOTIF_LIST.map((m) => {
                 const on = settings.motif === m.key;
                 return (

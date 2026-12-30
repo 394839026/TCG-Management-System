@@ -42,7 +42,7 @@ export interface MotifCopy {
 export const MOTIFS: Record<MotifKey, MotifCopy> = {
   starAtlas: {
     key: 'starAtlas',
-    name: '星图',
+    name: '沉星',
     english: 'StarAtlas',
     subtitle: '夜空靛 · 卫星即项目 · 等宽刻度',
     kicker: 'CALIBRATE · 回到当前相位',
@@ -54,7 +54,7 @@ export const MOTIFS: Record<MotifKey, MotifCopy> = {
     chamberKicker: 'ON ORBIT',
     completeToast: '卫星点亮，已入轨',
     expandLabel: '推进视图',
-    calmLabel: '星图',
+    calmLabel: '沉星',
     defaultSound: 'deep',
     preferredAppearance: 'dark',
     tray: {
