@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { Apple, ArrowLeft, Download, Orbit, Smartphone, Sparkles } from 'lucide-react'
 
 const COMPANY_NAME = '星沉文化科技有限公司'
-const PRODUCT_NAME = '星轨 · 智能管理中枢'
+const PRODUCT_NAME = '星轨 · Starlane'
 
 // 安装包发布后填入对应地址即可自动启用下载按钮，无需改动页面结构
 const APK_DOWNLOAD_URL = ''

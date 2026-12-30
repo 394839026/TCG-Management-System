@@ -315,7 +315,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
                 <span className="text-white font-bold text-lg">TCG</span>
               </div>
               <div>
-                <h1 className="text-sm text-sidebar-foreground font-semibold truncate whitespace-nowrap">星轨 · 智能管理中枢</h1>
+                <h1 className="text-sm text-sidebar-foreground font-semibold truncate whitespace-nowrap">星轨 · Starlane</h1>
                 <p className="text-xs text-sidebar-foreground/60">{user?.username || '玩家'}</p>
               </div>
             </div>
@@ -412,7 +412,7 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
         </div>
         {!collapsed && (
           <div className="overflow-hidden">
-            <h1 className="text-sm text-sidebar-foreground font-semibold truncate">星轨 · 智能管理中枢</h1>
+            <h1 className="text-sm text-sidebar-foreground font-semibold truncate">星轨 · Starlane</h1>
             <p className="text-xs text-sidebar-foreground/60 truncate">{user?.username || '玩家'}</p>
           </div>
         )}

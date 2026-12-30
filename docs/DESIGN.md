@@ -1,4 +1,4 @@
-# 星轨 · 智能管理中枢 —— 项目总体设计文档
+# 星轨 · Starlane —— 项目总体设计文档
 
 > 版本：v1.0 ｜ 日期：2026-12-29 ｜ 状态：与当前生产实现同步
 >
@@ -306,7 +306,7 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 - `src/contexts/AuthContext.tsx`：登录态、用户信息、登出清理（token + 查询缓存）。
 - `src/mobile/`：独立 `/m` 移动入口（`VITE_MOBILE_UI=true` 时注册）；**手机/平板浏览器访问桌面 SPA 的响应式界面，不自动跳转 `/m`**（`VITE_MOBILE_AUTO_REDIRECT=false` 固定，构建守卫强制）。
 - `PageErrorBoundary`：分包加载失败（chunk 404）自动刷新恢复；同步发布保留旧 chunk 24h 降低触发概率。
-- **公司官网与统一入口**：`/` 为「星沉文化科技有限公司」官网首页，展示公司业务矩阵（集换式卡牌、合作游戏项目、独立游戏、虚拟主播、项目管理，以及已上线的星轨 · 智能管理中枢）；`/portal` 为统一入口、`/business-login` 为官网通用业务登录页、`/account` 为官网独立用户中心、`/app-download` 为 APP 下载页。登录（`getLoginOnlyUrl` → `/business-login?next=...`，登录后回跳来源页，默认回官网首页）与进入星轨（`entryDestination`，未登录先经 `/login` 登录再回跳 `/dashboard`）是两个独立功能，共享同一 token 与 `sanitizeNextPath` 站内回跳白名单；官网路径由 `lib/officialPaths.ts` 的 `isOfficialPath` 判定，官网已登录入口与 `/business-login` 已登录态主 CTA 统一指向 `ACCOUNT_CENTER_PATH`（`/account`），官网侧 401 回 `/business-login?next=...`、403 `INVITE_REQUIRED` 不强制跳激活页，未激活星轨的用户也可完整使用官网用户中心；`/account` 仅管理统一账号资料、头像、密码与星轨访问入口，与星轨应用内的 `/settings`（星轨业务设置、官方账号绑定、主题通知）区分；官网不提供 `/m` 移动端网页版扫码体验入口，`/app-download` 仅保留 APP 安装包下载位。
+- **公司官网与统一入口**：`/` 为「星沉文化科技有限公司」官网首页，展示公司业务矩阵（集换式卡牌、合作游戏项目、独立游戏、虚拟主播、项目管理，以及已上线的星轨 · Starlane）；`/portal` 为统一入口、`/business-login` 为官网通用业务登录页、`/account` 为官网独立用户中心、`/app-download` 为 APP 下载页。登录（`getLoginOnlyUrl` → `/business-login?next=...`，登录后回跳来源页，默认回官网首页）与进入星轨（`entryDestination`，未登录先经 `/login` 登录再回跳 `/dashboard`）是两个独立功能，共享同一 token 与 `sanitizeNextPath` 站内回跳白名单；官网路径由 `lib/officialPaths.ts` 的 `isOfficialPath` 判定，官网已登录入口与 `/business-login` 已登录态主 CTA 统一指向 `ACCOUNT_CENTER_PATH`（`/account`），官网侧 401 回 `/business-login?next=...`、403 `INVITE_REQUIRED` 不强制跳激活页，未激活星轨的用户也可完整使用官网用户中心；`/account` 仅管理统一账号资料、头像、密码与星轨访问入口，与星轨应用内的 `/settings`（星轨业务设置、官方账号绑定、主题通知）区分；官网不提供 `/m` 移动端网页版扫码体验入口，`/app-download` 仅保留 APP 安装包下载位。
 - **星轨邀请码门禁**：官网注册与登录均无需邀请码；注册时邀请码选填，填写即原子核销并直接解锁星轨。水位（`2026-12-30T17:30:00+08:00`）之前注册的存量用户及管理员/超管豁免，之后新注册且未填邀请码的用户在 `POST /api/auth/activate` 核销邀请码前无法访问星轨业务接口（`middleware/auth.js` 的 `protect` 返回 `403 INVITE_REQUIRED`，`/api/auth/*`、`/api/avatars/upload` 与 `/api/health` 放行，头像上传仅生成文件 URL、实际绑定仍由业务接口鉴权）；官网路径下 `lib/api.ts` 不因门禁跳转，星轨路径下 `ProtectedRoute` 与 `lib/api.ts` 引导至 `/activate?next=...`，登录/注册/`/auth/me` 响应携带 `starOrbitAccess` 供前端判定。
 
 ### 7.2 状态与交互

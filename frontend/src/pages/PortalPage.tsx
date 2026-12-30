@@ -13,7 +13,7 @@ import {
 import { ACCOUNT_CENTER_PATH, useUnifiedEntry } from '@/lib/unifiedEntry'
 
 const COMPANY_NAME = '星沉文化科技有限公司'
-const PRODUCT_NAME = '星轨 · 智能管理中枢'
+const PRODUCT_NAME = '星轨 · Starlane'
 
 /**
  * 统一入口：将「登录」与「进入星轨」拆分为两个独立功能。
@@ -135,7 +135,7 @@ export function PortalPage() {
               </div>
               <h2 className="mt-6 text-xl font-bold text-white">进入星轨</h2>
               <p className="mt-3 text-sm leading-relaxed text-slate-400">
-                进入星轨 · 智能管理中枢，完整支持桌面与平板端：卡册库存、店铺经营、战队协作、预定接龙与赛事管理。已登录直接进入，未登录先完成登录再自动回到星轨。
+                进入星轨 · Starlane，完整支持桌面与平板端：卡册库存、店铺经营、战队协作、预定接龙与赛事管理。已登录直接进入，未登录先完成登录再自动回到星轨。
               </p>
               <div className="mt-5 flex flex-wrap gap-2">
                 {['全功能支持', '桌面 / 平板适配', '免二次登录'].map(tag => (

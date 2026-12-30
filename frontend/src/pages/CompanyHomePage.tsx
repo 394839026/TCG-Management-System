@@ -20,7 +20,7 @@ import {
 import { ACCOUNT_CENTER_PATH, useUnifiedEntry } from '@/lib/unifiedEntry'
 
 const COMPANY_NAME = '星沉文化科技有限公司'
-const PRODUCT_NAME = '星轨 · 智能管理中枢'
+const PRODUCT_NAME = '星轨 · Starlane'
 
 const CAPABILITIES = [
   { icon: Layers, label: '电子卡册与库存' },
@@ -36,7 +36,7 @@ const BUSINESS_MODULES = [
     icon: Layers,
     title: '集换式卡牌',
     en: 'TRADING CARD GAMES',
-    description: '围绕集换式卡牌开展 IP 运营、赛事组织、卡店合作与玩家社区建设，并以「星轨 · 智能管理中枢」提供数字化支撑。',
+    description: '围绕集换式卡牌开展 IP 运营、赛事组织、卡店合作与玩家社区建设，并以「星轨 · Starlane」提供数字化支撑。',
     tags: ['卡牌运营', '赛事体系', '卡店生态', '星轨平台'],
     accent: 'cyan',
   },
@@ -118,7 +118,7 @@ const ACCENT_STYLES = {
 } as const
 
 /**
- * 公司官网首页：作为站点根路径 / 的公开门户，提供进入「星轨 · 智能管理中枢」的入口。
+ * 公司官网首页：作为站点根路径 / 的公开门户，提供进入「星轨 · Starlane」的入口。
  * 公司名称集中在此常量，方便后续统一替换。
  */
 export function CompanyHomePage() {
@@ -196,7 +196,7 @@ export function CompanyHomePage() {
             </span>
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-slate-400 sm:text-lg">
-            覆盖集换式卡牌、合作游戏、独立游戏、虚拟主播与项目管理，并以「星轨 · 智能管理中枢」连接玩家、店家与赛事，构建游戏与内容一体化生态。
+            覆盖集换式卡牌、合作游戏、独立游戏、虚拟主播与项目管理，并以「星轨 · Starlane」连接玩家、店家与赛事，构建游戏与内容一体化生态。
           </p>
           <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link

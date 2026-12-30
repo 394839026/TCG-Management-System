@@ -158,7 +158,7 @@ router.post('/register', authIpLimiter, authLimiter, [
       user._id,
       'welcome',
       '🎉 欢迎加入！',
-      `亲爱的 ${user.username}，欢迎来到星轨 · 智能管理中枢！开始探索你的卡牌收藏之旅吧！`,
+      `亲爱的 ${user.username}，欢迎来到星轨 · Starlane！开始探索你的卡牌收藏之旅吧！`,
       { username: user.username }
     );
 
@@ -305,7 +305,7 @@ router.post('/activate', protect, activateLimiter, [
       user._id,
       'welcome',
       '🎉 星轨已解锁',
-      `亲爱的 ${user.username}，邀请码激活成功，现在可以进入星轨 · 智能管理中枢了！`,
+      `亲爱的 ${user.username}，邀请码激活成功，现在可以进入星轨 · Starlane了！`,
       { username: user.username }
     );
 

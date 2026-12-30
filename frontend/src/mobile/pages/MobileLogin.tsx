@@ -126,7 +126,7 @@ export default function MobileLogin() {
             ✦
           </div>
           <div className="min-w-0">
-            <div className="text-[19px] font-extrabold leading-tight tracking-tight">星轨 · 智能管理中枢</div>
+            <div className="text-[19px] font-extrabold leading-tight tracking-tight">星轨 · Starlane</div>
             <div className="mt-0.5 text-m-xs text-m-text3">星轨 · 移动端</div>
           </div>
         </div>

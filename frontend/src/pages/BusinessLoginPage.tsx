@@ -33,7 +33,7 @@ import { authService } from '@/services/auth'
 import { ACCOUNT_CENTER_PATH, DEFAULT_LOGIN_RETURN_PATH, sanitizeNextPath, useUnifiedEntry } from '@/lib/unifiedEntry'
 
 const COMPANY_NAME = '星沉文化科技有限公司'
-const PRODUCT_NAME = '星轨 · 智能管理中枢'
+const PRODUCT_NAME = '星轨 · Starlane'
 
 const BUSINESS_TAGS = [
   { icon: Layers, label: '集换式卡牌' },

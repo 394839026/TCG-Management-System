@@ -97,7 +97,7 @@ export function ActivatePage() {
               <Sparkles className="w-8 h-8 text-cyan-400" />
             </div>
             <h1 className="text-3xl sm:text-4xl font-bold bg-gradient-to-r from-cyan-400 via-purple-400 to-pink-400 bg-clip-text text-transparent leading-tight">
-              解锁星轨 · 智能管理中枢
+              解锁星轨 · Starlane
             </h1>
             <div className="space-y-2">
               <p className="text-xl text-cyan-300/80">
