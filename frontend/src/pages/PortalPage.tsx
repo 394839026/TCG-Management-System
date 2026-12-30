@@ -166,10 +166,10 @@ export function PortalPage() {
               </div>
               <h2 className="mt-6 text-xl font-bold text-white">APP 下载</h2>
               <p className="mt-3 text-sm leading-relaxed text-slate-400">
-                获取星轨移动端 APP，随时随地查看卡册、管理店铺与接收赛事通知；也可先扫码体验移动端网页版。
+                获取星轨移动端 APP，随时随地查看卡册、管理店铺与接收赛事通知。
               </p>
               <div className="mt-5 flex flex-wrap gap-2">
-                {['Android / iOS', '扫码体验', '安装包即将开放'].map(tag => (
+                {['Android / iOS', '安装包即将开放'].map(tag => (
                   <span
                     key={tag}
                     className="rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-slate-300"

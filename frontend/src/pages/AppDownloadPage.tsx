@@ -1,7 +1,5 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import QRCode from 'qrcode'
-import { Apple, ArrowLeft, Download, Orbit, QrCode, Smartphone, Sparkles } from 'lucide-react'
+import { Apple, ArrowLeft, Download, Orbit, Smartphone, Sparkles } from 'lucide-react'
 
 const COMPANY_NAME = '星沉文化科技有限公司'
 const PRODUCT_NAME = '星轨 · 智能管理中枢'
@@ -11,23 +9,9 @@ const APK_DOWNLOAD_URL = ''
 const IOS_DOWNLOAD_URL = ''
 
 /**
- * APP 下载页：预留 Android APK 与 iOS 安装包下载位，
- * 同时提供移动端网页版二维码，便于安装包发布前先扫码体验。
+ * APP 下载页：预留 Android APK 与 iOS 安装包下载位。
  */
 export function AppDownloadPage() {
-  const [qrDataUrl, setQrDataUrl] = useState('')
-
-  useEffect(() => {
-    const mobileUrl = `${window.location.origin}/m`
-    QRCode.toDataURL(mobileUrl, {
-      width: 176,
-      margin: 1,
-      color: { dark: '#0f172a', light: '#ffffff' },
-    })
-      .then(setQrDataUrl)
-      .catch(() => setQrDataUrl(''))
-  }, [])
-
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#050914] text-slate-100">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_15%_10%,rgba(34,211,238,0.14),transparent_45%),radial-gradient(ellipse_at_85%_30%,rgba(168,85,247,0.14),transparent_45%),linear-gradient(180deg,#050914_0%,#070b18_60%,#040711_100%)]" />
@@ -81,39 +65,9 @@ export function AppDownloadPage() {
             </span>
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-sm leading-relaxed text-slate-400 sm:text-base">
-            移动端安装包正在准备中。你可以先扫码体验移动端网页版，或在下方预留入口获取正式安装包。
+            移动端安装包正在准备中，正式发布后可在此下载 {PRODUCT_NAME.split(' · ')[0]} APP。
           </p>
         </div>
-
-        {/* 扫码体验 */}
-        <section className="mt-12 rounded-2xl border border-cyan-400/25 bg-gradient-to-br from-slate-900/90 to-cyan-950/25 p-6 backdrop-blur-xl sm:p-8">
-          <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center sm:gap-9">
-            <div className="flex h-48 w-48 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white p-2">
-              {qrDataUrl ? (
-                <img src={qrDataUrl} alt="移动端网页版二维码" className="h-full w-full object-contain" />
-              ) : (
-                <QrCode className="h-12 w-12 text-slate-400" />
-              )}
-            </div>
-            <div className="space-y-3 text-center sm:text-left">
-              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-300">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                现已可用
-              </div>
-              <h2 className="text-xl font-bold text-white sm:text-2xl">扫码体验移动端网页版</h2>
-              <p className="text-sm leading-relaxed text-slate-400">
-                使用手机浏览器扫码即可打开星轨移动端界面，支持登录、卡册查询与店铺管理；无需安装即可使用。
-              </p>
-              <Link
-                to="/m"
-                className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/40 bg-cyan-500/10 px-4 py-2 text-xs font-medium text-cyan-200 transition hover:bg-cyan-500/20"
-              >
-                <Smartphone className="h-4 w-4" />
-                打开移动端网页版
-              </Link>
-            </div>
-          </div>
-        </section>
 
         {/* 安装包下载位 */}
         <section className="mt-12">
