@@ -237,12 +237,12 @@ export function CompanyHomePage() {
             <p className="text-sm text-slate-400">星轨已上线运行，其他业务板块持续推进</p>
           </div>
 
-          <div className="relative overflow-hidden rounded-2xl border border-cyan-400/25 bg-gradient-to-br from-slate-900/90 via-slate-900/70 to-purple-950/40 p-6 shadow-2xl shadow-cyan-950/30 backdrop-blur-xl sm:p-9">
+          <div className="relative overflow-hidden rounded-2xl border border-cyan-400/25 bg-gradient-to-br from-slate-900/90 via-slate-900/70 to-purple-950/40 p-6 shadow-2xl shadow-cyan-950/30 backdrop-blur-xl sm:p-8">
             <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/60 to-transparent" />
-            <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
-              <div className="max-w-2xl space-y-5">
+            <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+              <div className="max-w-2xl space-y-4">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/15">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/15">
                     <Orbit className="h-6 w-6 text-cyan-300" />
                   </div>
                   <div>
@@ -279,7 +279,7 @@ export function CompanyHomePage() {
               <div className="flex shrink-0 flex-col items-stretch gap-3 lg:items-end">
                 <Link
                   to={entryDestination}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 px-8 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:brightness-110"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 px-7 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:brightness-110"
                 >
                   进入星轨
                   <ArrowRight className="h-4 w-4" />
@@ -292,14 +292,14 @@ export function CompanyHomePage() {
           <div className="relative mt-5 overflow-hidden rounded-2xl border border-purple-400/25 bg-gradient-to-br from-slate-900/90 via-slate-900/70 to-cyan-950/40 p-6 shadow-2xl shadow-purple-950/30 backdrop-blur-xl sm:p-8">
             <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-purple-400/60 to-transparent" />
             <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-              <div className="max-w-2xl space-y-3">
+              <div className="max-w-2xl space-y-4">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-purple-400/30 bg-purple-500/15">
-                    <Hourglass className="h-5 w-5 text-purple-300" />
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-purple-400/30 bg-purple-500/15">
+                    <Hourglass className="h-6 w-6 text-purple-300" />
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="text-lg font-bold text-white sm:text-xl">星图 · StarAtlas</h3>
+                      <h3 className="text-xl font-bold text-white sm:text-2xl">星图 · StarAtlas</h3>
                       <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                         运行中
@@ -310,14 +310,14 @@ export function CompanyHomePage() {
                     </p>
                   </div>
                 </div>
-                <p className="text-sm leading-relaxed text-slate-300">
+                <p className="text-sm leading-relaxed text-slate-300 sm:text-base">
                   面向长期项目推进的个人工作台：专注计时、阶段与交付、任务与甘特时间轴、复盘周报、笔记与到期事项。使用官网统一账号登录即可使用，无需二次注册。
                 </p>
               </div>
               <div className="flex shrink-0 flex-col items-stretch gap-3 lg:items-end">
                 <Link
                   to="/sandglass"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-purple-400/40 bg-purple-500/15 px-7 py-3 text-sm font-semibold text-purple-100 transition hover:border-purple-300 hover:bg-purple-500/25"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-purple-400/40 bg-purple-500/15 px-7 py-3.5 text-sm font-semibold text-purple-100 transition hover:border-purple-300 hover:bg-purple-500/25"
                 >
                   进入星图工作台
                   <ArrowRight className="h-4 w-4" />
