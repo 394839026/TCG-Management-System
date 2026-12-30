@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { canAccessStarOrbit, STAR_ORBIT_INVITE_REQUIRED_FROM } = require('../middleware/auth');
+const { canAccessStarOrbit, isStarOrbitAuthExempt, STAR_ORBIT_INVITE_REQUIRED_FROM } = require('../middleware/auth');
 
 const BEFORE = new Date(STAR_ORBIT_INVITE_REQUIRED_FROM.getTime() - 24 * 3600 * 1000);
 const AFTER = new Date(STAR_ORBIT_INVITE_REQUIRED_FROM.getTime() + 24 * 3600 * 1000);
@@ -29,4 +29,13 @@ test('水位前注册的存量用户豁免邀请码要求', () => {
 test('水位边界判定严格按注册时间', () => {
   assert.equal(canAccessStarOrbit({ role: 'user', createdAt: new Date(STAR_ORBIT_INVITE_REQUIRED_FROM.getTime() - 1) }), true);
   assert.equal(canAccessStarOrbit({ role: 'user', createdAt: new Date(STAR_ORBIT_INVITE_REQUIRED_FROM.getTime()) }), false);
+});
+
+test('官网账号类与头像上传接口豁免星轨门禁，星轨业务接口仍受门禁保护', () => {
+  assert.equal(isStarOrbitAuthExempt({ originalUrl: '/api/auth/profile' }), true);
+  assert.equal(isStarOrbitAuthExempt({ originalUrl: '/api/auth/activate?x=1' }), true);
+  assert.equal(isStarOrbitAuthExempt({ originalUrl: '/api/avatars/upload' }), true);
+  assert.equal(isStarOrbitAuthExempt({ originalUrl: '/api/health' }), true);
+  assert.equal(isStarOrbitAuthExempt({ originalUrl: '/api/inventory' }), false);
+  assert.equal(isStarOrbitAuthExempt({ originalUrl: '/api/avatars/other' }), false);
 });

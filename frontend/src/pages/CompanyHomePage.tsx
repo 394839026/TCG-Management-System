@@ -208,7 +208,10 @@ export function CompanyHomePage() {
           </div>
           {isAuthenticated && (
             <p className="mt-4 font-mono text-xs text-emerald-300/80">
-              ● 已登录{user?.username ? `（${user.username}）` : ''}，可直接进入星轨，无需二次登录
+              ● 已登录{user?.username ? `（${user.username}）` : ''}，
+              {user?.starOrbitAccess === false
+                ? '可直接进入官网用户中心，填写邀请码后再进入星轨'
+                : '可直接进入星轨，无需二次登录'}
             </p>
           )}
         </section>

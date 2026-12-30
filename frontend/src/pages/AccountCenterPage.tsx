@@ -502,7 +502,7 @@ export function AccountCenterPage() {
           <p>© {new Date().getFullYear()} {COMPANY_NAME}</p>
           <div className="flex items-center gap-4">
             <Link to="/" className="transition hover:text-cyan-300">返回官网</Link>
-            <Link to="/business-login" className="transition hover:text-cyan-300">切换账号</Link>
+            <Link to={getBusinessLoginUrl('/account')} className="transition hover:text-cyan-300">切换账号</Link>
           </div>
         </div>
       </footer>

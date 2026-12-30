@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { getOfficialLoginUrl, isOfficialPath } from './officialPaths';
 
 // 使用相对路径，让Vite代理生效
 const API_BASE_URL = '/api';
@@ -147,20 +148,26 @@ apiClient.interceptors.response.use(
   },
   (error) => {
     releaseInFlight(error.config);
+    const pathname = window.location.pathname;
+    const inOfficial = isOfficialPath(pathname);
     if (error.response?.status === 401) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       activeToken = null;
       delete apiClient.defaults.headers.common.Authorization;
       // 主动登出时由 SPA 路由跳登录页，避免被中止/401 的旧请求触发整页刷新
-      if (!clearedByLogout && !window.location.pathname.startsWith('/login')) {
-        window.location.href = '/login';
+      if (!clearedByLogout) {
+        if (inOfficial) {
+          // 官网登录态失效：回官网通用业务登录页，不回退星轨赛博登录页
+          window.location.href = getOfficialLoginUrl(pathname + window.location.search + window.location.hash);
+        } else if (!pathname.startsWith('/login')) {
+          window.location.href = '/login';
+        }
       }
     }
-    // 已登录但未激活星轨：保留登录态，引导到邀请码激活页
+    // 已登录但未激活星轨：仅星轨业务路径引导到邀请码激活页；官网侧保留登录态与用户中心不跳转
     if (error.response?.status === 403 && error.response?.data?.code === 'INVITE_REQUIRED') {
-      const pathname = window.location.pathname;
-      if (!pathname.startsWith('/activate') && !pathname.startsWith('/login')) {
+      if (!inOfficial && !pathname.startsWith('/activate') && !pathname.startsWith('/login')) {
         window.location.href = `/activate?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
       }
     }

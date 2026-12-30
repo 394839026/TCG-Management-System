@@ -26,6 +26,7 @@ import {
   Smartphone,
   Sparkles,
   User,
+  UserCircle2,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { authService } from '@/services/auth'
@@ -53,7 +54,8 @@ export function BusinessLoginPage() {
   const { login, register, logout, isAuthenticated, isLoading: authLoading, user } = useAuth()
   const { entryDestination } = useUnifiedEntry('/dashboard', DEFAULT_LOGIN_RETURN_PATH)
 
-  const rawNext = sanitizeNextPath(searchParams.get('next'))
+  // 官网登录默认回退官网首页，绝不回退星轨仪表板
+  const rawNext = sanitizeNextPath(searchParams.get('next'), DEFAULT_LOGIN_RETURN_PATH)
   const returnTo = rawNext.split('?')[0] === '/business-login' ? DEFAULT_LOGIN_RETURN_PATH : rawNext
 
   const [mode, setMode] = useState<'login' | 'register'>('login')
@@ -250,39 +252,41 @@ export function BusinessLoginPage() {
 
                 <div className="space-y-3">
                   <Link
-                    to={entryDestination}
+                    to={ACCOUNT_CENTER_PATH}
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 px-5 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:brightness-110"
+                  >
+                    <UserCircle2 className="h-4 w-4" />
+                    进入用户中心
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                  <Link
+                    to={entryDestination}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-500/5 px-5 py-3 text-sm font-medium text-cyan-200 transition hover:border-cyan-300 hover:bg-cyan-500/15"
                   >
                     <Monitor className="h-4 w-4" />
                     {user?.starOrbitAccess === false ? '激活并进入星轨' : '进入星轨'}
-                    <ArrowRight className="h-4 w-4" />
+                    <ArrowUpRight className="h-4 w-4" />
                   </Link>
                   <div className="grid grid-cols-2 gap-3">
-                    <Link
-                      to={ACCOUNT_CENTER_PATH}
-                      className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-sm font-medium text-slate-200 transition hover:border-cyan-400/40 hover:text-cyan-200"
-                    >
-                      用户中心
-                    </Link>
                     <Link
                       to={returnTo}
                       className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-sm font-medium text-slate-200 transition hover:border-cyan-400/40 hover:text-cyan-200"
                     >
                       返回来源页
                     </Link>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 px-4 py-3 text-sm font-medium text-slate-400 transition hover:border-rose-400/30 hover:text-rose-300"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      退出登录
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 px-4 py-2.5 text-xs text-slate-400 transition hover:border-rose-400/30 hover:text-rose-300"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    退出登录
-                  </button>
                 </div>
 
                 <p className="border-t border-white/10 pt-5 text-center font-mono text-[11px] text-slate-500">
-                  登录态已共享 · 进入星轨与业务登录为独立操作
+                  登录态已共享 · 官网用户中心与星轨相互独立
                 </p>
               </div>
             ) : (

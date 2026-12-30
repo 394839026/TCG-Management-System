@@ -22,10 +22,16 @@ function canAccessStarOrbit(user) {
   return false;
 }
 
-// 账号类接口（注册/登录/激活/个人资料等）与探活接口不受星轨门禁限制
+// 账号类接口（注册/登录/激活/个人资料等）、头像文件处理与探活接口不受星轨门禁限制。
+// 头像上传仅生成文件 URL，实际绑定仍由各业务更新接口鉴权（如 /api/auth/profile、店铺/战队接口），
+// 因此放行可保证未激活星轨的用户也能在官网用户中心正常使用资料与头像功能。
 function isStarOrbitAuthExempt(req) {
   const path = (req.originalUrl || req.url || '').split('?')[0];
-  return path === '/api/health' || path.startsWith('/api/auth/');
+  return (
+    path === '/api/health' ||
+    path.startsWith('/api/auth/') ||
+    path === '/api/avatars/upload'
+  );
 }
 
 // 身份验证中间件 - 验证JWT令牌并获取用户信息
@@ -90,4 +96,4 @@ const authorize = (...roles) => {
 };
 
 // 导出中间件
-module.exports = { protect, authorize, canAccessStarOrbit, STAR_ORBIT_INVITE_REQUIRED_FROM };
+module.exports = { protect, authorize, canAccessStarOrbit, isStarOrbitAuthExempt, STAR_ORBIT_INVITE_REQUIRED_FROM };

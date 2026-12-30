@@ -1,16 +1,24 @@
 import { useAuth } from '@/contexts/AuthContext'
+import {
+  ACCOUNT_CENTER_PATH,
+  BUSINESS_LOGIN_PATH,
+  DEFAULT_LOGIN_RETURN_PATH,
+  getOfficialLoginUrl,
+  isOfficialPath,
+  OFFICIAL_PATHS,
+} from './officialPaths'
+
+export { ACCOUNT_CENTER_PATH, BUSINESS_LOGIN_PATH, DEFAULT_LOGIN_RETURN_PATH, getOfficialLoginUrl, isOfficialPath, OFFICIAL_PATHS }
 
 export const DEFAULT_ENTRY_PATH = '/dashboard'
-export const DEFAULT_LOGIN_RETURN_PATH = '/'
-export const BUSINESS_LOGIN_PATH = '/business-login'
-export const ACCOUNT_CENTER_PATH = '/account'
 
 /**
  * 统一入口回跳目标白名单校验：仅允许站内相对路径，防止开放重定向。
+ * 默认回退星轨仪表板（供星轨登录/激活链路使用）；官网侧入口显式传官网回退路径。
  * 后续接入其他功能或网页时，可通过 /portal?next=/xxx 或 /business-login?next=/xxx 复用同一登录态。
  */
-export function sanitizeNextPath(next?: string | null): string {
-  if (!next || typeof next !== 'string') return DEFAULT_ENTRY_PATH
+export function sanitizeNextPath(next?: string | null, fallback: string = DEFAULT_ENTRY_PATH): string {
+  if (!next || typeof next !== 'string') return fallback
   const path = next.trim()
   if (
     !path.startsWith('/') ||
@@ -20,7 +28,7 @@ export function sanitizeNextPath(next?: string | null): string {
     path.includes('\r') ||
     path.includes('\n')
   ) {
-    return DEFAULT_ENTRY_PATH
+    return fallback
   }
   return path
 }
@@ -30,9 +38,9 @@ export function getLoginUrl(next?: string | null): string {
   return `/login?next=${encodeURIComponent(sanitizeNextPath(next))}`
 }
 
-/** 官网通用业务登录页：面向官网各业务线的统一账号登录 / 注册 */
+/** 官网通用业务登录页：面向官网各业务线的统一账号登录 / 注册，默认回退官网首页而非星轨 */
 export function getBusinessLoginUrl(returnTo?: string | null): string {
-  return `${BUSINESS_LOGIN_PATH}?next=${encodeURIComponent(sanitizeNextPath(returnTo))}`
+  return getOfficialLoginUrl(returnTo)
 }
 
 /**
