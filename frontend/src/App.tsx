@@ -14,6 +14,7 @@ import { PageErrorBoundary } from './components/common/PageErrorBoundary'
 import { featureFlags } from './config/features'
 import { MobileEntry, MOBILE_UI_ENABLED } from './mobile/MobileEntry'
 import { mobileRouteElements } from './mobile/mobileRoutes'
+import { CompanyHomePage } from './pages/CompanyHomePage'
 
 import { useAuth } from './contexts/AuthContext'
 
@@ -169,6 +170,14 @@ function RoutedErrorBoundary({ children }: { children: React.ReactNode }) {
   return <PageErrorBoundary resetKey={location.pathname}>{children}</PageErrorBoundary>
 }
 
+// 根路径分流：/ 展示公司官网首页，其余路径保持既有路由树不变
+// React Router 7 中带子路由的 "/" 优先级高于独立 "/"，因此在路由树外层显式分流
+function RootPathGate({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation()
+  if (pathname === '/') return <CompanyHomePage />
+  return <>{children}</>
+}
+
 // 根组件 - 配置应用路由和上下文
 function App() {
   return (
@@ -187,10 +196,11 @@ function App() {
           <RoutedErrorBoundary>
           {/* 路由配置 */}
           <Suspense fallback={<RouteFallback />}>
+          <RootPathGate>
           <Routes>
             {/* 认证路由 - 无需登录即可访问 */}
             <Route path="/login" element={<LoginPage />} />
-            
+
             {/* 受保护路由 - 需要登录才能访问，包含主布局 */}
             <Route
               path="/"
@@ -200,7 +210,7 @@ function App() {
                 </ProtectedRoute>
               }
             >
-              {/* 首页重定向到仪表板 */}
+              {/* 兼容旧入口：根路径的仪表板重定向（公开根路由优先匹配 /） */}
               <Route index element={<Navigate to="/dashboard" replace />} />
               {/* 仪表板 - 用户概览页面 */}
               <Route path="dashboard" element={<DashboardPage />} />
@@ -376,6 +386,7 @@ function App() {
             </Route>
             {MOBILE_UI_ENABLED && mobileRouteElements}
           </Routes>
+          </RootPathGate>
           </Suspense>
           </RoutedErrorBoundary>
           </MobileEntry>

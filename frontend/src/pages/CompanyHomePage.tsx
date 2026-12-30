@@ -1,0 +1,183 @@
+import { Link } from 'react-router-dom'
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Boxes,
+  Compass,
+  Layers,
+  Orbit,
+  ShieldCheck,
+  Sparkles,
+  Store,
+  Swords,
+  Trophy,
+  Users,
+} from 'lucide-react'
+
+const COMPANY_NAME = '星沉文化科技有限公司'
+const PRODUCT_NAME = '星轨 · 智能管理中枢'
+
+const CAPABILITIES = [
+  { icon: Layers, label: '电子卡册与库存' },
+  { icon: Store, label: '店铺货架与订购' },
+  { icon: Users, label: '战队与好友社交' },
+  { icon: Boxes, label: '预定接龙与待领取' },
+  { icon: Trophy, label: '赛事清单与激励发放' },
+  { icon: Swords, label: '对战工具与卡图识别' },
+]
+
+/**
+ * 公司官网首页：作为站点根路径 / 的公开门户，提供进入「星轨 · 智能管理中枢」的入口。
+ * 公司名称集中在此常量，方便后续统一替换。
+ */
+export function CompanyHomePage() {
+  return (
+    <div className="relative min-h-screen overflow-hidden bg-[#050914] text-slate-100">
+      {/* 深空星轨背景 */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_20%_10%,rgba(34,211,238,0.14),transparent_45%),radial-gradient(ellipse_at_85%_25%,rgba(168,85,247,0.14),transparent_45%),linear-gradient(180deg,#050914_0%,#070b18_60%,#040711_100%)]" />
+      <div
+        className="pointer-events-none absolute inset-0 opacity-[0.06]"
+        style={{
+          backgroundImage:
+            'linear-gradient(to right, rgba(148,163,184,0.35) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.35) 1px, transparent 1px)',
+          backgroundSize: '64px 64px',
+        }}
+      />
+      <div className="pointer-events-none absolute -top-48 left-1/2 h-[36rem] w-[36rem] -translate-x-1/2 rounded-full border border-cyan-400/10" />
+      <div className="pointer-events-none absolute -top-32 left-1/2 h-[28rem] w-[28rem] -translate-x-1/2 rounded-full border border-purple-400/10" />
+
+      {/* 顶部导航 */}
+      <header className="relative z-10 border-b border-white/10 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+          <Link to="/" className="flex items-center gap-3 group">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/30 bg-gradient-to-br from-cyan-500/20 to-purple-500/20 shadow-lg shadow-cyan-500/10">
+              <Orbit className="h-5 w-5 text-cyan-300 group-hover:rotate-12 transition-transform" />
+            </div>
+            <div className="leading-tight">
+              <p className="text-sm font-semibold tracking-wide text-white sm:text-base">{COMPANY_NAME}</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-cyan-400/70">XINGCHEN CULTURE</p>
+            </div>
+          </Link>
+          <Link
+            to="/login"
+            className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-medium text-cyan-200 transition hover:border-cyan-300 hover:bg-cyan-500/20 sm:px-4 sm:text-sm"
+          >
+            进入星轨
+            <ArrowUpRight className="h-4 w-4" />
+          </Link>
+        </div>
+      </header>
+
+      <main className="relative z-10 mx-auto max-w-6xl px-5 pb-20 sm:px-8">
+        {/* Hero */}
+        <section className="pt-20 pb-16 text-center sm:pt-28 sm:pb-20">
+          <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/25 bg-cyan-500/10 px-4 py-1.5 font-mono text-xs tracking-wider text-cyan-300">
+            <Sparkles className="h-3.5 w-3.5" />
+            官方门户 · 集换式卡牌数字化服务
+          </div>
+          <h1 className="mt-8 text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
+            <span className="bg-gradient-to-r from-cyan-300 via-sky-200 to-purple-300 bg-clip-text text-transparent">
+              {COMPANY_NAME}
+            </span>
+          </h1>
+          <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-slate-400 sm:text-lg">
+            以集换式卡牌文化为纽带，连接玩家、店家与赛事，构建安全、高效的一体化数字管理生态。
+          </p>
+          <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Link
+              to="/login"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 px-7 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:brightness-110 sm:w-auto"
+            >
+              进入 {PRODUCT_NAME}
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <a
+              href="#projects"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-7 py-3.5 text-sm font-medium text-slate-200 transition hover:border-cyan-400/40 hover:bg-white/10 sm:w-auto"
+            >
+              查看项目入口
+            </a>
+          </div>
+        </section>
+
+        {/* 产品与项目入口 */}
+        <section id="projects" className="scroll-mt-24">
+          <div className="mb-8 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.2em] text-cyan-400/80">
+                <Compass className="h-3.5 w-3.5" />
+                Products &amp; Portals
+              </div>
+              <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">产品与项目入口</h2>
+            </div>
+            <p className="text-sm text-slate-400">选择项目，进入对应的管理平台</p>
+          </div>
+
+          <div className="relative overflow-hidden rounded-2xl border border-cyan-400/25 bg-gradient-to-br from-slate-900/90 via-slate-900/70 to-purple-950/40 p-6 shadow-2xl shadow-cyan-950/30 backdrop-blur-xl sm:p-9">
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/60 to-transparent" />
+            <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
+              <div className="max-w-2xl space-y-5">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/15">
+                    <Orbit className="h-6 w-6 text-cyan-300" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-xl font-bold text-white sm:text-2xl">{PRODUCT_NAME}</h3>
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        运行中
+                      </span>
+                    </div>
+                    <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.18em] text-cyan-400/70">
+                      STAR ORBIT · INTELLIGENT MANAGEMENT HUB
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-sm leading-relaxed text-slate-300 sm:text-base">
+                  面向集换式卡牌玩家与店家的一体化管理平台：电子卡册与库存、店铺商品展示与订购、战队协作、预定接龙、赛事报名与激励发放，以及卡图识别与对战工具。
+                </p>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  {CAPABILITIES.map(({ icon: Icon, label }) => (
+                    <div
+                      key={label}
+                      className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5 text-xs text-slate-300"
+                    >
+                      <Icon className="h-4 w-4 shrink-0 text-cyan-400/80" />
+                      <span>{label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex shrink-0 flex-col items-stretch gap-3 lg:items-end">
+                <Link
+                  to="/login"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 px-8 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:brightness-110"
+                >
+                  登录星轨
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <div className="flex items-center justify-center gap-1.5 font-mono text-[11px] text-slate-500 lg:justify-end">
+                  <ShieldCheck className="h-3.5 w-3.5 text-cyan-400/60" />
+                  账号登录 · 邀请码注册
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="relative z-10 border-t border-white/10">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-5 py-6 text-xs text-slate-500 sm:flex-row sm:px-8">
+          <p>© {new Date().getFullYear()} {COMPANY_NAME}</p>
+          <Link to="/login" className="transition hover:text-cyan-300">
+            {PRODUCT_NAME} 登录入口
+          </Link>
+        </div>
+      </footer>
+    </div>
+  )
+}
