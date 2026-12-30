@@ -437,7 +437,7 @@ export function AccountCenterPage() {
               </div>
               <p className="mt-1 text-xs text-slate-500">修改统一账号登录密码</p>
 
-              <div className="mt-6 grid gap-4 sm:grid-cols-3">
+              <div className="mt-6 max-w-md space-y-4">
                 <div>
                   <label className="mb-2 block text-xs font-medium text-slate-300">当前密码</label>
                   <input
