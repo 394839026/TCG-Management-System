@@ -107,7 +107,7 @@ export function PortalPage() {
                   : '仅登录星沉文化统一账号，登录成功后留在当前页面，不自动跳转星轨；登录态可供其他功能与网页复用。'}
               </p>
               <div className="mt-5 flex flex-wrap gap-2">
-                {['统一账号', '登录后留在本页', '邀请码注册'].map(tag => (
+                {['统一账号', '登录后留在本页', '无需邀请码注册'].map(tag => (
                   <span
                     key={tag}
                     className="rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-slate-300"
@@ -188,7 +188,7 @@ export function PortalPage() {
 
         <div className="mt-10 flex items-center justify-center gap-1.5 font-mono text-[11px] text-slate-500">
           <ShieldCheck className="h-3.5 w-3.5 text-cyan-400/60" />
-          首次注册需邀请码 · 登录与进入星轨相互独立，共享同一账号体系
+          官网注册无需邀请码 · 进入星轨需填写邀请码 · 共享同一账号体系
         </div>
       </main>
 

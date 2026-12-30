@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const { body, validationResult } = require('express-validator');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
-const { protect, authorize } = require('../middleware/auth');
+const { protect, authorize, canAccessStarOrbit } = require('../middleware/auth');
 const { filterSensitiveFields, USER_PROFILE_ALLOWED, USER_SETTINGS_ALLOWED } = require('../utils/security');
 const { rateLimit } = require('../middleware/concurrencyControl');
 const { broadcast } = require('../utils/eventBus');
@@ -75,9 +75,8 @@ router.post('/register', authIpLimiter, authLimiter, [
     .isLength({ min: 6 })
     .withMessage('密码长度至少为6个字符'),
   body('inviteCode')
+    .optional({ values: 'falsy' })
     .trim()
-    .notEmpty()
-    .withMessage('请输入邀请码')
 ], async (req, res) => {
   try {
     // 验证输入
@@ -87,7 +86,8 @@ router.post('/register', authIpLimiter, authLimiter, [
     }
 
     const { username, email, password } = req.body;
-    const inviteCode = normalizeInviteCode(req.body.inviteCode);
+    // 官网注册无需邀请码；填写了才核销并直接解锁星轨
+    const inviteCode = req.body.inviteCode ? normalizeInviteCode(req.body.inviteCode) : '';
 
     // 检查用户是否已存在（先于核销邀请码，避免重复注册白白消耗码）
     let user = await User.findOne({ $or: [{ email }, { username }] });
@@ -100,6 +100,11 @@ router.post('/register', authIpLimiter, authLimiter, [
     // 原子核销邀请码并创建用户，防止并发下同一邀请码被重复使用
     const now = new Date();
     user = await executeTransaction(async (session) => {
+      if (!inviteCode) {
+        const [created] = await User.create([{ username, email, password }], { session });
+        return created;
+      }
+
       const existing = await InviteCode.findOne({ code: inviteCode }).session(session);
       if (!existing) throw new Error('邀请码无效');
       if (existing.status === 'used') throw new Error('邀请码已被使用');
@@ -170,6 +175,8 @@ router.post('/register', authIpLimiter, authLimiter, [
         exp: user.exp,
         points: user.points,
         coins: user.coins,
+        inviteCode: user.inviteCode || '',
+        starOrbitAccess: canAccessStarOrbit(user),
         token: generateToken(user)
       }
     });
@@ -216,6 +223,109 @@ router.get('/invite-code/check',
   }
 );
 
+// 邀请码激活限流：按 IP + 用户，防止暴力枚举邀请码
+const activateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  message: '邀请码提交过于频繁，请稍后再试',
+  keyGenerator: (req) => `${req.ip}:${req.user?._id || ''}`
+});
+
+// @route   POST /api/auth/activate
+// @desc    已登录用户填写邀请码解锁星轨访问（原子核销，一次性）
+// @access  Private
+router.post('/activate', protect, activateLimiter, [
+  body('inviteCode')
+    .trim()
+    .notEmpty()
+    .withMessage('请输入邀请码')
+], async (req, res) => {
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ message: errors.array()[0].msg, errors: errors.array() });
+    }
+
+    const current = await User.findById(req.user._id).select('inviteCode createdAt role');
+    if (!current) return res.status(401).json({ message: '未授权，用户不存在' });
+    if (canAccessStarOrbit(current)) {
+      return res.status(400).json({ message: '当前账号已具备星轨访问权限，无需重复激活' });
+    }
+
+    const code = normalizeInviteCode(req.body.inviteCode);
+    const now = new Date();
+    const user = await executeTransaction(async (session) => {
+      const existing = await InviteCode.findOne({ code }).session(session);
+      if (!existing) throw new Error('邀请码无效');
+      if (existing.status === 'used') throw new Error('邀请码已被使用');
+      if (existing.status === 'revoked') throw new Error('邀请码已撤销');
+      if (existing.status === 'expired' || (existing.expiresAt && existing.expiresAt <= now)) {
+        if (existing.status === 'unused') {
+          await InviteCode.updateOne({ _id: existing._id, status: 'unused' }, { $set: { status: 'expired' } }, { session });
+        }
+        throw new Error('邀请码已过期');
+      }
+
+      const claimed = await InviteCode.findOneAndUpdate(
+        { code, status: 'unused', $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] },
+        { $set: { status: 'used', usedAt: now, usedBy: req.user._id } },
+        { new: true, session }
+      );
+      if (!claimed) throw new Error('邀请码无效或已被使用');
+
+      let updated;
+      try {
+        updated = await User.findByIdAndUpdate(
+          req.user._id,
+          { $set: { inviteCode: code, invitedBy: claimed.createdBy } },
+          { new: true, session }
+        ).select('-password -loginHistory');
+      } catch (err) {
+        // 无事务模式下回滚邀请码占用
+        await InviteCode.updateOne(
+          { _id: claimed._id },
+          { $set: { status: 'unused', usedAt: null, usedBy: null } },
+          { session }
+        );
+        throw err;
+      }
+      if (!updated) throw new Error('用户不存在');
+
+      if (claimed.backpackItem) {
+        await Backpack.updateOne(
+          { _id: claimed.backpackItem },
+          { $set: { status: 'used', usedAt: now } },
+          { session }
+        );
+      }
+      return updated;
+    });
+
+    await sendNotification(
+      user._id,
+      'welcome',
+      '🎉 星轨已解锁',
+      `亲爱的 ${user.username}，邀请码激活成功，现在可以进入星轨 · 智能管理中枢了！`,
+      { username: user.username }
+    );
+
+    res.json({
+      success: true,
+      message: '邀请码激活成功，已解锁星轨',
+      data: { inviteCode: user.inviteCode, starOrbitAccess: true }
+    });
+  } catch (error) {
+    if (INVITE_ERRORS.has(error.message)) {
+      return res.status(400).json({ message: error.message });
+    }
+    if (error.code === 11000) {
+      return res.status(400).json({ message: '邀请码核销冲突，请重试' });
+    }
+    console.error(error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
 // @route   POST /api/auth/login
 // @desc    用户登录
 // @access  Public
@@ -257,6 +367,8 @@ router.post('/login', authIpLimiter, authLimiter, [
         exp: user.exp,
         points: user.points,
         coins: user.coins,
+        inviteCode: user.inviteCode || '',
+        starOrbitAccess: canAccessStarOrbit(user),
         token: generateToken(user)
       }
     });
@@ -294,7 +406,8 @@ router.get('/me', protect, async (req, res) => {
         expProgress: expProgress,
         canCheckIn: canCheckIn,
         totalCheckIns: user.totalCheckIns || 0,
-        lastCheckInDate: user.lastCheckInDate
+        lastCheckInDate: user.lastCheckInDate,
+        starOrbitAccess: canAccessStarOrbit(user)
       }
     });
   } catch (error) {

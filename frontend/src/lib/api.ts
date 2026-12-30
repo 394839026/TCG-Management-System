@@ -157,6 +157,13 @@ apiClient.interceptors.response.use(
         window.location.href = '/login';
       }
     }
+    // 已登录但未激活星轨：保留登录态，引导到邀请码激活页
+    if (error.response?.status === 403 && error.response?.data?.code === 'INVITE_REQUIRED') {
+      const pathname = window.location.pathname;
+      if (!pathname.startsWith('/activate') && !pathname.startsWith('/login')) {
+        window.location.href = `/activate?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+      }
+    }
 
     // 创建一个更友好的错误对象
     const errorMessage =

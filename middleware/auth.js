@@ -4,6 +4,30 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
+// 星轨访问门禁水位：此时间之前注册的存量用户豁免邀请码要求，
+// 之后新注册的用户必须填写（注册选填或登录后激活）有效邀请码才能访问星轨。
+const STAR_ORBIT_INVITE_REQUIRED_FROM = new Date('2026-12-30T17:30:00+08:00');
+
+/**
+ * 判断用户是否具备星轨访问权限。
+ * - 管理员 / 超级管理员免邀请码
+ * - 已核销绑定邀请码（inviteCode 非空）可访问
+ * - 水位之前注册的存量用户豁免
+ */
+function canAccessStarOrbit(user) {
+  if (!user) return false;
+  if (user.role === 'admin' || user.role === 'superadmin') return true;
+  if (typeof user.inviteCode === 'string' && user.inviteCode.trim()) return true;
+  if (user.createdAt && new Date(user.createdAt) < STAR_ORBIT_INVITE_REQUIRED_FROM) return true;
+  return false;
+}
+
+// 账号类接口（注册/登录/激活/个人资料等）与探活接口不受星轨门禁限制
+function isStarOrbitAuthExempt(req) {
+  const path = (req.originalUrl || req.url || '').split('?')[0];
+  return path === '/api/health' || path.startsWith('/api/auth/');
+}
+
 // 身份验证中间件 - 验证JWT令牌并获取用户信息
 const protect = async (req, res, next) => {
   let token;
@@ -19,7 +43,7 @@ const protect = async (req, res, next) => {
       // 字段来源：routes/ 与 middleware/ 中 req.user._id / role / username / email / avatar /
       // tokenVersion / userType，以及 utils/taskProgress、routes/bounties 的 checkEligibility 用到的 level / teams
       req.user = await User.findById(decoded.id)
-        .select('_id username email avatar role tokenVersion userType level teams')
+        .select('_id username email avatar role tokenVersion userType level teams inviteCode createdAt')
         .lean();
       // 用户已删除但令牌仍有效时拒绝访问，避免下游空指针
       if (!req.user) {
@@ -29,6 +53,13 @@ const protect = async (req, res, next) => {
       const tokenVersion = decoded.tokenVersion ?? 0;
       if (tokenVersion !== (req.user.tokenVersion || 0)) {
         return res.status(401).json({ message: '登录状态已失效，请重新登录' });
+      }
+      // 星轨访问门禁：仅拦截业务接口，账号类接口放行以支持未激活用户登录/激活
+      if (!isStarOrbitAuthExempt(req) && !canAccessStarOrbit(req.user)) {
+        return res.status(403).json({
+          code: 'INVITE_REQUIRED',
+          message: '需要填写邀请码才能访问星轨'
+        });
       }
       // 继续下一个中间件或路由处理
       return next();
@@ -59,4 +90,4 @@ const authorize = (...roles) => {
 };
 
 // 导出中间件
-module.exports = { protect, authorize };
+module.exports = { protect, authorize, canAccessStarOrbit, STAR_ORBIT_INVITE_REQUIRED_FROM };

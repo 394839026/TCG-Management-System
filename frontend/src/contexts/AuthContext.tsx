@@ -9,7 +9,8 @@ interface AuthContextType {
   user: User | null // 当前用户信息
   token: string | null // 认证token
   login: (email: string, password: string) => Promise<void> // 登录函数
-  register: (username: string, email: string, password: string, inviteCode: string) => Promise<void> // 注册函数
+  register: (username: string, email: string, password: string, inviteCode?: string) => Promise<void> // 注册函数（邀请码选填）
+  refreshProfile: () => Promise<User | null> // 刷新当前用户资料（激活后同步权限状态）
   logout: () => void // 登出函数
   isAuthenticated: boolean // 是否已认证
   isLoading: boolean // 是否正在加载认证状态
@@ -120,9 +121,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   // 注册函数
-  const register = async (username: string, email: string, password: string, inviteCode: string) => {
+  const register = async (username: string, email: string, password: string, inviteCode?: string) => {
     try {
-      const response = await authService.register({ username, email, password, inviteCode })
+      const response = await authService.register({ username, email, password, inviteCode: inviteCode?.trim() || undefined })
 
       if (response.success) {
         authEpochRef.current += 1
@@ -181,6 +182,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null)
   }
 
+  // 刷新当前用户资料（邀请码激活后同步 starOrbitAccess 状态）
+  const refreshProfile = async (): Promise<User | null> => {
+    try {
+      const profile = await authService.getProfile()
+      if (profile?.success && profile.data) {
+        const merged = { ...(user || {}), ...profile.data, permissions: profile.data.permissions } as User
+        if (token) authService.setAuth(token, merged)
+        setUser(merged)
+        return merged
+      }
+    } catch (error) {
+      console.error('AuthContext: refreshProfile error:', error)
+    }
+    return null
+  }
+
   // 更新用户信息函数
   const updateUser = (newUser: User | null) => {
     setUser(newUser)
@@ -210,6 +227,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         token,
         login,
         register,
+        refreshProfile,
         logout,
         isAuthenticated: !!user && !!token,
         isLoading,

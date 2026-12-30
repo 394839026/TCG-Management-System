@@ -79,7 +79,7 @@ export default function MobileLogin() {
     if (mode === 'register' && username.trim().length < 2) e.username = '用户名至少 2 个字符'
     if (!email.trim() || !email.includes('@')) e.email = '请输入有效的邮箱地址'
     if (password.length < 6) e.password = '密码至少需要 6 位'
-    if (mode === 'register' && inviteCode.trim().length < 8) e.inviteCode = '请输入有效的邀请码'
+    if (mode === 'register' && inviteCode.trim() && inviteCode.trim().length < 8) e.inviteCode = '邀请码格式不正确'
     setErrors(e)
     return Object.keys(e).length === 0
   }
@@ -142,8 +142,8 @@ export default function MobileLogin() {
           {isRegister ? (
             <div>
               <label htmlFor="m-reg-invite" className="mb-1.5 flex items-center justify-between text-m-sm font-semibold">
-                <span>邀请码（必填）</span>
-                <span className="text-m-xs font-normal text-m-text3">兑换中心获取</span>
+                <span>邀请码（选填，用于访问星轨）</span>
+                <span className="text-m-xs font-normal text-m-text3">可留空</span>
               </label>
               <div
                 className={`flex h-[48px] items-center gap-2.5 rounded-[14px] border bg-m-surface2 px-3.5 focus-within:border-m-brand/70 ${
@@ -158,7 +158,7 @@ export default function MobileLogin() {
                   onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
                   autoCapitalize="characters"
                   autoComplete="off"
-                  placeholder="INV-XXXX-XXXX-XXXX"
+                  placeholder="INV-XXXX-XXXX-XXXX（可留空）"
                   className="min-w-0 flex-1 bg-transparent text-m-base text-m-text outline-none placeholder:text-m-text3"
                 />
               </div>
@@ -170,7 +170,7 @@ export default function MobileLogin() {
               ) : inviteCheck.status === 'valid' ? (
                 <p className="mt-1.5 text-m-xs text-m-success">邀请码有效，注册时自动核销</p>
               ) : inviteCheck.status === 'idle' ? (
-                <p className="mt-1.5 text-m-xs text-m-text3">在智库兑换中心兑换邀请码，注册时填写即可加入</p>
+                <p className="mt-1.5 text-m-xs text-m-text3">官网注册无需邀请码；填写可直达星轨，或登录后单独激活</p>
               ) : null}
             </div>
           ) : null}

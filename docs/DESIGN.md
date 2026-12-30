@@ -306,6 +306,7 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 - `src/mobile/`：独立 `/m` 移动入口（`VITE_MOBILE_UI=true` 时注册）；**手机/平板浏览器访问桌面 SPA 的响应式界面，不自动跳转 `/m`**（`VITE_MOBILE_AUTO_REDIRECT=false` 固定，构建守卫强制）。
 - `PageErrorBoundary`：分包加载失败（chunk 404）自动刷新恢复；同步发布保留旧 chunk 24h 降低触发概率。
 - **公司官网与统一入口**：`/` 为「星沉文化科技有限公司」官网首页，展示公司业务矩阵（集换式卡牌、合作游戏项目、独立游戏、虚拟主播、项目管理，以及已上线的星轨 · 智能管理中枢）；`/portal` 为统一入口、`/app-download` 为 APP 下载页。登录（`getLoginOnlyUrl`，登录后回跳来源页）与进入星轨（`entryDestination`，未登录先登录再回跳 `/dashboard`）是两个独立功能，共享同一 token 与 `sanitizeNextPath` 站内回跳白名单。
+- **星轨邀请码门禁**：官网注册与登录均无需邀请码；注册时邀请码选填，填写即原子核销并直接解锁星轨。水位（`2026-12-30T17:30:00+08:00`）之前注册的存量用户及管理员/超管豁免，之后新注册且未填邀请码的用户在 `POST /api/auth/activate` 核销邀请码前无法访问星轨业务接口（`middleware/auth.js` 的 `protect` 返回 `403 INVITE_REQUIRED`，`/api/auth/*` 与 `/api/health` 放行）；前端 `ProtectedRoute` 与 `lib/api.ts` 均引导至 `/activate?next=...`，登录/注册/`/auth/me` 响应携带 `starOrbitAccess` 供前端判定。
 
 ### 7.2 状态与交互
 

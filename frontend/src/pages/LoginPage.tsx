@@ -181,16 +181,15 @@ export function LoginPage() {
                   <div className="space-y-2 group">
                     <label className="text-sm font-medium text-cyan-300 flex items-center gap-2">
                       <KeyRound className="w-4 h-4" />
-                      邀请码（必填）
+                      邀请码（选填，用于访问星轨）
                     </label>
                     <div className="relative">
                       <input
                         id="login-invite"
                         type="text"
-                        placeholder="INV-XXXX-XXXX-XXXX"
+                        placeholder="INV-XXXX-XXXX-XXXX（可留空）"
                         value={formData.inviteCode}
                         onChange={(e) => setFormData({ ...formData, inviteCode: e.target.value.toUpperCase() })}
-                        required={!isLogin}
                         autoComplete="off"
                         className="flex h-12 w-full rounded-xl bg-gray-800/50 border border-cyan-500/30 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 text-white placeholder-gray-500 px-3 py-2 text-sm transition-all outline-none font-mono tracking-wider"
                       />
@@ -200,7 +199,7 @@ export function LoginPage() {
                       inviteCheck.status === 'valid' ? 'text-emerald-400' :
                       inviteCheck.status === 'invalid' ? 'text-rose-400' : 'text-gray-400'
                     }`}>
-                      {inviteCheck.status === 'idle' && '在智库兑换中心兑换邀请码，注册时填写即可加入'}
+                      {inviteCheck.status === 'idle' && '官网注册无需邀请码；填写可直达星轨，或登录后到激活页补填'}
                       {inviteCheck.status === 'checking' && <><Loader2 className="w-3 h-3 animate-spin" />{inviteCheck.message}</>}
                       {inviteCheck.status === 'valid' && <><CheckCircle2 className="w-3 h-3" />{inviteCheck.message}</>}
                       {inviteCheck.status === 'invalid' && <><AlertCircle className="w-3 h-3" />{inviteCheck.message}</>}
@@ -301,7 +300,7 @@ export function LoginPage() {
                     onMouseEnter={() => setHoveredButton('toggle')}
                     onMouseLeave={() => setHoveredButton(null)}
                   >
-                    {isLogin ? '使用邀请码注册' : '立即登录'}
+                    {isLogin ? '注册账号' : '立即登录'}
                     <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-cyan-400 group-hover:w-full transition-all duration-300" />
                   </button>
                 </div>

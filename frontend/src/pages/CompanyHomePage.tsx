@@ -282,7 +282,7 @@ export function CompanyHomePage() {
                 </Link>
                 <div className="flex items-center justify-center gap-1.5 font-mono text-[11px] text-slate-500 lg:justify-end">
                   <ShieldCheck className="h-3.5 w-3.5 text-cyan-400/60" />
-                  登录与进入星轨相互独立 · 邀请码注册
+                  登录与进入星轨相互独立 · 进入星轨需邀请码
                 </div>
               </div>
             </div>

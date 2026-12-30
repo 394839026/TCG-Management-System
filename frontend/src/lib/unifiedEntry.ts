@@ -44,13 +44,18 @@ export function getLoginOnlyUrl(returnTo?: string | null): string {
 export function useUnifiedEntry(next?: string | null, loginReturnTo = DEFAULT_LOGIN_RETURN_PATH) {
   const { isAuthenticated, isLoading, user } = useAuth()
   const target = sanitizeNextPath(next)
-  const entryDestination = isAuthenticated ? target : getLoginUrl(target)
+  // 已登录但尚未填写邀请码：进入星轨先走激活页，激活成功后回跳目标页
+  const needsActivation = isAuthenticated && user?.starOrbitAccess === false
+  const entryDestination = needsActivation
+    ? `/activate?next=${encodeURIComponent(target)}`
+    : isAuthenticated ? target : getLoginUrl(target)
   const loginDestination = getLoginOnlyUrl(loginReturnTo)
   return {
     isAuthenticated,
     isLoading,
     user,
     target,
+    needsActivation,
     destination: entryDestination,
     entryDestination,
     loginDestination,

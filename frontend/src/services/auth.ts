@@ -10,7 +10,7 @@ export interface RegisterData {
   username: string
   email: string
   password: string
-  inviteCode: string
+  inviteCode?: string
 }
 
 export interface ChangePasswordData {
@@ -63,6 +63,9 @@ export interface User {
     positiveRate: number
   }
   permissions?: Permissions
+  inviteCode?: string
+  /** 是否已具备星轨访问权限（老用户豁免 / 管理员免激活 / 已核销邀请码） */
+  starOrbitAccess?: boolean
 }
 
 export interface AuthResponse {
@@ -98,12 +101,20 @@ export const authService = {
         exp: backendData.exp || 0,
         points: backendData.points || 0,
         coins: backendData.coins || 0,
+        inviteCode: backendData.inviteCode || '',
+        starOrbitAccess: backendData.starOrbitAccess ?? true,
       }
     }
   },
 
   checkInviteCode: async (code: string): Promise<{ success: boolean; valid: boolean; message: string }> => {
     const response = await apiClient.get('/auth/invite-code/check', { params: { code } })
+    return response.data
+  },
+
+  /** 已登录用户填写邀请码解锁星轨（原子核销，一次性） */
+  activate: async (inviteCode: string): Promise<{ success: boolean; message: string; data: { inviteCode: string; starOrbitAccess: boolean } }> => {
+    const response = await apiClient.post('/auth/activate', { inviteCode })
     return response.data
   },
 
@@ -127,6 +138,8 @@ export const authService = {
         exp: backendData.exp || 0,
         points: backendData.points || 0,
         coins: backendData.coins || 0,
+        inviteCode: backendData.inviteCode || '',
+        starOrbitAccess: backendData.starOrbitAccess ?? true,
       }
     }
   },

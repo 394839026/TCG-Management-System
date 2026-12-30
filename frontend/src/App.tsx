@@ -32,6 +32,7 @@ function FeatureDisabledPage({ title }: { title: string }) {
 }
 
 const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })))
+const ActivatePage = lazy(() => import('./pages/ActivatePage').then(m => ({ default: m.ActivatePage })))
 
 // 高频页面复用同一组 loader：lazy 与登录后空闲预取共享 import，浏览器/模块图会自动去重
 const loadDashboardPage = () => import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage }))
@@ -207,6 +208,8 @@ function App() {
 
             {/* 认证路由 - 无需登录即可访问 */}
             <Route path="/login" element={<LoginPage />} />
+            {/* 星轨激活页：已登录但未填邀请码的用户在此核销邀请码 */}
+            <Route path="/activate" element={<ActivatePage />} />
 
             {/* 受保护路由 - 需要登录才能访问，包含主布局 */}
             <Route
