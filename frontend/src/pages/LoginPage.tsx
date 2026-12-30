@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
+import { sanitizeNextPath } from '@/lib/unifiedEntry'
 import { SciFiBackground } from '@/components/SciFiBackground'
 import { CreditCard, Sparkles, Zap, Lock, User, Shield, Terminal, Cpu, KeyRound, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -12,6 +13,8 @@ export function LoginPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [hoveredButton, setHoveredButton] = useState<string | null>(null)
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const redirectTo = sanitizeNextPath(searchParams.get('next'))
   const { login, register, isAuthenticated, isLoading: authLoading } = useAuth()
   const [formData, setFormData] = useState({
     email: '',
@@ -26,10 +29,10 @@ export function LoginPage() {
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
-      console.log('LoginPage: User authenticated, navigating to dashboard...')
-      navigate('/dashboard', { replace: true })
+      console.log('LoginPage: User authenticated, navigating to', redirectTo)
+      navigate(redirectTo, { replace: true })
     }
-  }, [isAuthenticated, authLoading, navigate])
+  }, [isAuthenticated, authLoading, navigate, redirectTo])
 
   // 输入邀请码时实时校验可用性（不消耗）
   useEffect(() => {

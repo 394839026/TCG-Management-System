@@ -1,5 +1,6 @@
-import { Link } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, ArrowUpRight, Monitor, Orbit, ShieldCheck, Smartphone, Sparkles } from 'lucide-react'
+import { useUnifiedEntry } from '@/lib/unifiedEntry'
 
 const COMPANY_NAME = '星沉文化科技有限公司'
 const PRODUCT_NAME = '星轨 · 智能管理中枢'
@@ -9,6 +10,13 @@ const PRODUCT_NAME = '星轨 · 智能管理中枢'
  * 集中提供「网页版登录」与「APP 下载」两个入口，后续扩展其他端只需增加卡片。
  */
 export function PortalPage() {
+  const [searchParams] = useSearchParams()
+  const { isAuthenticated, isLoading, target, destination } = useUnifiedEntry(searchParams.get('next'))
+
+  // 已登录则直达目标功能页（默认星轨），无需二次登录；未登录才显示统一入口
+  if (isLoading) return null
+  if (isAuthenticated) return <Navigate to={target} replace />
+
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#050914] text-slate-100">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_15%_10%,rgba(34,211,238,0.14),transparent_45%),radial-gradient(ellipse_at_85%_30%,rgba(168,85,247,0.14),transparent_45%),linear-gradient(180deg,#050914_0%,#070b18_60%,#040711_100%)]" />
@@ -61,7 +69,7 @@ export function PortalPage() {
         <div className="mt-14 grid gap-5 md:grid-cols-2">
           {/* 网页版登录 */}
           <Link
-            to="/login"
+            to={destination}
             className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-cyan-400/30 bg-gradient-to-br from-slate-900/90 via-slate-900/70 to-cyan-950/30 p-7 backdrop-blur-xl transition hover:border-cyan-300/60 hover:shadow-2xl hover:shadow-cyan-500/10 sm:p-8"
           >
             <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/60 to-transparent" />
@@ -133,7 +141,7 @@ export function PortalPage() {
           <p>© {new Date().getFullYear()} {COMPANY_NAME}</p>
           <div className="flex items-center gap-4">
             <Link to="/" className="transition hover:text-cyan-300">返回官网</Link>
-            <Link to="/login" className="transition hover:text-cyan-300">网页版登录</Link>
+            <Link to={destination} className="transition hover:text-cyan-300">网页版登录</Link>
           </div>
         </div>
       </footer>
