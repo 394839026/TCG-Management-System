@@ -1,5 +1,51 @@
 const mongoose = require('mongoose')
 
+// 人数达标解锁的分级激励档位（按达标人数升序，达到门槛即累进叠加）
+const milestoneTierSchema = new mongoose.Schema({
+  minParticipants: {
+    type: Number,
+    required: true,
+    min: 1,
+    max: 10000,
+  },
+  label: {
+    type: String,
+    required: true,
+    trim: true,
+    maxlength: 40,
+  },
+  description: {
+    type: String,
+    default: '',
+    trim: true,
+    maxlength: 300,
+  },
+  points: {
+    type: Number,
+    default: 0,
+    min: 0,
+    max: 100000,
+  },
+  coins: {
+    type: Number,
+    default: 0,
+    min: 0,
+    max: 100000,
+  },
+  exp: {
+    type: Number,
+    default: 0,
+    min: 0,
+    max: 100000,
+  },
+  otherReward: {
+    type: String,
+    default: '',
+    trim: true,
+    maxlength: 300,
+  },
+}, { _id: false })
+
 const tournamentSchema = new mongoose.Schema({
   // 赛事名称
   title: {
@@ -46,6 +92,11 @@ const tournamentSchema = new mongoose.Schema({
     type: String,
     enum: ['active', 'closed'],
     default: 'active',
+  },
+  // 人数达标解锁奖励分级；空数组表示未启用
+  milestoneTiers: {
+    type: [milestoneTierSchema],
+    default: [],
   },
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,

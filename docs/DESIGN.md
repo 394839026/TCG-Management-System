@@ -143,7 +143,7 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 
 **新品预定**：`PreorderCampaign`（`type: normal|special`、`specialRules:{allowCancel,maxTotalPerUser}`、`tiers:[{name,quota,requiredLevel,costPoints,costCoins,maxPerUser,rewards}]`、截止时间）、`PreorderEntry`（`campaign,user,tierIndex,quantity,status,costSnapshot,paid,refunded,serialNo`；多档位唯一索引 `campaign+user+tierIndex`）。
 
-**赛事**：`Tournament`（`title,game,eventDate,registrationDeadline,capacity,minLevel,status`）、`TournamentRegistration`（`tournament+user` 唯一；`status: active|cancelled`、`note`、`registeredAt`）、`TournamentReward`（`dedupeKey` 唯一幂等、`batchId,tierLabel,rank,points,coins,exp,otherReward`）。
+**赛事**：`Tournament`（`title,game,eventDate,registrationDeadline,capacity,minLevel,status,milestoneTiers[]`）、`TournamentRegistration`（`tournament+user` 唯一；`status: active|cancelled`、`note`、`registeredAt`）、`TournamentReward`（`dedupeKey` 唯一幂等、`batchId,tierLabel,rank,points,coins,exp,otherReward,milestoneLabels,milestoneBonus`）。
 
 **反馈与运维**：`Feedback`（`category: report|bug|suggestion|other`、`status: pending|processing|resolved|rejected`、`targetType/targetId/targetName`、`pageUrl/contact`、`adminReply`、`handledBy/handledAt`）、`Music`。
 
@@ -222,6 +222,7 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 - **赛事**：`Tournament`（项目限四项：影之诗进化对决 / 宝可梦 / 符文战场 / 数码宝贝；报名截止、名额、最低等级、状态 active/closed）。
 - **报名**：玩家自助报名/取消（并发加锁、名额校验、截止时间、最低等级、已发奖不可取消）；**超管手动导入参赛名单**：粘贴每行一个（用户名 / UID / 邮箱 / 官方 ID / 官方昵称 / 用户 ID），精确匹配站内用户，单次 ≤200 人；已报名跳过、取消过恢复、未匹配列出；不受截止/等级/名额限制；导入与玩家报名共用同一把锁与事务，保证不超员不重录。
 - **发奖**：超管从报名名单一键导入 + 手动搜索/粘贴补充；名次模板默认「冠军 / 亚军 / 四强 / 参与奖」，可调整奖励与顺序后套用；`dedupeKey` 幂等避免重复发放；即时到账（积分/星币/经验，自动升级）并发送 `tournament_reward` 通知；玩家在「我的赛事激励」查看并标记已读。
+- **人数达标解锁分级激励**：超管可为赛事配置最多 8 档 `milestoneTiers`（达标人数、档位名、额外积分/星币/经验/其他奖励、说明），按门槛升序且不可重复；以有效报名人数（去重 active 报名）判定所有已达标档位并累进叠加，在 `/grant` 事务内由服务端权威计算并叠加到每位获奖者（含 `milestoneLabels`/`milestoneBonus` 留痕与通知说明），前端展示解锁进度、下一档差额与实发预览；修改档位不追溯已发奖励。
 - 详见 `docs/TOURNAMENT_DESIGN.md`。
 
 ### 5.11 图像识别系统设计（性能核心）

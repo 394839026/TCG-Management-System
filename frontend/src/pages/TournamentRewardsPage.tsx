@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import {
   Trophy, Plus, Pencil, Trash2, Users, Coins, Gift, Clock,
   Search, Send, CheckCircle2, AlertCircle, ClipboardList, UserPlus,
-  X, Wand2, ListChecks, ShieldCheck, Download,
+  X, Wand2, ListChecks, ShieldCheck, Download, Sparkles, Lock, Unlock, TrendingUp,
 } from 'lucide-react'
 import {
   tournamentService,
@@ -21,6 +21,8 @@ import {
   type Tournament,
   type TournamentCandidate,
   type TournamentGrantItem,
+  type TournamentMilestoneStatus,
+  type TournamentMilestoneTier,
   type TournamentRegistration,
   type TournamentRewardRecord,
 } from '@/services/api'
@@ -63,9 +65,30 @@ const DEFAULT_TEMPLATES: Template[] = [
   { label: '参与奖', rank: '', slots: 0, points: '20', coins: '2', exp: '5', otherReward: '' },
 ]
 
+interface MilestoneFormTier {
+  minParticipants: string
+  label: string
+  description: string
+  points: string
+  coins: string
+  exp: string
+  otherReward: string
+}
+
+const emptyMilestoneTier = (): MilestoneFormTier => ({
+  minParticipants: '', label: '', description: '', points: '0', coins: '0', exp: '0', otherReward: '',
+})
+
+const RECOMMENDED_MILESTONES: MilestoneFormTier[] = [
+  { minParticipants: '8', label: '人气达标', description: '报名满 8 人解锁', points: '10', coins: '1', exp: '2', otherReward: '' },
+  { minParticipants: '16', label: '进阶人气', description: '报名满 16 人解锁', points: '20', coins: '2', exp: '5', otherReward: '' },
+  { minParticipants: '32', label: '巅峰赛事', description: '报名满 32 人解锁', points: '40', coins: '5', exp: '10', otherReward: '' },
+]
+
 const emptyForm = {
   title: '', game: '', description: '', eventDate: '',
   registrationDeadline: '', capacity: '0', minLevel: '1', status: 'active' as 'active' | 'closed',
+  milestoneTiers: [] as MilestoneFormTier[],
 }
 
 interface TournamentFormPayload {
@@ -76,6 +99,7 @@ interface TournamentFormPayload {
   registrationDeadline: string | null
   capacity: number
   minLevel: number
+  milestoneTiers: TournamentMilestoneTier[]
   status: 'active' | 'closed'
 }
 
@@ -101,6 +125,15 @@ function rewardParts(r: { points?: number; coins?: number; exp?: number; otherRe
   if (Number(r.exp) > 0) parts.push(`经验 +${r.exp}`)
   if (r.otherReward) parts.push(r.otherReward)
   return parts
+}
+
+function milestoneBonusText(bonus?: TournamentMilestoneStatus['bonus']): string {
+  if (!bonus) return ''
+  return rewardParts(bonus).join('、')
+}
+
+function tierRewardText(t: { points?: number; coins?: number; exp?: number; otherReward?: string }): string {
+  return rewardParts(t).join('、') || '无数值奖励'
 }
 
 function makeBatchId() {
@@ -371,6 +404,15 @@ export function TournamentRewardsPage() {
       registrationDeadline: toLocalInput(t.registrationDeadline),
       capacity: String(t.capacity ?? 0), minLevel: String(t.minLevel ?? 1),
       status: t.status,
+      milestoneTiers: (t.milestoneTiers || []).map(m => ({
+        minParticipants: String(m.minParticipants),
+        label: m.label,
+        description: m.description || '',
+        points: String(m.points ?? 0),
+        coins: String(m.coins ?? 0),
+        exp: String(m.exp ?? 0),
+        otherReward: m.otherReward || '',
+      })),
     })
     setFormOpen(true)
   }
@@ -381,6 +423,39 @@ export function TournamentRewardsPage() {
     const minLevel = Number(form.minLevel || 1)
     if (!Number.isInteger(capacity) || capacity < 0) return toast.error('报名名额上限需为非负整数')
     if (!Number.isInteger(minLevel) || minLevel < 1 || minLevel > 100) return toast.error('报名最低等级需为 1～100')
+    if (form.milestoneTiers.length > 8) return toast.error('人数达标分级激励最多 8 档')
+    const milestoneTiers: TournamentMilestoneTier[] = []
+    for (let i = 0; i < form.milestoneTiers.length; i++) {
+      const m = form.milestoneTiers[i]
+      const minParticipants = Number(m.minParticipants)
+      if (!Number.isInteger(minParticipants) || minParticipants < 1 || minParticipants > 10000) {
+        return toast.error(`第 ${i + 1} 档达标人数需为 1～10000 的整数`)
+      }
+      if (!m.label.trim() || m.label.trim().length > 40) return toast.error(`第 ${i + 1} 档名称必填且不超过 40 字`)
+      const nums = [['积分', Number(m.points || 0)], ['星币', Number(m.coins || 0)], ['经验', Number(m.exp || 0)]] as const
+      for (const [name, val] of nums) {
+        if (!Number.isInteger(val) || val < 0 || val > 100000) return toast.error(`第 ${i + 1} 档${name}需为 0～100000 的整数`)
+      }
+      if (Number(m.points || 0) === 0 && Number(m.coins || 0) === 0 && Number(m.exp || 0) === 0 && !m.otherReward.trim()) {
+        return toast.error(`第 ${i + 1} 档未填写任何解锁奖励`)
+      }
+      milestoneTiers.push({
+        minParticipants,
+        label: m.label.trim(),
+        description: m.description.trim(),
+        points: Number(m.points || 0),
+        coins: Number(m.coins || 0),
+        exp: Number(m.exp || 0),
+        otherReward: m.otherReward.trim(),
+      })
+    }
+    const thresholds = milestoneTiers.map(m => m.minParticipants)
+    if (new Set(thresholds).size !== thresholds.length) return toast.error('人数达标门槛不能重复')
+    milestoneTiers.sort((a, b) => a.minParticipants - b.minParticipants)
+    if (capacity > 0) {
+      const unreachable = milestoneTiers.find(m => m.minParticipants > capacity)
+      if (unreachable) return toast.error(`「${unreachable.label}」门槛 ${unreachable.minParticipants} 人超过名额上限 ${capacity} 人，无法解锁`)
+    }
     saveMutation.mutate({
       id: editing?._id,
       data: {
@@ -391,6 +466,7 @@ export function TournamentRewardsPage() {
         registrationDeadline: form.registrationDeadline ? new Date(form.registrationDeadline).toISOString() : null,
         capacity,
         minLevel,
+        milestoneTiers,
         status: form.status,
       },
     })
@@ -582,6 +658,45 @@ export function TournamentRewardsPage() {
                       {cap > 0 && <div className="h-1.5 w-full max-w-sm rounded-full bg-muted overflow-hidden">
                         <div className="h-full bg-primary rounded-full transition-all" style={{ width: `${pct}%` }} />
                       </div>}
+                      {t.milestones && t.milestones.tiers.length > 0 && (() => {
+                        const ms = t.milestones
+                        const next = ms.nextTier
+                        const prevThreshold = next
+                          ? Math.max(0, ...ms.tiers.filter(x => x.unlocked).map(x => x.minParticipants))
+                          : 0
+                        const span = next ? Math.max(1, next.minParticipants - prevThreshold) : 1
+                        const milestonePct = next ? Math.min(100, Math.max(0, ((used - prevThreshold) / span) * 100)) : 100
+                        return (
+                          <div className="rounded-lg border border-amber-400/30 bg-amber-50/50 dark:bg-amber-950/20 p-2.5 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <span className="font-semibold flex items-center gap-1">
+                                <Sparkles className="h-3.5 w-3.5 text-amber-500" />人数达标分级激励
+                              </span>
+                              <span className="text-muted-foreground">
+                                已解锁 {ms.unlockedCount}/{ms.tiers.length} 档
+                                {ms.unlockedCount > 0 && <span className="text-emerald-600 dark:text-emerald-400 ml-2">当前叠加：{milestoneBonusText(ms.bonus)}</span>}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {ms.tiers.map(tier => (
+                                <Badge key={tier.label} variant={tier.unlocked ? 'default' : 'outline'}
+                                  className={`text-[10px] font-normal ${tier.unlocked ? 'bg-emerald-600 text-white' : 'text-muted-foreground'}`}>
+                                  {tier.unlocked ? <Unlock className="h-2.5 w-2.5 mr-0.5" /> : <Lock className="h-2.5 w-2.5 mr-0.5" />}
+                                  {tier.minParticipants}人 · {tier.label}（{tierRewardText(tier)}）
+                                </Badge>
+                              ))}
+                            </div>
+                            {next && <div className="space-y-1">
+                              <div className="text-[11px] text-muted-foreground flex items-center gap-1">
+                                <TrendingUp className="h-3 w-3" />再报名 {next.remaining} 人解锁「{next.label}」：{tierRewardText(next)}
+                              </div>
+                              <div className="h-1.5 w-full max-w-sm rounded-full bg-muted overflow-hidden">
+                                <div className="h-full bg-amber-500 rounded-full transition-all" style={{ width: `${milestonePct}%` }} />
+                              </div>
+                            </div>}
+                          </div>
+                        )
+                      })()}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       {mine ? (
@@ -671,9 +786,19 @@ export function TournamentRewardsPage() {
                           <span className="font-semibold">{t?.title || '赛事'}</span>
                           {t?.game && <Badge variant="outline" className="text-[10px] px-1.5 py-0">{t.game}</Badge>}
                           {r.tierLabel && <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{r.tierLabel}{r.rank ? ` · 第 ${r.rank} 名` : ''}</Badge>}
+                          {r.milestoneLabels && r.milestoneLabels.length > 0 && (
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-amber-600 dark:text-amber-400 border-amber-400/40">
+                              <Sparkles className="h-2.5 w-2.5 mr-0.5" />人数达标：{r.milestoneLabels.join('、')}
+                            </Badge>
+                          )}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           {parts.map((p, i) => <Badge key={i} variant="outline" className="text-amber-600 dark:text-amber-400 text-[11px]">{p}</Badge>)}
+                          {r.milestoneBonus && milestoneBonusText(r.milestoneBonus) && (
+                            <Badge variant="outline" className="text-[10px] text-emerald-600 dark:text-emerald-400 border-emerald-400/40">
+                              含达标加成 {milestoneBonusText(r.milestoneBonus)}
+                            </Badge>
+                          )}
                         </div>
                         {r.note && <p className="text-xs text-muted-foreground">备注：{r.note}</p>}
                       </div>
@@ -723,6 +848,12 @@ export function TournamentRewardsPage() {
                             {r.tournament ? (tournamentOf(r.tournament)?.title || historyTournamentMap.get(String(r.tournament)) || '赛事') : '赛事'}
                             {r.tierLabel ? ` · ${r.tierLabel}` : ''} · 批次 {r.batchId}
                           </div>
+                          {r.milestoneLabels && r.milestoneLabels.length > 0 && (
+                            <div className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                              <Sparkles className="h-3 w-3" />人数达标解锁：{r.milestoneLabels.join('、')}
+                              {r.milestoneBonus && milestoneBonusText(r.milestoneBonus) && `（加成 ${milestoneBonusText(r.milestoneBonus)}）`}
+                            </div>
+                          )}
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -784,6 +915,75 @@ export function TournamentRewardsPage() {
                   <Input type="number" min="1" max="100" value={form.minLevel} onChange={e => setForm(f => ({ ...f, minLevel: e.target.value }))} />
                 </div>
               </div>
+            </div>
+            <div className="rounded-lg border bg-muted/20 p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold flex items-center gap-1">
+                    <Sparkles className="h-3.5 w-3.5 text-amber-500" />人数达标解锁分级激励（选填）
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">报名人数达标即解锁对应档位，发奖时自动累进叠加到每位获奖者</p>
+                </div>
+                <div className="flex gap-1.5">
+                  <Button type="button" variant="outline" size="sm" className="h-7 text-xs"
+                    onClick={() => setForm(f => ({ ...f, milestoneTiers: RECOMMENDED_MILESTONES.map(m => ({ ...m })) }))}>
+                    推荐档位
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" className="h-7 text-xs"
+                    disabled={form.milestoneTiers.length >= 8}
+                    onClick={() => setForm(f => ({ ...f, milestoneTiers: [...f.milestoneTiers, emptyMilestoneTier()] }))}>
+                    <Plus className="h-3 w-3 mr-0.5" />添加档位
+                  </Button>
+                </div>
+              </div>
+              {form.milestoneTiers.length > 0 ? (
+                <div className="space-y-2">
+                  {form.milestoneTiers.map((m, idx) => (
+                    <div key={idx} className="rounded-lg border bg-background p-2.5 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-semibold text-muted-foreground shrink-0">档位 {idx + 1}</span>
+                        <Input className="h-7 w-20 text-xs" type="number" min="1" max="10000" placeholder="达标人数" value={m.minParticipants}
+                          onChange={e => setForm(f => ({
+                            ...f, milestoneTiers: f.milestoneTiers.map((x, i) => i === idx ? { ...x, minParticipants: e.target.value } : x),
+                          }))} />
+                        <span className="text-[11px] text-muted-foreground shrink-0">人</span>
+                        <Input className="h-7 flex-1 min-w-[110px] text-xs" placeholder="档位名称（如：人气达标）" value={m.label}
+                          onChange={e => setForm(f => ({
+                            ...f, milestoneTiers: f.milestoneTiers.map((x, i) => i === idx ? { ...x, label: e.target.value } : x),
+                          }))} />
+                        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" title="删除档位"
+                          onClick={() => setForm(f => ({ ...f, milestoneTiers: f.milestoneTiers.filter((_, i) => i !== idx) }))}>
+                          <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                        </Button>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        {([['额外积分', 'points'], ['额外星币', 'coins'], ['额外经验', 'exp']] as const).map(([label, key]) => (
+                          <label key={key} className="block space-y-1">
+                            <span className="block text-[11px] text-muted-foreground">{label}</span>
+                            <Input className="h-7 text-xs" type="number" min="0" value={m[key]}
+                              onChange={e => setForm(f => ({
+                                ...f, milestoneTiers: f.milestoneTiers.map((x, i) => i === idx ? { ...x, [key]: e.target.value } : x),
+                              }))} />
+                          </label>
+                        ))}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <Input className="h-7 text-xs" placeholder="额外其他奖励（选填）" value={m.otherReward}
+                          onChange={e => setForm(f => ({
+                            ...f, milestoneTiers: f.milestoneTiers.map((x, i) => i === idx ? { ...x, otherReward: e.target.value } : x),
+                          }))} />
+                        <Input className="h-7 text-xs" placeholder="档位说明（选填）" value={m.description}
+                          onChange={e => setForm(f => ({
+                            ...f, milestoneTiers: f.milestoneTiers.map((x, i) => i === idx ? { ...x, description: e.target.value } : x),
+                          }))} />
+                      </div>
+                    </div>
+                  ))}
+                  <p className="text-[11px] text-muted-foreground">按达标人数自动升序；多档同时达标时奖励累加。修改档位不追溯此前已发放的激励。</p>
+                </div>
+              ) : (
+                <p className="text-[11px] text-muted-foreground">未启用；可点击「推荐档位」快速添加 8 / 16 / 32 人三档。</p>
+              )}
             </div>
             <div className="space-y-1">
               <Label>赛事说明</Label>
@@ -920,6 +1120,42 @@ export function TournamentRewardsPage() {
           </DialogHeader>
 
           <div className="space-y-4">
+            {/* 人数达标解锁状态与自动叠加说明 */}
+            {grantDialog?.milestones && grantDialog.milestones.tiers.length > 0 && (() => {
+              const ms = grantDialog.milestones!
+              const bonusText = milestoneBonusText(ms.bonus)
+              return (
+                <div className="rounded-lg border border-amber-400/30 bg-amber-50/40 dark:bg-amber-950/20 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold flex items-center gap-1">
+                      <Sparkles className="h-3.5 w-3.5 text-amber-500" />人数达标解锁状态
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      当前报名 {ms.participantCount} 人 · 已解锁 {ms.unlockedCount}/{ms.tiers.length} 档
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ms.tiers.map(tier => (
+                      <Badge key={tier.label} variant={tier.unlocked ? 'default' : 'outline'}
+                        className={`text-[10px] font-normal ${tier.unlocked ? 'bg-emerald-600 text-white' : 'text-muted-foreground'}`}>
+                        {tier.unlocked ? <Unlock className="h-2.5 w-2.5 mr-0.5" /> : <Lock className="h-2.5 w-2.5 mr-0.5" />}
+                        {tier.minParticipants}人 · {tier.label}（{tierRewardText(tier)}）
+                      </Badge>
+                    ))}
+                  </div>
+                  {ms.unlockedCount > 0 ? (
+                    <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                      发奖时自动叠加已解锁档位加成：{bonusText}（以发放瞬间服务端有效报名人数为准，无需手动填写）
+                    </p>
+                  ) : ms.nextTier ? (
+                    <p className="text-[11px] text-muted-foreground">
+                      再报名 {ms.nextTier.remaining} 人解锁「{ms.nextTier.label}」：{tierRewardText(ms.nextTier)}
+                    </p>
+                  ) : null}
+                </div>
+              )
+            })()}
+
             {/* 快捷导入报名名单 */}
             <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs">
@@ -1061,6 +1297,20 @@ export function TournamentRewardsPage() {
                       <Input className="h-7 text-xs" placeholder="其他奖励" value={r.otherReward} onChange={e => updateRow(r.userId, { otherReward: e.target.value })} />
                     </div>
                     <Input className="h-7 text-xs" placeholder="发放备注（选填，玩家可见）" value={r.note} onChange={e => updateRow(r.userId, { note: e.target.value })} />
+                    {grantDialog?.milestones && milestoneBonusText(grantDialog.milestones.bonus) && (() => {
+                      const b = grantDialog.milestones!.bonus
+                      return (
+                        <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                          实发预览：{tierRewardText({
+                            points: Number(r.points || 0) + b.points,
+                            coins: Number(r.coins || 0) + b.coins,
+                            exp: Number(r.exp || 0) + b.exp,
+                            otherReward: [r.otherReward, b.otherReward].filter(Boolean).join('；'),
+                          })}
+                          <span className="text-muted-foreground ml-1">（已含人数达标加成）</span>
+                        </p>
+                      )
+                    })()}
                   </div>
                 ))}
               </div>}

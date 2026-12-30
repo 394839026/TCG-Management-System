@@ -3114,6 +3114,25 @@ export interface TournamentRegistration {
   rewarded?: boolean
 }
 
+export interface TournamentMilestoneTier {
+  minParticipants: number
+  label: string
+  description?: string
+  points: number
+  coins: number
+  exp: number
+  otherReward: string
+}
+
+export interface TournamentMilestoneStatus {
+  participantCount: number
+  tiers: Array<TournamentMilestoneTier & { unlocked: boolean; remaining: number }>
+  unlockedLabels: string[]
+  unlockedCount: number
+  nextTier: (TournamentMilestoneTier & { remaining: number }) | null
+  bonus: { points: number; coins: number; exp: number; otherReward: string }
+}
+
 export interface Tournament {
   _id: string
   title: string
@@ -3124,6 +3143,8 @@ export interface Tournament {
   capacity: number
   minLevel: number
   status: 'active' | 'closed'
+  milestoneTiers?: TournamentMilestoneTier[]
+  milestones?: TournamentMilestoneStatus
   createdBy?: string
   createdAt: string
   updatedAt: string
@@ -3181,6 +3202,8 @@ export interface TournamentRewardRecord {
   coins: number
   exp: number
   otherReward: string
+  milestoneLabels?: string[]
+  milestoneBonus?: { points: number; coins: number; exp: number; otherReward: string }
   note: string
   grantedAt: string
 }
@@ -3199,6 +3222,7 @@ export const tournamentService = {
     registrationDeadline?: string | null
     capacity?: number
     minLevel?: number
+    milestoneTiers?: TournamentMilestoneTier[]
     status?: 'active' | 'closed'
   }) => {
     const response = await apiClient.post('/tournaments', data)
@@ -3213,6 +3237,7 @@ export const tournamentService = {
     registrationDeadline: string | null
     capacity: number
     minLevel: number
+    milestoneTiers?: TournamentMilestoneTier[]
     status: 'active' | 'closed'
   }>) => {
     const response = await apiClient.put(`/tournaments/${id}`, data)

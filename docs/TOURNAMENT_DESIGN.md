@@ -66,3 +66,19 @@
 - `GET /api/tournaments/:id/registrations`：超管看完整报名名单（附是否已发奖），普通用户仅看本人；
 - `GET /api/tournaments`：附 `registration`（开放状态、截止时间、名额、已报人数、等级门槛）与 `myRegistration`；
 - `DELETE /api/tournaments/:id`：存在报名记录时同样禁止删除。
+
+## 6. 迭代三：人数达标解锁奖励的分级激励（2026-12-30 确认）
+
+| 项 | 确认结果 |
+| --- | --- |
+| 口径 | 按有效报名人数（去重 active 报名）分级解锁；达到门槛的档位全部生效且奖励**累进叠加**，在发奖时叠加到每位获奖者 |
+| 配置 | 超管在新建/编辑赛事中配置最多 8 档：达标人数（1～10000，升序不重复）、档位名、额外积分/星币/经验/其他奖励、说明；提供 8/16/32 人推荐档位；空数组表示不启用，存量赛事不受影响 |
+| 展示 | 赛事清单卡片展示已解锁档位、当前累进加成与下一档差额进度；发奖弹窗展示解锁状态与每位玩家实发预览；我的激励与发放记录展示解锁档位及加成明细 |
+| 权威计算 | `utils/tournamentMilestones.js` 提供 `parseMilestoneTiers`、`computeMilestoneUnlock`；`/grant` 在事务内按当前报名人数重新计算并叠加到 `points/coins/exp/otherReward`，同时写入 `milestoneLabels`、`milestoneBonus` 与通知文案，避免前端预览与实发不一致 |
+| 兼容与风险 | 修改档位不追溯已发放记录；取消报名导致人数回落仅影响后续发放；单次数值上限与 `dedupeKey` 幂等不变 |
+
+### 字段与响应
+- `Tournament.milestoneTiers[]`：`{ minParticipants, label, description, points, coins, exp, otherReward }`；
+- `TournamentReward`：`milestoneLabels: string[]`、`milestoneBonus: { points, coins, exp, otherReward }`；`points/coins/exp` 为含加成后的实发总额；
+- `GET /api/tournaments` 每项附 `milestones`：`{ participantCount, tiers[{...,unlocked,remaining}], unlockedLabels, unlockedCount, nextTier, bonus }`；
+- `POST /api/tournaments/:id/grant` 响应附 `participantCount`、`milestoneLabels`、`milestoneBonus`。

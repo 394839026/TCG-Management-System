@@ -55,11 +55,22 @@ const tournamentRewardSchema = new mongoose.Schema({
     default: 0,
     min: 0,
   },
-  // 其他奖励（道具 / 卡包 / 称号 / 实物等文案记录）
+  // 其他奖励（道具 / 卡包 / 称号 / 实物等文案记录；含人数达标解锁的额外文案）
   otherReward: {
     type: String,
     default: '',
-    maxlength: 300,
+    maxlength: 600,
+  },
+  // 本次发放时已解锁的人数达标档位与累进加成明细（points/coins/exp 为含加成后的实发总额）
+  milestoneLabels: {
+    type: [String],
+    default: [],
+  },
+  milestoneBonus: {
+    points: { type: Number, default: 0, min: 0 },
+    coins: { type: Number, default: 0, min: 0 },
+    exp: { type: Number, default: 0, min: 0 },
+    otherReward: { type: String, default: '', maxlength: 600 },
   },
   note: {
     type: String,

@@ -159,3 +159,85 @@ test('手动导入参赛名单：输入归一化去重、去空白并限制单�
   const many = Array.from({ length: 260 }, (_, i) => `user${i}`);
   assert.equal(normalizeImportQueries(many).length, 200);
 });
+
+test('人数达标分级激励：赛事与发放模型约束', () => {
+  const t = new Tournament({
+    title: '春季杯',
+    milestoneTiers: [
+      { minParticipants: 8, label: '人气达标', points: 10, coins: 1, exp: 2, otherReward: '限定贴纸' },
+      { minParticipants: 16, label: '进阶人气', points: 20, coins: 2, exp: 5 },
+    ],
+  });
+  assert.equal(t.validateSync(), undefined);
+  assert.equal(t.milestoneTiers.length, 2);
+  assert.equal(t.milestoneTiers[0].minParticipants, 8);
+  assert.ok(new Tournament({ title: 'x', milestoneTiers: [{ minParticipants: 0, label: 'bad', points: 1 }] })
+    .validateSync().errors['milestoneTiers.0.minParticipants']);
+  assert.ok(new Tournament({ title: 'x', milestoneTiers: [{ minParticipants: 8, label: 'bad', points: -1 }] })
+    .validateSync().errors['milestoneTiers.0.points']);
+
+  const r = new TournamentReward({
+    tournament: tid, user: uid, batchId: 'b2', dedupeKey: 'b2:' + uid,
+    points: 230, coins: 23, exp: 55,
+    milestoneLabels: ['人气达标', '进阶人气'],
+    milestoneBonus: { points: 30, coins: 3, exp: 7, otherReward: '限定贴纸' },
+  });
+  assert.equal(r.validateSync(), undefined);
+  assert.deepEqual(r.milestoneLabels, ['人气达标', '进阶人气']);
+});
+
+test('人数达标分级激励：门槛校验、升序排序与非法输入拒绝', () => {
+  const { parseMilestoneTiers, MAX_TIERS } = require('../utils/tournamentMilestones');
+  assert.deepEqual(parseMilestoneTiers(undefined), []);
+  assert.deepEqual(parseMilestoneTiers([]), []);
+  const tiers = parseMilestoneTiers([
+    { minParticipants: 16, label: '进阶', points: 20 },
+    { minParticipants: 8, label: '达标', points: 10, coins: 1, otherReward: '贴纸' },
+  ]);
+  assert.deepEqual(tiers.map(x => x.minParticipants), [8, 16]);
+  assert.equal(tiers[0].otherReward, '贴纸');
+  assert.throws(() => parseMilestoneTiers('bad'), /必须为数组/);
+  assert.throws(() => parseMilestoneTiers([{ minParticipants: 0, label: 'x', points: 1 }]), /达标人数/);
+  assert.throws(() => parseMilestoneTiers([{ minParticipants: 8, label: '', points: 1 }]), /名称必填/);
+  assert.throws(() => parseMilestoneTiers([{ minParticipants: 8, label: 'x', points: 0, coins: 0, exp: 0 }]), /未填写任何解锁奖励/);
+  assert.throws(() => parseMilestoneTiers([
+    { minParticipants: 8, label: 'A', points: 1 },
+    { minParticipants: 8, label: 'B', points: 2 },
+  ]), /门槛不能重复/);
+  assert.throws(() => parseMilestoneTiers(Array.from({ length: MAX_TIERS + 1 }, (_, i) => ({
+    minParticipants: i + 1, label: `T${i}`, points: 1,
+  }))), /最多 8 档/);
+});
+
+test('人数达标分级激励：按报名人数累进叠加解锁与下一档进度', () => {
+  const { computeMilestoneUnlock, formatMilestoneBonusText } = require('../utils/tournamentMilestones');
+  const tiers = [
+    { minParticipants: 8, label: '一档', points: 10, coins: 1, exp: 2, otherReward: '贴纸' },
+    { minParticipants: 16, label: '二档', points: 20, coins: 2, exp: 5, otherReward: '卡包' },
+    { minParticipants: 32, label: '三档', points: 40, coins: 5, exp: 10 },
+  ];
+  const none = computeMilestoneUnlock(tiers, 5);
+  assert.equal(none.unlockedCount, 0);
+  assert.deepEqual(none.bonus, { points: 0, coins: 0, exp: 0, otherReward: '' });
+  assert.equal(none.nextTier.minParticipants, 8);
+  assert.equal(none.nextTier.remaining, 3);
+
+  const one = computeMilestoneUnlock(tiers, 10);
+  assert.deepEqual(one.unlockedLabels, ['一档']);
+  assert.equal(one.bonus.points, 10);
+  assert.equal(one.bonus.otherReward, '贴纸');
+  assert.equal(one.nextTier.label, '二档');
+
+  const two = computeMilestoneUnlock(tiers, 20);
+  assert.deepEqual(two.unlockedLabels, ['一档', '二档']);
+  assert.deepEqual(two.bonus, { points: 30, coins: 3, exp: 7, otherReward: '贴纸；卡包' });
+  assert.equal(two.nextTier.remaining, 12);
+  assert.equal(formatMilestoneBonusText(two.bonus), '积分 +30、星币 +3、经验 +7、贴纸；卡包');
+
+  const all = computeMilestoneUnlock(tiers, 40);
+  assert.equal(all.unlockedCount, 3);
+  assert.equal(all.bonus.points, 70);
+  assert.equal(all.bonus.exp, 17);
+  assert.equal(all.nextTier, null);
+  assert.equal(computeMilestoneUnlock([], 99).unlockedCount, 0);
+});

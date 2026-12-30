@@ -13,6 +13,11 @@ const {
   officialExactClauses,
   matchesOfficialExact,
 } = require('../utils/officialAccounts')
+const {
+  parseMilestoneTiers,
+  computeMilestoneUnlock,
+  formatMilestoneBonusText,
+} = require('../utils/tournamentMilestones')
 
 const router = express.Router()
 
@@ -280,6 +285,7 @@ router.get('/', protect, async (req, res) => {
       else if (full) reason = '报名名额已满'
       return {
         ...(t.toObject ? t.toObject() : t),
+        milestones: computeMilestoneUnlock(t.milestoneTiers, usedCount),
         stats: { ...(statsMap.get(key) || { count: 0, points: 0, coins: 0, exp: 0 }), registrationCount: usedCount },
         registration: {
           deadline,
@@ -317,8 +323,10 @@ router.post('/', protect, authorize('superadmin'), async (req, res) => {
       }
     }
     let registrationFields = {}
+    let milestoneTiers = []
     try {
       registrationFields = parseRegistrationFields(req.body)
+      milestoneTiers = parseMilestoneTiers(req.body.milestoneTiers)
     } catch (e) {
       return res.status(400).json({ success: false, message: e.message })
     }
@@ -328,6 +336,7 @@ router.post('/', protect, authorize('superadmin'), async (req, res) => {
       description: String(req.body.description || '').trim().slice(0, 1000),
       eventDate,
       ...registrationFields,
+      milestoneTiers,
       status: req.body.status === 'closed' ? 'closed' : 'active',
       createdBy: req.user._id,
     })
@@ -369,6 +378,9 @@ router.put('/:id', protect, authorize('superadmin'), async (req, res) => {
     }
     try {
       Object.assign(update, parseRegistrationFields(req.body))
+      if (req.body.milestoneTiers !== undefined) {
+        update.milestoneTiers = parseMilestoneTiers(req.body.milestoneTiers)
+      }
     } catch (e) {
       return res.status(400).json({ success: false, message: e.message })
     }
@@ -690,6 +702,17 @@ router.post('/:id/grant', protect, authorize('superadmin'), async (req, res) => 
         if (await TournamentReward.exists({ batchId }).session(session)) {
           return { status: 409, message: '该发放批次已提交，请勿重复发放' }
         }
+        const participantCount = await TournamentRegistration.countDocuments({
+          tournament: tournament._id,
+          status: 'active',
+        }).session(session)
+        // 由服务端按当前有效报名人数权威计算解锁档位，避免前端预览值与实发不一致
+        const unlock = computeMilestoneUnlock(tournament.milestoneTiers, participantCount)
+        const bonusText = formatMilestoneBonusText(unlock.bonus)
+        const milestoneNote = unlock.unlockedLabels.length
+          ? `；人数达标解锁「${unlock.unlockedLabels.join('、')}」加成：${bonusText}`
+          : ''
+
         const users = await User.find({ _id: { $in: normalized.map(i => i.userId) } })
           .select('username level exp')
           .session(session)
@@ -703,14 +726,26 @@ router.post('/:id/grant', protect, authorize('superadmin'), async (req, res) => 
         let totalCoins = 0
         let totalExp = 0
         for (const item of normalized) {
-          if (item.points > 0 || item.coins > 0) {
+          // points/coins/exp 为含人数达标加成后的实发总额，便于统计与通知口径一致
+          const finalPoints = item.points + unlock.bonus.points
+          const finalCoins = item.coins + unlock.bonus.coins
+          const finalExp = item.exp + unlock.bonus.exp
+          const finalOtherReward = [item.otherReward, unlock.bonus.otherReward].filter(Boolean).join('；').slice(0, 600)
+          const finalReward = {
+            ...item,
+            points: finalPoints,
+            coins: finalCoins,
+            exp: finalExp,
+            otherReward: finalOtherReward,
+          }
+          if (finalPoints > 0 || finalCoins > 0) {
             await User.findByIdAndUpdate(
               item.userId,
-              { $inc: { points: item.points, coins: item.coins } },
+              { $inc: { points: finalPoints, coins: finalCoins } },
               { session }
             )
           }
-          const expResult = await grantExpInSession(item.userId, item.exp, session)
+          const expResult = await grantExpInSession(item.userId, finalExp, session)
           const reward = (await TournamentReward.create([{
             tournament: tournament._id,
             user: item.userId,
@@ -718,10 +753,12 @@ router.post('/:id/grant', protect, authorize('superadmin'), async (req, res) => 
             dedupeKey: `${batchId}:${item.userId}`,
             tierLabel: item.tierLabel,
             rank: item.rank,
-            points: item.points,
-            coins: item.coins,
-            exp: item.exp,
-            otherReward: item.otherReward,
+            points: finalPoints,
+            coins: finalCoins,
+            exp: finalExp,
+            otherReward: finalOtherReward,
+            milestoneLabels: unlock.unlockedLabels,
+            milestoneBonus: unlock.bonus,
             note: item.note,
             grantedBy: req.user._id,
             grantedAt: now,
@@ -732,26 +769,31 @@ router.post('/:id/grant', protect, authorize('superadmin'), async (req, res) => 
             recipient: item.userId,
             type: 'tournament_reward',
             title: `赛事激励已发放：${tournament.title}`,
-            content: `「${tournament.title}」${item.tierLabel ? ` · ${item.tierLabel}` : ''}激励已到账：${formatRewardText(item)}${contentExtra}`,
+            content: `「${tournament.title}」${item.tierLabel ? ` · ${item.tierLabel}` : ''}激励已到账：${formatRewardText(finalReward)}${contentExtra}${milestoneNote}`,
             data: {
               source: 'tournament',
               tournamentId: tournament._id,
               rewardId: reward._id,
               batchId,
               tierLabel: item.tierLabel,
-              granted: { points: item.points, coins: item.coins, exp: item.exp, otherReward: item.otherReward },
+              granted: { points: finalPoints, coins: finalCoins, exp: finalExp, otherReward: finalOtherReward },
+              milestoneLabels: unlock.unlockedLabels,
+              milestoneBonus: unlock.bonus,
             },
           }], { session })
 
-          totalPoints += item.points
-          totalCoins += item.coins
-          totalExp += item.exp
+          totalPoints += finalPoints
+          totalCoins += finalCoins
+          totalExp += finalExp
         }
         return {
           status: 200,
-          message: `发放成功：${normalized.length} 位玩家，积分 +${totalPoints}、星币 +${totalCoins}、经验 +${totalExp}`,
+          message: `发放成功：${normalized.length} 位玩家，积分 +${totalPoints}、星币 +${totalCoins}、经验 +${totalExp}${unlock.unlockedLabels.length ? `；已叠加人数达标解锁档位：${unlock.unlockedLabels.join('、')}` : ''}`,
           count: normalized.length,
           totalPoints, totalCoins, totalExp,
+          participantCount,
+          milestoneLabels: unlock.unlockedLabels,
+          milestoneBonus: unlock.bonus,
         }
       })
     })
