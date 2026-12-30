@@ -1,6 +1,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
+import { readFileSync } from 'node:fs'
+
+const pkgVersion = JSON.parse(readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')).version
 
 /**
  * 生产构建按依赖域拆包：
@@ -47,6 +50,9 @@ function manualChunks(id: string): string | undefined {
 
 export default defineConfig(({ command }) => ({
   plugins: [react()],
+  define: {
+    __APP_VERSION__: JSON.stringify(pkgVersion),
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -70,7 +76,7 @@ export default defineConfig(({ command }) => ({
     },
   },
   build: {
-    target: 'es2020',
+    target: 'es2022',
     cssCodeSplit: true,
     sourcemap: false, // 生产不产出 sourcemap，减小产物体积并避免源码泄露
     rollupOptions: {

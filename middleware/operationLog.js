@@ -13,6 +13,8 @@ const EXCLUDED_PREFIXES = [
   '/api/events',
   '/api/image-proxy',
   '/api/activity', // 个人动态已有 ActivityLog 模型，避免重复记录
+  '/api/snapshot', // 流沙工作台防抖自动保存，高频写入不入审计日志
+  '/api/files', // 流沙笔记图片上传/读取，二进制流量不入审计日志
 ];
 
 const MODULE_LABELS = {

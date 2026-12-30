@@ -318,6 +318,13 @@ export function AccountCenterPage() {
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </Link>
                 <Link
+                  to="/sandglass"
+                  className="flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs text-slate-300 transition hover:border-purple-400/40 hover:text-purple-200"
+                >
+                  <span>星图工作台</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+                <Link
                   to="/app-download"
                   className="flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs text-slate-300 transition hover:border-cyan-400/40 hover:text-cyan-200"
                 >

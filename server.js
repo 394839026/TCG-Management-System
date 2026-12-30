@@ -60,6 +60,7 @@ require('./models/UserCollectionProgress');
 require('./models/InventoryViewRequest');
 require('./models/OperationLog');
 require('./models/Music');
+require('./models/Snapshot');
 const { Conversation: ConversationModel } = require('./models/Conversation');
 const chatService = require('./services/chatService');
 
@@ -115,6 +116,8 @@ app.use((req, res, next) => {
 app.use('/api/events', require('./routes/events'));
 // 对 JSON 等文本响应启用 gzip，显著降低卡牌库等大数据接口的传输体积
 app.use(compression());
+// 流沙工作台快照为整库 JSON，单独放宽请求体上限（其余接口仍保持 2mb）
+app.use('/api/snapshot', express.json({ limit: '20mb' }));
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 // 兜底：无请求体（尤其 DELETE 未带 Content-Type）时 req.body 可能为 undefined，
@@ -202,6 +205,9 @@ app.use('/api/recognition', require('./routes/recognition'));
 app.use('/api/avatars', require('./routes/avatar'));
 app.use('/api/feedback', require('./routes/feedback'));
 app.use('/api/operation-logs', require('./routes/operationLogs'));
+// 流沙工作台（官网业务模块：复用官网账号，仅登录即可用，不受星轨邀请码门禁限制）
+app.use('/api/snapshot', require('./routes/sandglassSnapshot'));
+app.use('/api/files', require('./routes/sandglassFiles'));
 
 // 根路由：前端由 Vite/Nginx 独立托管，后端只提供 API（public/index.html 不存在）
 app.get('/', (req, res) => {

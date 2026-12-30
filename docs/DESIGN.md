@@ -417,3 +417,34 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | v1.0 | 2026-12-29 | 初版：整合当前实现的总体设计（含权限口径、数据模型、反馈/识别优化/预定/赛事手动导入/备份/发布守卫等），原聊天系统设计归档为 `CHAT_DESIGN.md` |
+
+---
+
+## 14. 星图 · StarAtlas 工作台并入官网（2026-12-31）
+
+### 14.1 目标与决策
+- 将原独立项目「星图 · StarAtlas（网页版，原流沙 Sandglass）」整体并入公司官网，作为官网业务模块之一，入口 `/sandglass`。
+- **账号体系统一**：复用官网 `/api/auth/*`、JWT（`id` + `tokenVersion`）、`User` 模型与 `localStorage.token`；不再保留独立登录/注册页与独立 token 键。
+- **技术栈统一**：源码级移植至官网 React 18 + Vite 6 + Tailwind v3 工程；`react-pdf` 采用兼容 React 18 的 `10.0.1` + `pdfjs-dist@5.3.31`，补齐 `@tailwindcss/container-queries` 与 `spacing 8.5` 以兼容原 Tailwind v4 语法。
+- **访问口径**：登录即可用，不受星轨邀请码门禁限制（与「未激活星轨也可进入官网用户中心」一致）。
+
+### 14.2 后端合并
+| 文件 | 说明 |
+|---|---|
+| `models/Snapshot.js` | 工作台快照模型，`user` 引用现有 `User`，`unique(user, workspaceId)` |
+| `routes/sandglassSnapshot.js` | `GET/PUT /api/snapshot`、`GET /api/snapshot/workspaces`，复用 `protect` |
+| `routes/sandglassFiles.js` | `POST /api/files/upload`、`GET /api/files/:fileId`，复用官网 JWT，支持 `?token=` 查询参数供 Markdown 图片使用；`path.basename` + 文件名白名单防穿越，非图片强制下载 |
+| `middleware/auth.js` | `isStarOrbitAuthExempt` 放行 `/api/snapshot`、`/api/files`（仅登录门禁，不绕过 JWT 校验） |
+| `middleware/operationLog.js` | 排除高频快照自动保存与二进制文件流量，避免审计日志膨胀 |
+| `server.js` | `/api/snapshot` 单独放宽 JSON 上限至 20mb；挂载新路由并预加载 `Snapshot` |
+
+### 14.3 前端移植与样式隔离
+- 源码放在 `frontend/src/sandglass/`，由 `pages/SandglassPage.tsx` 懒加载；外层容器 `#sandglass-root`。
+- 原 `:root` / `html` / `body` / `[data-motif]` / `[data-theme]` 样式与 CSS 变量全部作用域化到 `#sandglass-root`，`document.documentElement.dataset.*` 改为写在同一容器上；弹窗 portal 与主题读取统一走 `utils/portalHost.ts` 的 `getSgRoot()`，避免污染官网全局样式。
+- `api/client.ts` 改写为复用 `localStorage.token`，不再提供独立注册/登录；401 回跳 `/business-login?next=/sandglass`。
+- `officialPaths.ts` 增加 `/sandglass`，保证官网侧 401 不回退星轨赛博登录页。
+
+### 14.4 验收口径
+- 未激活星轨用户登录后访问 `/api/snapshot` 与 `/api/files` 正常；星轨业务接口仍返回 `403 INVITE_REQUIRED`。
+- 官网首页、顶部导航与用户中心均可见工作台入口；入口与登录态共用，不出现二次登录。
+- 构建仍需通过 `safe-build.cjs` 的移动端路由守卫与基线校验，发布后守卫 exit=0。

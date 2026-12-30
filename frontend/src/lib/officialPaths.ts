@@ -4,6 +4,7 @@
 export const DEFAULT_LOGIN_RETURN_PATH = '/'
 export const BUSINESS_LOGIN_PATH = '/business-login'
 export const ACCOUNT_CENTER_PATH = '/account'
+export const WORKSPACE_PATH = '/sandglass'
 
 export const OFFICIAL_PATHS = [
   DEFAULT_LOGIN_RETURN_PATH,
@@ -11,6 +12,7 @@ export const OFFICIAL_PATHS = [
   BUSINESS_LOGIN_PATH,
   ACCOUNT_CENTER_PATH,
   '/app-download',
+  WORKSPACE_PATH,
 ] as const
 
 export function isOfficialPath(pathname?: string | null): boolean {

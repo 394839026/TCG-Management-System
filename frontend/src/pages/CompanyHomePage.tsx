@@ -6,6 +6,7 @@ import {
   Compass,
   FolderKanban,
   Gamepad2,
+  Hourglass,
   Handshake,
   Layers,
   Mic2,
@@ -153,6 +154,13 @@ export function CompanyHomePage() {
           </Link>
           <div className="flex items-center gap-2">
             <Link
+              to="/sandglass"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-purple-400/30 bg-purple-500/10 px-3 py-2 text-xs font-medium text-purple-200 transition hover:border-purple-300/60 hover:text-purple-100 sm:text-sm"
+            >
+              <Hourglass className="h-3.5 w-3.5" />
+              星图工作台
+            </Link>
+            <Link
               to="/app-download"
               className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-purple-400/40 hover:text-purple-200 sm:text-sm"
             >
@@ -274,6 +282,44 @@ export function CompanyHomePage() {
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 px-8 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:brightness-110"
                 >
                   进入星轨
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          {/* 星图 · StarAtlas 工作台入口 */}
+          <div className="relative mt-5 overflow-hidden rounded-2xl border border-purple-400/25 bg-gradient-to-br from-slate-900/90 via-slate-900/70 to-cyan-950/40 p-6 shadow-2xl shadow-purple-950/30 backdrop-blur-xl sm:p-8">
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-purple-400/60 to-transparent" />
+            <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+              <div className="max-w-2xl space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-purple-400/30 bg-purple-500/15">
+                    <Hourglass className="h-5 w-5 text-purple-300" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-lg font-bold text-white sm:text-xl">星图 · StarAtlas</h3>
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        运行中
+                      </span>
+                    </div>
+                    <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.18em] text-purple-400/70">
+                      STARATLAS · PROJECT WORKSPACE
+                    </p>
+                  </div>
+                </div>
+                <p className="text-sm leading-relaxed text-slate-300">
+                  面向长期项目推进的个人工作台：专注计时、阶段与交付、任务与甘特时间轴、复盘周报、笔记与到期事项。使用官网统一账号登录即可使用，无需二次注册。
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-col items-stretch gap-3 lg:items-end">
+                <Link
+                  to="/sandglass"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-purple-400/40 bg-purple-500/15 px-7 py-3 text-sm font-semibold text-purple-100 transition hover:border-purple-300 hover:bg-purple-500/25"
+                >
+                  进入星图工作台
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>

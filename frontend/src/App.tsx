@@ -34,6 +34,7 @@ function FeatureDisabledPage({ title }: { title: string }) {
 const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })))
 const BusinessLoginPage = lazy(() => import('./pages/BusinessLoginPage').then(m => ({ default: m.BusinessLoginPage })))
 const AccountCenterPage = lazy(() => import('./pages/AccountCenterPage').then(m => ({ default: m.AccountCenterPage })))
+const StarAtlasPage = lazy(() => import('./pages/StarAtlasPage').then(m => ({ default: m.StarAtlasPage })))
 const ActivatePage = lazy(() => import('./pages/ActivatePage').then(m => ({ default: m.ActivatePage })))
 
 // 高频页面复用同一组 loader：lazy 与登录后空闲预取共享 import，浏览器/模块图会自动去重
@@ -208,6 +209,7 @@ function App() {
             <Route path="/portal" element={<PortalPage />} />
             <Route path="/business-login" element={<BusinessLoginPage />} />
             <Route path="/account" element={<AccountCenterPage />} />
+            <Route path="/sandglass" element={<StarAtlasPage />} />
             <Route path="/app-download" element={<AppDownloadPage />} />
 
             {/* 认证路由 - 无需登录即可访问 */}

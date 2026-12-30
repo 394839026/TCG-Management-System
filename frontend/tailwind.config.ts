@@ -62,6 +62,10 @@ const config: Config = {
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
       },
+      // 合并进官网的星图工作台使用 Tailwind v4 风格的 8.5 档间距
+      spacing: {
+        "8.5": "2.125rem",
+      },
       keyframes: {
         "accordion-down": {
           from: { height: "0" },
@@ -88,7 +92,7 @@ const config: Config = {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [require("tailwindcss-animate"), require("@tailwindcss/container-queries")],
 }
 
 export default config

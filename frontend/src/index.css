@@ -3,6 +3,15 @@
 @tailwind utilities;
 
 @layer base {
+  /* 星图工作台焦点环（仅作用域内生效） */
+  #sandglass-root :is(button, input, select, textarea):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* 星图工作台字号偏好：仅作用域化生效，保持低于工具类 */
+  #sandglass-root[data-ui-size] :is(.font-mono-num, .num, .tabular-nums) { font-size: var(--ui-base); }
+
   :root {
     /* Lucian UX/UI 默认浅色令牌映射（精确 HSL 换算自 --ux-* 官方色值） */
     --background: 40 21.4% 94.5%;       /* --ux-page #F4F2EE */
@@ -206,6 +215,34 @@
 }
 
 /* Custom scrollbar */
+/* 星图工作台组件层（作用域化类名，不污染官网） */
+@layer components {
+  .sg-empty {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding-block: 10px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--ink-muted);
+  }
+  .sg-empty-icon {
+    flex-shrink: 0;
+    margin-top: 2.5px;
+    opacity: 0.75;
+  }
+  .sg-empty-center {
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding-block: 40px;
+    text-align: center;
+  }
+  .sg-empty-center .sg-empty-icon {
+    margin-top: 0;
+  }
+}
+
 @layer utilities {
   .scrollbar-thin::-webkit-scrollbar {
     width: 6px;
