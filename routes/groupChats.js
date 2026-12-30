@@ -41,6 +41,8 @@ function serializeGroupChat(conv, currentUserId, unreadCount) {
     : null;
   return {
     ...obj,
+    // 创建者用户被删除时 populate 结果为 null，兜底避免前端读取 username 崩溃
+    creator: obj.creator || { _id: null, username: '未知用户' },
     members,
     type: obj.groupType || 'custom',
     lastMessage,
@@ -560,3 +562,4 @@ router.put('/:id/read', protect, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.serializeGroupChat = serializeGroupChat;

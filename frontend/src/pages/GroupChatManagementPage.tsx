@@ -526,7 +526,7 @@ export function GroupChatManagementPage() {
                         {group.isPublic && <Badge variant="outline">公开</Badge>}
                       </div>
                       <div className="text-sm text-gray-500">
-                        创建者: {group.creator.username}
+                        创建者: {group.creator?.username || '未知用户'}
                       </div>
                       <div className="flex items-center justify-between text-sm text-gray-500 mt-2">
                         <div className="flex items-center gap-1">
@@ -627,15 +627,15 @@ export function GroupChatManagementPage() {
             <DialogTitle>成员管理 - {selectedGroup?.name}</DialogTitle>
           </DialogHeader>
           <div className="py-4 space-y-4">
-            {selectedGroup?.members.map((member) => (
-              <div key={member.user._id} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
+            {selectedGroup?.members.map((member, index) => (
+              <div key={member.user?._id || index} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-bold">
-                    {(member.user.username || 'U')[0]}
+                    {(member.user?.username || 'U')[0]}
                   </div>
                   <div>
                     <div className="font-medium flex items-center gap-2">
-                      {member.user.username}
+                      {member.user?.username || '未知用户'}
                       {getMemberRoleBadge(member.role)}
                       {member.muted && (
                         <Badge variant="destructive" className="flex items-center gap-1">
