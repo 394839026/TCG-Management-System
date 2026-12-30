@@ -2,10 +2,11 @@ import { useAuth } from '@/contexts/AuthContext'
 
 export const DEFAULT_ENTRY_PATH = '/dashboard'
 export const DEFAULT_LOGIN_RETURN_PATH = '/'
+export const BUSINESS_LOGIN_PATH = '/business-login'
 
 /**
  * 统一入口回跳目标白名单校验：仅允许站内相对路径，防止开放重定向。
- * 后续接入其他功能或网页时，可通过 /portal?next=/xxx 或 /login?next=/xxx 复用同一登录态。
+ * 后续接入其他功能或网页时，可通过 /portal?next=/xxx 或 /business-login?next=/xxx 复用同一登录态。
  */
 export function sanitizeNextPath(next?: string | null): string {
   if (!next || typeof next !== 'string') return DEFAULT_ENTRY_PATH
@@ -23,8 +24,14 @@ export function sanitizeNextPath(next?: string | null): string {
   return path
 }
 
+/** 星轨登录页（赛博风格）：进入星轨或激活页的登录入口 */
 export function getLoginUrl(next?: string | null): string {
   return `/login?next=${encodeURIComponent(sanitizeNextPath(next))}`
+}
+
+/** 官网通用业务登录页：面向官网各业务线的统一账号登录 / 注册 */
+export function getBusinessLoginUrl(returnTo?: string | null): string {
+  return `${BUSINESS_LOGIN_PATH}?next=${encodeURIComponent(sanitizeNextPath(returnTo))}`
 }
 
 /**
@@ -32,7 +39,7 @@ export function getLoginUrl(next?: string | null): string {
  * 登录与进入星轨是两个独立动作，同一登录态可供后续其他功能/网页复用。
  */
 export function getLoginOnlyUrl(returnTo?: string | null): string {
-  return getLoginUrl(returnTo || DEFAULT_LOGIN_RETURN_PATH)
+  return getBusinessLoginUrl(returnTo || DEFAULT_LOGIN_RETURN_PATH)
 }
 
 /**

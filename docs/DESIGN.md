@@ -305,13 +305,13 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 - `src/contexts/AuthContext.tsx`：登录态、用户信息、登出清理（token + 查询缓存）。
 - `src/mobile/`：独立 `/m` 移动入口（`VITE_MOBILE_UI=true` 时注册）；**手机/平板浏览器访问桌面 SPA 的响应式界面，不自动跳转 `/m`**（`VITE_MOBILE_AUTO_REDIRECT=false` 固定，构建守卫强制）。
 - `PageErrorBoundary`：分包加载失败（chunk 404）自动刷新恢复；同步发布保留旧 chunk 24h 降低触发概率。
-- **公司官网与统一入口**：`/` 为「星沉文化科技有限公司」官网首页，展示公司业务矩阵（集换式卡牌、合作游戏项目、独立游戏、虚拟主播、项目管理，以及已上线的星轨 · 智能管理中枢）；`/portal` 为统一入口、`/app-download` 为 APP 下载页。登录（`getLoginOnlyUrl`，登录后回跳来源页）与进入星轨（`entryDestination`，未登录先登录再回跳 `/dashboard`）是两个独立功能，共享同一 token 与 `sanitizeNextPath` 站内回跳白名单。
+- **公司官网与统一入口**：`/` 为「星沉文化科技有限公司」官网首页，展示公司业务矩阵（集换式卡牌、合作游戏项目、独立游戏、虚拟主播、项目管理，以及已上线的星轨 · 智能管理中枢）；`/portal` 为统一入口、`/business-login` 为官网通用业务登录页、`/app-download` 为 APP 下载页。登录（`getLoginOnlyUrl` → `/business-login?next=...`，登录后回跳来源页）与进入星轨（`entryDestination`，未登录先经 `/login` 登录再回跳 `/dashboard`）是两个独立功能，共享同一 token 与 `sanitizeNextPath` 站内回跳白名单。
 - **星轨邀请码门禁**：官网注册与登录均无需邀请码；注册时邀请码选填，填写即原子核销并直接解锁星轨。水位（`2026-12-30T17:30:00+08:00`）之前注册的存量用户及管理员/超管豁免，之后新注册且未填邀请码的用户在 `POST /api/auth/activate` 核销邀请码前无法访问星轨业务接口（`middleware/auth.js` 的 `protect` 返回 `403 INVITE_REQUIRED`，`/api/auth/*` 与 `/api/health` 放行）；前端 `ProtectedRoute` 与 `lib/api.ts` 均引导至 `/activate?next=...`，登录/注册/`/auth/me` 响应携带 `starOrbitAccess` 供前端判定。
 
 ### 7.2 状态与交互
 
 - React Query 管理服务端状态（`staleTime` 30s~5min 按场景）；写操作后精准 `invalidateQueries`；切换账号时取消并清空缓存避免串号。
-- UI 设计语言：Lucian UX/UI 体系（Tailwind 变量主题、弹性 Switch、统一 Dialog/Button 等）；**登录页保留赛博渐变风格**（用户确认）；移动端有独立适配与底部导航，但手机浏览器默认走桌面响应式页。
+- UI 设计语言：Lucian UX/UI 体系（Tailwind 变量主题、弹性 Switch、统一 Dialog/Button 等）；**星轨登录页 `/login` 保留赛博渐变风格**（用户确认），**官网通用业务登录页 `/business-login` 沿用官网深空星轨视觉体系**；移动端有独立适配与底部导航，但手机浏览器默认走桌面响应式页。
 - 通知红点、侧边栏路由派生激活态（`activeTab = isAdmin && isOnAdminPage ? 1 : 0`，避免在管理页签切换时回跳用户视角）。
 - 管理端权限页签（`/analytics`、`/feedback-management`、`/inventory-data-management` 等）通过守卫组件与侧边栏 `isAdmin` 渲染。
 
@@ -325,6 +325,7 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 - 授权：路由级 `authorize` + 资源级归属/角色校验；高敏管理接口（清空库存、识别入库、反馈管理、赛事/预定/发奖/权限）权限收敛并在前后端双重校验。
 - 注入与滥用：`noSqlInject` 拦截操作符键与原型污染；正则查询统一 `escapeRegex`；JSON body ≤2MB；上传 ≤8MB 且限制 MIME；反馈与识别限流。
 - 响应头与浏览器策略：`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy: camera=(self), microphone=(), geolocation=()`（外接摄像头需同源放行）；CORS 明确白名单；`x-powered-by` 关闭。
+- **Nginx SPA 回退与 CDN 回源锁**：`tcg-cdn-guard.conf` 只能在 server 级 include；若在 `location /` 内含 `if` 指令，会破坏 `try_files $uri $uri/ /index.html` 的 content handler，使 `/portal`、`/business-login` 等 SPA 深链返回 404。回源锁内对 `/api/` 与 `/.well-known/acme-challenge/` 显式放行。
 - 敏感信息：密钥只放 `.env`（不入库、不入日志、不在文档中记录）；错误响应返回通用文案，不泄露堆栈。
 - 数据校验：字段白名单（`filterSensitiveFields` + `*_ALLOWED` 常量）、模型 maxlength/enum 约束、参数化查询。
 
