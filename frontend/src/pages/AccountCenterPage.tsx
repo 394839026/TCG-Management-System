@@ -307,6 +307,25 @@ export function AccountCenterPage() {
               </Link>
             </section>
 
+            {/* 星图工作台默认对所有登录用户开放，无需星轨邀请码或单独开通 */}
+            <section className="rounded-2xl border border-purple-400/20 bg-gradient-to-br from-slate-900/90 to-purple-950/25 p-6 backdrop-blur-xl">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-white">星图访问状态</h2>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] text-emerald-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  已开通
+                </span>
+              </div>
+              <Link
+                to="/sandglass"
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:brightness-110"
+              >
+                <Monitor className="h-4 w-4" />
+                进入星图工作台
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </section>
+
             <section className="rounded-2xl border border-white/10 bg-slate-900/70 p-6 backdrop-blur-xl">
               <h2 className="text-sm font-semibold text-white">官网快捷入口</h2>
               <div className="mt-4 space-y-2">
@@ -315,13 +334,6 @@ export function AccountCenterPage() {
                   className="flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs text-slate-300 transition hover:border-cyan-400/40 hover:text-cyan-200"
                 >
                   <span>统一入口</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </Link>
-                <Link
-                  to="/sandglass"
-                  className="flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs text-slate-300 transition hover:border-purple-400/40 hover:text-purple-200"
-                >
-                  <span>星图工作台</span>
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </Link>
                 <Link
