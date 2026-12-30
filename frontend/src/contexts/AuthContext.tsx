@@ -165,6 +165,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = () => {
     // 递增代次，令所有在途的 initAuth / getProfile 回调失效
     authEpochRef.current += 1
+    // 异步上报登出事件供后台操作日志留痕；不阻塞本地凭据清理
+    if (token) {
+      void fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {})
+    }
     // 同步清除内存 token、中止所有在途 axios 请求与持久化凭据，
     // 再取消/清空 React Query 缓存，避免任何旧 token 请求继续发往后端
     authService.logout()

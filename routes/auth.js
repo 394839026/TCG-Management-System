@@ -266,6 +266,12 @@ router.post('/login', authIpLimiter, authLimiter, [
   }
 });
 
+// @route   POST /api/auth/logout
+// @desc    登出上报：供后端操作日志留痕，前端本地凭据由 authService.logout 同步清除
+router.post('/logout', protect, (req, res) => {
+  res.json({ success: true, message: '已退出登录' });
+});
+
 // @route   GET /api/auth/me
 // @desc    获取当前用户信息
 // @access  Private

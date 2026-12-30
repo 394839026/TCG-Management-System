@@ -8,6 +8,7 @@ const connectDB = require('./config/db');
 const { requireFeature } = require('./config/features');
 const { rateLimit, gachaLimiter } = require('./middleware/concurrencyControl');
 const { noSqlInject } = require('./middleware/noSqlInject');
+const { operationLogMiddleware } = require('./middleware/operationLog');
 const { tryWithLock } = require('./services/sharedState');
 const { closeAllClients } = require('./utils/eventBus');
 
@@ -57,6 +58,7 @@ require('./models/SveGachaCard');
 require('./models/SveGachaSave');
 require('./models/UserCollectionProgress');
 require('./models/InventoryViewRequest');
+require('./models/OperationLog');
 require('./models/Music');
 const { Conversation: ConversationModel } = require('./models/Conversation');
 const chatService = require('./services/chatService');
@@ -123,6 +125,8 @@ app.use((req, res, next) => {
 });
 // 统一拒绝 MongoDB 操作符键与原型污染键，防止 NoSQL 注入进入业务路由
 app.use(noSqlInject);
+// 用户操作日志自动采集：在响应完成后异步落库，不阻塞业务响应
+app.use(operationLogMiddleware);
 
 // 健康检查：探活 + 依赖连通性。DB 断开时返回 503，避免负载均衡把失能实例判为健康。
 app.get('/api/health', (req, res) => {
@@ -197,6 +201,7 @@ app.use('/api/image-proxy', require('./routes/imageProxy'));
 app.use('/api/recognition', require('./routes/recognition'));
 app.use('/api/avatars', require('./routes/avatar'));
 app.use('/api/feedback', require('./routes/feedback'));
+app.use('/api/operation-logs', require('./routes/operationLogs'));
 
 // 根路由：前端由 Vite/Nginx 独立托管，后端只提供 API（public/index.html 不存在）
 app.get('/', (req, res) => {

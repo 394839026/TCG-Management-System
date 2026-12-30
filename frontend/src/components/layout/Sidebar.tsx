@@ -111,6 +111,7 @@ const adminNavigation = [
   { name: '抽卡概率管理', href: '/gacha-probability', icon: SettingsIcon },
   { name: '音乐管理', href: '/music-management', icon: Music },
   { name: '反馈管理', href: '/feedback-management', icon: Flag },
+  { name: '操作日志', href: '/operation-logs', icon: ScrollText },
 ]
 
 const superadminNavigation = [
@@ -186,7 +187,8 @@ export function Sidebar({ className, collapsed = false, onToggle }: SidebarProps
     '/inventory-data-management',
     '/gacha-probability',
     '/music-management',
-    '/feedback-management'
+    '/feedback-management',
+    '/operation-logs'
   ].some(path => location.pathname.startsWith(path))
 
   // 由当前路由派生左侧页签（0: 用户页, 1: 管理页），避免刷新/重挂载/路径切换后高亮漂移

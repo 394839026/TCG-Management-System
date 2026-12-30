@@ -84,6 +84,7 @@ const MusicManagementPage = lazy(() => import('./pages/MusicManagementPage').the
 const BackpackPage = lazy(() => import('./pages/BackpackPage').then(m => ({ default: m.BackpackPage })))
 const FeedbackPage = lazy(() => import('./pages/FeedbackPage').then(m => ({ default: m.FeedbackPage })))
 const FeedbackManagementPage = lazy(() => import('./pages/FeedbackManagementPage').then(m => ({ default: m.FeedbackManagementPage })))
+const OperationLogsPage = lazy(() => import('./pages/OperationLogsPage').then(m => ({ default: m.OperationLogsPage })))
 
 
 // 登录后利用浏览器空闲时间预取高频页面 chunk，缩短首次跳转的白屏时间。
@@ -291,6 +292,15 @@ function App() {
                 element={
                   <AnalyticsProtectedRoute>
                     <FeedbackManagementPage />
+                  </AnalyticsProtectedRoute>
+                }
+              />
+              {/* 操作日志页面 - 管理员专属 */}
+              <Route
+                path="operation-logs"
+                element={
+                  <AnalyticsProtectedRoute>
+                    <OperationLogsPage />
                   </AnalyticsProtectedRoute>
                 }
               />

@@ -3405,3 +3405,70 @@ export const feedbackService = {
     return response.data as { success: boolean; message: string }
   },
 }
+
+export type OperationLogCategory = 'auth' | 'write' | 'admin' | 'security'
+export type OperationLogMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
+export interface OperationLogItem {
+  id: string
+  user: string | null
+  username: string
+  userRole: string
+  method: OperationLogMethod
+  path: string
+  module: string
+  action: string
+  category: OperationLogCategory
+  statusCode: number
+  success: boolean
+  durationMs: number
+  ip: string
+  userAgent: string
+  requestSummary: Record<string, unknown> | null
+  errorMessage: string
+  createdAt: string
+}
+
+export interface OperationLogStats {
+  todayTotal: number
+  todayFailed: number
+  todayActiveUsers: number
+  trend: { date: string; total: number; failed: number }[]
+  topModules: { module: string; count: number }[]
+}
+
+export interface OperationLogQuery {
+  page?: number
+  limit?: number
+  userId?: string
+  module?: string
+  category?: OperationLogCategory | ''
+  success?: 'true' | 'false' | ''
+  method?: OperationLogMethod | ''
+  from?: string
+  to?: string
+  keyword?: string
+}
+
+export const operationLogService = {
+  getList: async (params?: OperationLogQuery) => {
+    const response = await apiClient.get('/operation-logs', { params })
+    return response.data as {
+      success: boolean
+      data: OperationLogItem[]
+      pagination: { page: number; limit: number; total: number; totalPages: number }
+    }
+  },
+  getStats: async () => {
+    const response = await apiClient.get('/operation-logs/stats')
+    return response.data as { success: boolean; data: OperationLogStats }
+  },
+  getMine: async (params?: OperationLogQuery) => {
+    const response = await apiClient.get('/operation-logs/mine', { params })
+    return response.data as {
+      success: boolean
+      data: OperationLogItem[]
+      pagination: { page: number; limit: number; total: number; totalPages: number }
+    }
+  },
+}

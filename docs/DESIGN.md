@@ -343,6 +343,7 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 - **数据库备份**：`/usr/local/bin/tcg-mongo-backup` 每日 03:30：`mongodump --archive --gzip` → 临时文件 → 体积检查 → `mongorestore --dryRun` 校验 → 原子改名；保留 30 天且至少 1 份；`flock` 防并发、可用磁盘 <2GB 中止、`nice` 降优先级；当前备份约 7MB。恢复步骤见 `docs/DB_BACKUP.md`。
 - **优雅关闭**：进程退出前调用 `eventBus.closeAllClients()` 结束 SSE 长连接，`server.close()` 快速退出；Mongo 断连自动重连（`/api/health` 返回 503 反映状态）。
 - **日志**：PM2 out/error 分文件；请求日志仅 `DEBUG=true` 时开启；备份日志 `/var/log/tcg/backup.log`；守卫日志 `frontend/.release-guard.log`。
+- **用户操作日志（审计）**：`models/OperationLog.js` 只追加存储于 MongoDB `operationlogs`；`middleware/operationLog.js` 在全局入口固定原始路径，于响应完成后异步落库，自动覆盖全部 `/api` 写操作、登录/注册/登出以及 401/403/5xx 异常访问，记录用户、角色、模块、动作、结果、耗时、IP、User-Agent 与脱敏后的请求摘要（密码/令牌/兑换码/图片数据一律不入库）；写入失败仅告警不影响业务响应。查询接口 `/api/operation-logs`（管理员分页筛选）、`/api/operation-logs/stats`（概览与 7 天趋势）、`/api/operation-logs/mine`（本人日志）均为只读，后台入口为管理页签「操作日志」。
 
 ---
 
