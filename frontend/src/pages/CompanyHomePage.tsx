@@ -10,7 +10,6 @@ import {
   Layers,
   Mic2,
   Orbit,
-  ShieldCheck,
   Sparkles,
   Store,
   Swords,
@@ -274,16 +273,6 @@ export function CompanyHomePage() {
                   进入星轨
                   <ArrowRight className="h-4 w-4" />
                 </Link>
-                <Link
-                  to={isAuthenticated ? '/settings' : loginDestination}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-300 transition hover:border-cyan-400/40 hover:text-cyan-200"
-                >
-                  {isAuthenticated ? '账号中心' : '仅登录（留在官网）'}
-                </Link>
-                <div className="flex items-center justify-center gap-1.5 font-mono text-[11px] text-slate-500 lg:justify-end">
-                  <ShieldCheck className="h-3.5 w-3.5 text-cyan-400/60" />
-                  登录与进入星轨相互独立 · 进入星轨需邀请码
-                </div>
               </div>
             </div>
           </div>

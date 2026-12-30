@@ -188,7 +188,7 @@ export function PortalPage() {
 
         <div className="mt-10 flex items-center justify-center gap-1.5 font-mono text-[11px] text-slate-500">
           <ShieldCheck className="h-3.5 w-3.5 text-cyan-400/60" />
-          官网注册无需邀请码 · 进入星轨需填写邀请码 · 共享同一账号体系
+          统一账号体系 · 一次登录多业务复用
         </div>
       </main>
 
