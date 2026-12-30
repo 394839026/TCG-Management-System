@@ -96,6 +96,13 @@ router.get('/', protect, async (req, res) => {
   }
 });
 
+// @route   GET /api/group-chats/level-config
+// @desc    获取群聊等级配置（必须定义在 /:id 之前，避免被动态路由鉴权拦截）
+// @access  Public
+router.get('/level-config', async (req, res) => {
+  res.json({ success: true, data: GROUP_LEVEL_CONFIG });
+});
+
 // @route   GET /api/group-chats/all
 // @desc    获取所有群聊（管理员）
 // @access  Private, Admin only
@@ -184,6 +191,19 @@ router.get('/:id', protect, async (req, res, next) => {
     res.json({ success: true, data: serializeGroupChat(groupChat, req.user._id, unread) });
   } catch (error) {
     console.error('获取群聊详情错误:', error);
+    res.status(500).json({ message: '服务器错误' });
+  }
+});
+
+// @route   PUT /api/group-chats/read-all
+// @desc    标记所有群聊消息为已读（bulkWrite，避免 N+1；必须定义在 /:id 之前）
+// @access  Private
+router.put('/read-all', protect, async (req, res) => {
+  try {
+    await chatService.markAllRead(req.user._id);
+    res.json({ success: true, message: '所有群聊消息已标记为已读' });
+  } catch (error) {
+    console.error('标记所有群聊消息已读错误:', error);
     res.status(500).json({ message: '服务器错误' });
   }
 });
@@ -517,26 +537,6 @@ router.get('/:id/messages', protect, async (req, res) => {
     });
   } catch (error) {
     console.error('获取群聊消息错误:', error);
-    res.status(500).json({ message: '服务器错误' });
-  }
-});
-
-// @route   GET /api/group-chats/level-config
-// @desc    获取群聊等级配置
-// @access  Public
-router.get('/level-config', async (req, res) => {
-  res.json({ success: true, data: GROUP_LEVEL_CONFIG });
-});
-
-// @route   PUT /api/group-chats/read-all
-// @desc    标记所有群聊消息为已读（bulkWrite，避免 N+1）
-// @access  Private
-router.put('/read-all', protect, async (req, res) => {
-  try {
-    await chatService.markAllRead(req.user._id);
-    res.json({ success: true, message: '所有群聊消息已标记为已读' });
-  } catch (error) {
-    console.error('标记所有群聊消息已读错误:', error);
     res.status(500).json({ message: '服务器错误' });
   }
 });
