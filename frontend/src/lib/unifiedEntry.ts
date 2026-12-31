@@ -6,9 +6,10 @@ import {
   getOfficialLoginUrl,
   isOfficialPath,
   OFFICIAL_PATHS,
+  WORKSPACE_PATH,
 } from './officialPaths'
 
-export { ACCOUNT_CENTER_PATH, BUSINESS_LOGIN_PATH, DEFAULT_LOGIN_RETURN_PATH, getOfficialLoginUrl, isOfficialPath, OFFICIAL_PATHS }
+export { ACCOUNT_CENTER_PATH, BUSINESS_LOGIN_PATH, DEFAULT_LOGIN_RETURN_PATH, getOfficialLoginUrl, isOfficialPath, OFFICIAL_PATHS, WORKSPACE_PATH }
 
 export const DEFAULT_ENTRY_PATH = '/dashboard'
 

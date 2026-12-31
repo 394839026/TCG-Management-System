@@ -17,7 +17,7 @@ import {
   Trophy,
   Users,
 } from 'lucide-react'
-import { ACCOUNT_CENTER_PATH, useUnifiedEntry } from '@/lib/unifiedEntry'
+import { ACCOUNT_CENTER_PATH, useUnifiedEntry, WORKSPACE_PATH } from '@/lib/unifiedEntry'
 
 const COMPANY_NAME = '星沉文化科技有限公司'
 const PRODUCT_NAME = '星轨 · Starlane'
@@ -154,7 +154,7 @@ export function CompanyHomePage() {
           </Link>
           <div className="flex items-center gap-2">
             <Link
-              to="/sandglass"
+              to={WORKSPACE_PATH}
               className="inline-flex items-center gap-1.5 rounded-lg border border-purple-400/30 bg-purple-500/10 px-3 py-2 text-xs font-medium text-purple-200 transition hover:border-purple-300/60 hover:text-purple-100 sm:text-sm"
             >
               <Hourglass className="h-3.5 w-3.5" />
@@ -316,7 +316,7 @@ export function CompanyHomePage() {
               </div>
               <div className="flex shrink-0 flex-col items-stretch gap-3 lg:items-end">
                 <Link
-                  to="/sandglass"
+                  to={WORKSPACE_PATH}
                   className="inline-flex items-center justify-center gap-2 rounded-xl border border-purple-400/40 bg-purple-500/15 px-7 py-3.5 text-sm font-semibold text-purple-100 transition hover:border-purple-300 hover:bg-purple-500/25"
                 >
                   进入星图工作台

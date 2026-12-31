@@ -12,6 +12,7 @@ import { ResponsiveProvider } from './components/layout/ResponsiveLayout'
 import { RouteFallback } from './components/common/RouteFallback'
 import { PageErrorBoundary } from './components/common/PageErrorBoundary'
 import { featureFlags } from './config/features'
+import { WORKSPACE_PATH } from './lib/officialPaths'
 import { MobileEntry, MOBILE_UI_ENABLED } from './mobile/MobileEntry'
 import { mobileRouteElements } from './mobile/mobileRoutes'
 import { CompanyHomePage } from './pages/CompanyHomePage'
@@ -209,7 +210,7 @@ function App() {
             <Route path="/portal" element={<PortalPage />} />
             <Route path="/business-login" element={<BusinessLoginPage />} />
             <Route path="/account" element={<AccountCenterPage />} />
-            <Route path="/sandglass" element={<StarAtlasPage />} />
+            <Route path={WORKSPACE_PATH} element={<StarAtlasPage />} />
             <Route path="/app-download" element={<AppDownloadPage />} />
 
             {/* 认证路由 - 无需登录即可访问 */}

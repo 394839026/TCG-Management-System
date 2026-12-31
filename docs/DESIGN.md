@@ -423,7 +423,7 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 ## 14. 星图 · StarAtlas 工作台并入官网（2026-12-31）
 
 ### 14.1 目标与决策
-- 将原独立项目「星图 · StarAtlas（网页版，原流沙 Sandglass）」整体并入公司官网，作为官网业务模块之一，入口 `/sandglass`。
+- 将原独立项目「星图 · StarAtlas（网页版，原流沙 Sandglass）」整体并入公司官网，作为官网业务模块之一，入口 `/staratlas`。
 - **账号体系统一**：复用官网 `/api/auth/*`、JWT（`id` + `tokenVersion`）、`User` 模型与 `localStorage.token`；不再保留独立登录/注册页与独立 token 键。
 - **技术栈统一**：源码级移植至官网 React 18 + Vite 6 + Tailwind v3 工程；`react-pdf` 采用兼容 React 18 的 `10.0.1` + `pdfjs-dist@5.3.31`，补齐 `@tailwindcss/container-queries` 与 `spacing 8.5` 以兼容原 Tailwind v4 语法。
 - **访问口径**：登录即可用，不受星轨邀请码门禁限制（与「未激活星轨也可进入官网用户中心」一致）。
@@ -432,17 +432,17 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 | 文件 | 说明 |
 |---|---|
 | `models/Snapshot.js` | 工作台快照模型，`user` 引用现有 `User`，`unique(user, workspaceId)` |
-| `routes/sandglassSnapshot.js` | `GET/PUT /api/snapshot`、`GET /api/snapshot/workspaces`，复用 `protect` |
-| `routes/sandglassFiles.js` | `POST /api/files/upload`、`GET /api/files/:fileId`，复用官网 JWT，支持 `?token=` 查询参数供 Markdown 图片使用；`path.basename` + 文件名白名单防穿越，非图片强制下载 |
+| `routes/staratlasSnapshot.js` | `GET/PUT /api/snapshot`、`GET /api/snapshot/workspaces`，复用 `protect` |
+| `routes/staratlasFiles.js` | `POST /api/files/upload`、`GET /api/files/:fileId`，复用官网 JWT，支持 `?token=` 查询参数供 Markdown 图片使用；`path.basename` + 文件名白名单防穿越，非图片强制下载 |
 | `middleware/auth.js` | `isStarOrbitAuthExempt` 放行 `/api/snapshot`、`/api/files`（仅登录门禁，不绕过 JWT 校验） |
 | `middleware/operationLog.js` | 排除高频快照自动保存与二进制文件流量，避免审计日志膨胀 |
 | `server.js` | `/api/snapshot` 单独放宽 JSON 上限至 20mb；挂载新路由并预加载 `Snapshot` |
 
 ### 14.3 前端移植与样式隔离
-- 源码放在 `frontend/src/sandglass/`，由 `pages/StarAtlasPage.tsx` 懒加载；外层容器 `#sandglass-root`。
+- 源码放在 `frontend/src/staratlas/`，由 `pages/StarAtlasPage.tsx` 懒加载；外层容器 `#sandglass-root`。
 - 原 `:root` / `html` / `body` / `[data-motif]` / `[data-theme]` 样式与 CSS 变量全部作用域化到 `#sandglass-root`，`document.documentElement.dataset.*` 改为写在同一容器上；弹窗 portal 与主题读取统一走 `utils/portalHost.ts` 的 `getSgRoot()`，避免污染官网全局样式。
-- `api/client.ts` 改写为复用 `localStorage.token`，不再提供独立注册/登录；401 回跳 `/business-login?next=/sandglass`。
-- `officialPaths.ts` 增加 `/sandglass`，保证官网侧 401 不回退星轨赛博登录页。
+- `api/client.ts` 改写为复用 `localStorage.token`，不再提供独立注册/登录；401 回跳 `/business-login?next=/staratlas`。
+- `officialPaths.ts` 增加 `/staratlas`，保证官网侧 401 不回退星轨赛博登录页。
 
 ### 14.4 验收口径
 - 未激活星轨用户登录后访问 `/api/snapshot` 与 `/api/files` 正常；星轨业务接口仍返回 `403 INVITE_REQUIRED`。
@@ -450,10 +450,10 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 - 构建仍需通过 `safe-build.cjs` 的移动端路由守卫与基线校验，发布后守卫 exit=0。
 
 ### 14.5 上游同步、优化与安全加固（2026-12-31）
-- **上游同步**：源项目 `staratlas` 提交 `a26363e`（主题合并为「星图 + 潮汐」、删除松林与星轨/meridian 主题，重做星图视觉）已源码级同步到 `frontend/src/sandglass/`；保留 40 个官网适配文件与 5 个重叠文件的本地化适配（作用域化 CSS、portal 宿主、统一账号、React 18/TS 兼容），删除已废弃的 `ForestEngine.ts`。旧快照中的 `forest`/`meridian`/`ink` 主题由 `normalizeSnapshot` 自动迁移到默认主题。
+- **上游同步**：源项目 `staratlas` 提交 `a26363e`（主题合并为「星图 + 潮汐」、删除松林与星轨/meridian 主题，重做星图视觉）已源码级同步到 `frontend/src/staratlas/`；保留 40 个官网适配文件与 5 个重叠文件的本地化适配（作用域化 CSS、portal 宿主、统一账号、React 18/TS 兼容），删除已废弃的 `ForestEngine.ts`。旧快照中的 `forest`/`meridian`/`ink` 主题由 `normalizeSnapshot` 自动迁移到默认主题。
 - **跨账号数据隔离（关键修复）**：`data/repository.ts` 的 `BROWSER_STORAGE_KEY` 由全局单键改为按官网用户 ID 隔离（`starAtlas.snapshot.v3.<uid>`），启动时主动丢弃旧单键缓存；云端 `revision` 改为按用户 ID 的 Map 管理，避免切换账号后带错版本号或读到上一账号私有快照。
-- **文件接口安全**：`routes/sandglassFiles.js` 增加扩展名白名单与图片 MIME 一致性校验（拒绝 `.html`/`.svg`/脚本伪装）、按用户写入 `.owners` 归属并在读取时校验（越权返回 403）、拒绝含路径分隔符/`.` 段的参数、设置 `Cache-Control: private, no-store`、`Referrer-Policy: no-referrer` 与 `X-Content-Type-Options: nosniff`。
-- **快照接口安全**：`routes/sandglassSnapshot.js` 校验 `workspaceId`（`[a-zA-Z0-9_-]{1,64}`）、`revision` 非负整数，并限制序列化大小 12MB（低于 MongoDB 16MB 单文档上限，超限返回 413）。
+- **文件接口安全**：`routes/staratlasFiles.js` 增加扩展名白名单与图片 MIME 一致性校验（拒绝 `.html`/`.svg`/脚本伪装）、按用户写入 `.owners` 归属并在读取时校验（越权返回 403）、拒绝含路径分隔符/`.` 段的参数、设置 `Cache-Control: private, no-store`、`Referrer-Policy: no-referrer` 与 `X-Content-Type-Options: nosniff`。
+- **快照接口安全**：`routes/staratlasSnapshot.js` 校验 `workspaceId`（`[a-zA-Z0-9_-]{1,64}`）、`revision` 非负整数，并限制序列化大小 12MB（低于 MongoDB 16MB 单文档上限，超限返回 413）。
 - **官网样式隔离补强**：`hooks/useUpdateCheck.ts` 将 `inert` 作用域限定在 `#sandglass-root`；`styles/tokens.css` 暗色色板选择器同时兼容弹层内部 `[data-motif]`，避免音景弹层脱离主题。
 - **构建优化**：`vite.config.ts` 拆分 `vendor-sandglass-{motion,dnd,editor,markdown,date,tauri}` 独立缓存块；将 `repository.ts` 与 `persistence.ts` 中已静态引入的模块改为静态导入，消除 4 处动态/静态混用警告。`StarAtlasPage` 主 chunk 由 1,050 kB（gzip 353 kB）降至 660 kB（gzip 228 kB）。
 - **验证**：线上 18 项 API E2E 全部通过（未激活门禁、快照读写与 revision、非法工作区 400、超大快照 413、合法 PNG 上传、危险扩展名/伪造 MIME 400、路径穿越 404、跨账号附件 403、账号间快照隔离），测试账号与附件已清理；发布守卫 exit=0。

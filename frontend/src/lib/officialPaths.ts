@@ -4,7 +4,7 @@
 export const DEFAULT_LOGIN_RETURN_PATH = '/'
 export const BUSINESS_LOGIN_PATH = '/business-login'
 export const ACCOUNT_CENTER_PATH = '/account'
-export const WORKSPACE_PATH = '/sandglass'
+export const WORKSPACE_PATH = '/staratlas'
 
 export const OFFICIAL_PATHS = [
   DEFAULT_LOGIN_RETURN_PATH,

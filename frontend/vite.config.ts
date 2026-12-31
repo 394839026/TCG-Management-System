@@ -45,7 +45,7 @@ function manualChunks(id: string): string | undefined {
 
   if (p.includes('/node_modules/lucide-react/')) return 'vendor-icons'
 
-  // 星图工作台重依赖独立成块：降低 /sandglass 主 chunk 体积并让这些稳定依赖跨版本复用缓存
+  // 星图工作台重依赖独立成块：降低 /staratlas 主 chunk 体积并让这些稳定依赖跨版本复用缓存
   if (
     p.includes('/node_modules/framer-motion/') ||
     p.includes('/node_modules/motion-dom/') ||

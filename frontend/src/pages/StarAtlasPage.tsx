@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
-import { getOfficialLoginUrl } from '@/lib/officialPaths'
+import { getOfficialLoginUrl, WORKSPACE_PATH } from '@/lib/officialPaths'
 import { isDesktopRuntime } from '@/lib/desktopRuntime'
 import { mapOfficialUser, setUser } from '@/sandglass/api/client'
 import SandglassApp from '@/sandglass/App'
@@ -32,7 +32,7 @@ export function StarAtlasPage() {
   useEffect(() => {
     // 桌面端支持未登录离线使用；网页版仍要求登录
     if (!desktop && !isLoading && !isAuthenticated) {
-      window.location.replace(getOfficialLoginUrl('/sandglass'))
+      window.location.replace(getOfficialLoginUrl(WORKSPACE_PATH))
     }
   }, [desktop, isAuthenticated, isLoading])
 

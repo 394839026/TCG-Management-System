@@ -5,6 +5,7 @@
  */
 
 import { isDesktopRuntime, resolveApiBase } from '../../lib/desktopRuntime';
+import { WORKSPACE_PATH } from '../../lib/officialPaths';
 
 const TOKEN_KEY = 'token';
 const API_BASE = resolveApiBase();
@@ -83,7 +84,7 @@ function redirectToOfficialLogin(): void {
     window.dispatchEvent(new CustomEvent('staratlas:login-required'));
     return;
   }
-  window.location.assign(`/business-login?next=${encodeURIComponent('/sandglass')}`);
+  window.location.assign(`/business-login?next=${encodeURIComponent(WORKSPACE_PATH)}`);
 }
 
 /** 桌面端登录：复用官网 /api/auth/login，token 与用户资料写入同一 localStorage 键 */
