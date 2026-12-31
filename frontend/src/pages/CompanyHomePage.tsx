@@ -79,8 +79,8 @@ const BUSINESS_MODULES = [
     icon: FolderKanban,
     title: '项目管理',
     en: 'PROJECT OPERATIONS',
-    description: '面向多业务线并行的立项排期、进度跟踪、资源协调与交付管理，保障各项目高效推进。',
-    tags: ['立项排期', '进度跟踪', '交付管理'],
+    description: '面向多业务线并行的立项排期、进度跟踪、资源协调与交付管理，以「星图 · StarAtlas」承载专注计时、阶段与交付、任务甘特、复盘笔记、星穹文件地图及团队共享工作区，保障各项目高效推进。',
+    tags: ['立项排期', '进度跟踪', '交付管理', '星图 · StarAtlas', '星穹文件地图', '团队协作'],
     accent: 'emerald',
   },
 ] as const
@@ -390,6 +390,16 @@ export function CompanyHomePage() {
                         </span>
                       ))}
                     </div>
+                    {title === '项目管理' && (
+                      <Link
+                        to={WORKSPACE_PATH}
+                        className="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-purple-300 transition hover:text-purple-200"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        进入星图工作台
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    )}
                   </div>
                 )
               })}
