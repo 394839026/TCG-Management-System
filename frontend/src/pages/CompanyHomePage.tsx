@@ -318,7 +318,7 @@ export function CompanyHomePage() {
                   to={WORKSPACE_PATH}
                   className="inline-flex items-center justify-center gap-2 rounded-xl border border-purple-400/40 bg-purple-500/15 px-7 py-3.5 text-sm font-semibold text-purple-100 transition hover:border-purple-300 hover:bg-purple-500/25"
                 >
-                  进入星图工作台
+                  进入星图
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>
