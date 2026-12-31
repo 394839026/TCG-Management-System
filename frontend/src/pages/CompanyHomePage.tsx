@@ -3,16 +3,19 @@ import {
   ArrowRight,
   ArrowUpRight,
   Boxes,
+  CalendarRange,
   Compass,
   FolderKanban,
   Gamepad2,
   Handshake,
   Layers,
   Mic2,
+  NotebookPen,
   Orbit,
   Sparkles,
   Store,
   Swords,
+  Timer,
   Trophy,
   Users,
 } from 'lucide-react'
@@ -28,6 +31,15 @@ const CAPABILITIES = [
   { icon: Boxes, label: '预定接龙与待领取' },
   { icon: Trophy, label: '赛事清单与激励发放' },
   { icon: Swords, label: '对战工具与卡图识别' },
+]
+
+const STARATLAS_CAPABILITIES = [
+  { icon: Timer, label: '专注计时与屏幕时间' },
+  { icon: FolderKanban, label: '项目阶段与交付' },
+  { icon: CalendarRange, label: '任务与甘特时间轴' },
+  { icon: NotebookPen, label: '笔记与复盘周报' },
+  { icon: Orbit, label: '星穹文件地图' },
+  { icon: Users, label: '团队协作与共享' },
 ]
 
 const BUSINESS_MODULES = [
@@ -312,6 +324,17 @@ export function CompanyHomePage() {
                 <p className="text-sm leading-relaxed text-slate-300 sm:text-base">
                   面向长期项目推进的个人工作台：专注计时、阶段与交付、任务与甘特时间轴、复盘周报、笔记与到期事项。使用官网统一账号登录即可使用，无需二次注册。
                 </p>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  {STARATLAS_CAPABILITIES.map(({ icon: Icon, label }) => (
+                    <div
+                      key={label}
+                      className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5 text-xs text-slate-300"
+                    >
+                      <Icon className="h-4 w-4 shrink-0 text-purple-400/80" />
+                      <span>{label}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
               <div className="flex shrink-0 flex-col items-stretch gap-3 lg:items-end">
                 <Link
