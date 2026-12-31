@@ -32,6 +32,8 @@ import { useAuth } from '@/contexts/AuthContext'
 import { authService } from '@/services/auth'
 import { ACCOUNT_CENTER_PATH, DEFAULT_LOGIN_RETURN_PATH, sanitizeNextPath, useUnifiedEntry } from '@/lib/unifiedEntry'
 
+import { OfficialWhisper } from './OfficialWhisper'
+
 const COMPANY_NAME = '星沉'
 const PRODUCT_NAME = '星轨 · Starlane'
 
@@ -482,6 +484,7 @@ export function BusinessLoginPage() {
             统一账号体系 · 一次登录多业务复用
           </div>
         </div>
+        <OfficialWhisper />
       </footer>
     </div>
   )

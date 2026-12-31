@@ -18,6 +18,8 @@ import {
 } from 'lucide-react'
 import { ACCOUNT_CENTER_PATH, useUnifiedEntry, WORKSPACE_PATH } from '@/lib/unifiedEntry'
 
+import { OfficialWhisper } from './OfficialWhisper'
+
 const COMPANY_NAME = '星沉'
 const PRODUCT_NAME = '星轨 · Starlane'
 
@@ -382,6 +384,7 @@ export function CompanyHomePage() {
             {PRODUCT_NAME} 统一登录入口
           </Link>
         </div>
+        <OfficialWhisper />
       </footer>
     </div>
   )
