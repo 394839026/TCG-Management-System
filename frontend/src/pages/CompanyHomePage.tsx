@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import { ACCOUNT_CENTER_PATH, useUnifiedEntry, WORKSPACE_PATH } from '@/lib/unifiedEntry'
 
-const COMPANY_NAME = '星沉文化科技有限公司'
+const COMPANY_NAME = '星沉'
 const PRODUCT_NAME = '星轨 · Starlane'
 
 const CAPABILITIES = [
@@ -148,7 +148,7 @@ export function CompanyHomePage() {
             </div>
             <div className="leading-tight">
               <p className="text-sm font-semibold tracking-wide text-white sm:text-base">{COMPANY_NAME}</p>
-              <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-cyan-400/70">XINGCHEN CULTURE</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-cyan-400/70">XINGCHEN</p>
             </div>
           </Link>
           <div className="flex items-center gap-2">

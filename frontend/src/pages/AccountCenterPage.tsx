@@ -25,7 +25,7 @@ import { authService } from '@/services/auth'
 import { avatarService } from '@/services/api'
 import { getBusinessLoginUrl, useUnifiedEntry, WORKSPACE_PATH } from '@/lib/unifiedEntry'
 
-const COMPANY_NAME = '星沉文化科技有限公司'
+const COMPANY_NAME = '星沉'
 
 const ACCEPT_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
 const MAX_SIZE = 5 * 1024 * 1024
@@ -198,7 +198,7 @@ export function AccountCenterPage() {
             </div>
             <div className="leading-tight">
               <p className="text-sm font-semibold tracking-wide text-white sm:text-base">{COMPANY_NAME}</p>
-              <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-cyan-400/70">XINGCHEN CULTURE</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-cyan-400/70">XINGCHEN</p>
             </div>
           </Link>
           <div className="flex items-center gap-2">

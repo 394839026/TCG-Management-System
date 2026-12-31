@@ -32,7 +32,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { authService } from '@/services/auth'
 import { ACCOUNT_CENTER_PATH, DEFAULT_LOGIN_RETURN_PATH, sanitizeNextPath, useUnifiedEntry } from '@/lib/unifiedEntry'
 
-const COMPANY_NAME = '星沉文化科技有限公司'
+const COMPANY_NAME = '星沉'
 const PRODUCT_NAME = '星轨 · Starlane'
 
 const BUSINESS_TAGS = [
@@ -161,7 +161,7 @@ export function BusinessLoginPage() {
             </div>
             <div className="leading-tight">
               <p className="text-sm font-semibold tracking-wide text-white sm:text-base">{COMPANY_NAME}</p>
-              <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-cyan-400/70">XINGCHEN CULTURE</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-cyan-400/70">XINGCHEN</p>
             </div>
           </Link>
           <div className="flex items-center gap-2">
