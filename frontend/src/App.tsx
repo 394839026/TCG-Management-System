@@ -13,6 +13,7 @@ import { RouteFallback } from './components/common/RouteFallback'
 import { PageErrorBoundary } from './components/common/PageErrorBoundary'
 import { featureFlags } from './config/features'
 import { WORKSPACE_PATH } from './lib/officialPaths'
+import { isDesktopRuntime } from './lib/desktopRuntime'
 import { MobileEntry, MOBILE_UI_ENABLED } from './mobile/MobileEntry'
 import { mobileRouteElements } from './mobile/mobileRoutes'
 import { CompanyHomePage } from './pages/CompanyHomePage'
@@ -178,11 +179,14 @@ function RoutedErrorBoundary({ children }: { children: React.ReactNode }) {
   return <PageErrorBoundary resetKey={location.pathname}>{children}</PageErrorBoundary>
 }
 
-// 根路径分流：/ 展示公司官网首页，其余路径保持既有路由树不变
+// 根路径分流：网页版 / 展示公司官网首页；桌面端窗口默认加载 /，直接进入沉星工作台
 // React Router 7 中带子路由的 "/" 优先级高于独立 "/"，因此在路由树外层显式分流
 function RootPathGate({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation()
-  if (pathname === '/') return <CompanyHomePage />
+  if (pathname === '/') {
+    if (isDesktopRuntime()) return <Navigate to={WORKSPACE_PATH} replace />
+    return <CompanyHomePage />
+  }
   return <>{children}</>
 }
 
