@@ -245,7 +245,7 @@ export function CompanyHomePage() {
               </div>
               <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">业务布局与项目入口</h2>
             </div>
-            <p className="text-sm text-slate-400">星轨已上线运行，其他业务板块持续推进</p>
+            <p className="text-sm text-slate-400">星轨与星图已上线运行，其他业务板块持续推进</p>
           </div>
 
           <div className="relative overflow-hidden rounded-2xl border border-cyan-400/25 bg-gradient-to-br from-slate-900/90 via-slate-900/70 to-purple-950/40 p-6 shadow-2xl shadow-cyan-950/30 backdrop-blur-xl sm:p-8">
@@ -322,7 +322,7 @@ export function CompanyHomePage() {
                   </div>
                 </div>
                 <p className="text-sm leading-relaxed text-slate-300 sm:text-base">
-                  面向长期项目推进的个人工作台：专注计时、阶段与交付、任务与甘特时间轴、复盘周报、笔记与到期事项。使用官网统一账号登录即可使用，无需二次注册。
+                  面向个人与团队的项目工作台：专注计时、阶段与交付、任务与甘特时间轴、复盘笔记、星穹文件地图，以及成员邀请与共享工作区协作。官网统一账号登录即可使用，配套原生桌面端支持离线运行与登录数据同步。
                 </p>
                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   {STARATLAS_CAPABILITIES.map(({ icon: Icon, label }) => (
