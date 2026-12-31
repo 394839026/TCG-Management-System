@@ -6,11 +6,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
-import { Store, Plus, DollarSign, ShoppingCart, Search, MapPin, Users2, Edit, Trash2, Settings, Globe, Zap, BookOpen } from 'lucide-react'
+import { CalendarDays, Store, Plus, DollarSign, ShoppingCart, Search, MapPin, Users2, Edit, Trash2, Settings, Globe, Zap, BookOpen } from 'lucide-react'
 import { shopService, Shop, ShopType } from '@/services/api'
 import { AvatarDisplay } from '@/components/common/AvatarDisplay'
 import { ShopFormDialog } from '@/components/shops/ShopFormDialog'
 import { formatCurrency } from '@/lib/utils'
+import { formatShopSchedule } from '@/lib/shopHours'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
 
@@ -282,6 +283,12 @@ export function ShopsPage() {
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                       <Users2 className="w-4 h-4" />
                       <span>营业时间: {shop.businessHours.openTime} - {shop.businessHours.closeTime}</span>
+                    </div>
+                  )}
+                  {shop.type === 'physical' && formatShopSchedule(shop.businessHours?.workdays) && (
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <CalendarDays className="w-4 h-4" />
+                      <span>营业日: {formatShopSchedule(shop.businessHours?.workdays)}</span>
                     </div>
                   )}
                   

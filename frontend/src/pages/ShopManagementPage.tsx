@@ -21,6 +21,7 @@ import { formatCurrency } from '@/lib/utils'
 import { AvatarUploader } from '@/components/common/AvatarUploader'
 import { SigningManagementDialog } from '@/components/teams/SigningManagementDialog'
 import { SignTeamDialog } from '@/components/shops/SignTeamDialog'
+import { WeekdaySelector } from '@/components/shops/WeekdaySelector'
 import { ProxiedCardImage } from '@/components/ProxiedCardImage'
 import {
   getShopItemName,
@@ -2961,6 +2962,16 @@ export function ShopManagementPage() {
                     })}
                   />
                 </div>
+              </div>
+              <div className="mt-4 space-y-2">
+                <Label>营业日 / 休息日</Label>
+                <WeekdaySelector
+                  value={editShopForm.businessHours.workdays || []}
+                  onChange={workdays => setEditShopForm({
+                    ...editShopForm,
+                    businessHours: { ...editShopForm.businessHours, workdays }
+                  })}
+                />
               </div>
             </div>
           </div>

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Search, Store } from 'lucide-react'
 import { EmptyState, ErrorState, ListSkeleton, MButton, SubHeader } from '@/components/mobile'
 import { shopService, type Shop } from '@/services/api'
+import { formatShopSchedule } from '@/lib/shopHours'
 
 const TYPE_LABEL: Record<string, string> = { physical: '实体店', online: '线上店', both: '线上线下' }
 
@@ -46,6 +47,9 @@ export default function MobileShops() {
                     <p className="mt-1.5 text-m-2xs text-m-text3 tabular-nums">
                       {s.shelves?.length || 0} 货架 · {s.employees?.length || 0} 员工 · {hours?.openTime || '—'}-{hours?.closeTime || '—'}
                     </p>
+                    {formatShopSchedule(hours?.workdays) ? (
+                      <p className="mt-1 text-m-2xs text-m-text3">营业日：{formatShopSchedule(hours?.workdays)}</p>
+                    ) : null}
                   </div>
                 </div>
                 <div className="mt-3 flex gap-2">

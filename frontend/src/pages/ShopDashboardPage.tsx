@@ -8,6 +8,7 @@ import { ArrowLeft, TrendingUp, ShoppingCart, Package, Users, Calendar, BarChart
 import { toast } from 'sonner';
 import { shopService, Shop, ShopType } from '@/services/api';
 import { formatCurrency } from '@/lib/utils';
+import { formatShopSchedule } from '@/lib/shopHours';
 import { BarChart as ReBarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { useAuth } from '@/contexts/AuthContext';
 import { useState, useEffect, useMemo } from 'react';
@@ -344,9 +345,17 @@ export function ShopDashboardPage() {
             <CardTitle className="text-lg">营业时间</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="flex items-center gap-2">
-              <Users className="w-5 h-5" />
-              <span>{shop.businessHours.openTime} - {shop.businessHours.closeTime}</span>
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <Users className="w-5 h-5" />
+                <span>{shop.businessHours.openTime} - {shop.businessHours.closeTime}</span>
+              </div>
+              {formatShopSchedule(shop.businessHours.workdays) && (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Calendar className="w-4 h-4" />
+                  <span>营业日: {formatShopSchedule(shop.businessHours.workdays)}</span>
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>

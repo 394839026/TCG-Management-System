@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { shopService, Shop, ShopType } from '@/services/api'
 import { AvatarUploader } from '@/components/common/AvatarUploader'
+import { WeekdaySelector } from '@/components/shops/WeekdaySelector'
 import { toast } from 'sonner'
 
 const getShopTypeLabel = (type: ShopType) => {
@@ -421,6 +422,17 @@ export function ShopFormDialog({ open, onOpenChange, shop }: ShopFormDialogProps
                     placeholder="例如: 21:00"
                   />
                 </div>
+              </div>
+
+              <div className="space-y-2 pt-2">
+                <Label>营业日 / 休息日</Label>
+                <WeekdaySelector
+                  value={formData.businessHours.workdays}
+                  onChange={workdays => setFormData({
+                    ...formData,
+                    businessHours: { ...formData.businessHours, workdays }
+                  })}
+                />
               </div>
             </TabsContent>
           </Tabs>
