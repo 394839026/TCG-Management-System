@@ -58,6 +58,7 @@ import { useLocalPref } from './hooks/useLocalPref';
 import { ResizeHandle } from './components/ResizeHandle';
 import { GradeButton } from './components/Grade';
 import { clampWidth, isWidthIn, resolveSidebarDrag, type SidebarSize } from './utils/resizable';
+import { ROLE_LABEL } from './api/team';
 
 // 页面按需加载：状态栏弹窗窗口只需要 PopoverApp，不再下载整套工作台（看板拖拽、Markdown 等）
 const VIEW_LOADERS = {
@@ -70,6 +71,7 @@ const VIEW_LOADERS = {
   files: () => import('./views/FileMapView').then((m) => ({ default: m.FileMapView })),
   screen: () => import('./views/ScreenTimeView').then(m => ({ default: m.ScreenTimeView })),
   due: () => import('./views/DueView').then((m) => ({ default: m.DueView })),
+  team: () => import('./views/TeamView').then((m) => ({ default: m.TeamView })),
   settings: () => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })),
 } satisfies Record<NavView, () => Promise<{ default: React.ComponentType }>>;
 const TodayView = lazy(VIEW_LOADERS.today);
@@ -81,6 +83,7 @@ const NotesView = lazy(VIEW_LOADERS.notes);
 const FileMapView = lazy(VIEW_LOADERS.files);
 const ScreenTimeView = lazy(VIEW_LOADERS.screen);
 const DueView = lazy(VIEW_LOADERS.due);
+const TeamView = lazy(VIEW_LOADERS.team);
 const SettingsView = lazy(VIEW_LOADERS.settings);
 // 主窗口启动时，首页代码与本地数据并行加载，而不是等数据读完再去下载页面
 if (currentWindowLabel() === 'main') void VIEW_LOADERS.today();
@@ -149,6 +152,7 @@ export default function App() {
     dueItems,
     settings,
     view,
+    workspaceInfo,
     timer,
     toast,
     toastAction,
@@ -308,6 +312,13 @@ export default function App() {
     if (phase !== 'ready' || isPopoverWindow) return;
     void desktopBridge.setCloseToTray(closeToTray).catch(() => {});
   }, [closeToTray, isPopoverWindow, phase]);
+
+  // 官网登录回跳 / 邀请链接：?view=team 或 ?invite=CODE 直达团队页面
+  useEffect(() => {
+    if (isPopoverWindow) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'team' || params.has('invite')) setView('team');
+  }, [isPopoverWindow, setView]);
 
   // Listen for Tauri tray menu navigation & cross-window state sync
   useEffect(() => {
@@ -513,6 +524,7 @@ export default function App() {
     files: ['文件地图', ''],
     screen: ['屏幕时间', ''],
     due: ['到期事项', ''],
+    team: ['团队', workspaceInfo ? `${workspaceInfo.name} · ${ROLE_LABEL[workspaceInfo.myRole]}` : ''],
     settings: ['设置', ''],
   };
 
@@ -888,6 +900,7 @@ export default function App() {
                 {view === 'files' && <FileMapView />}
                 {view === 'screen' && <ScreenTimeView />}
                 {view === 'due' && <DueView />}
+                {view === 'team' && <TeamView />}
                 {view === 'settings' && <SettingsView />}
                 <ScrollRestore />
               </Suspense>

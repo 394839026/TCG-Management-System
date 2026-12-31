@@ -207,9 +207,10 @@ app.use('/api/recognition', require('./routes/recognition'));
 app.use('/api/avatars', require('./routes/avatar'));
 app.use('/api/feedback', require('./routes/feedback'));
 app.use('/api/operation-logs', require('./routes/operationLogs'));
-// 流沙工作台（官网业务模块：复用官网账号，仅登录即可用，不受星轨邀请码门禁限制）
-app.use('/api/snapshot', require('./routes/sandglassSnapshot'));
-app.use('/api/files', require('./routes/sandglassFiles'));
+// 沉星工作台（官网业务模块：复用官网账号，仅登录即可用，不受星轨邀请码门禁限制）
+app.use('/api/workspace-teams', require('./routes/workspaceTeams'));
+app.use('/api/snapshot', require('./routes/staratlasSnapshot'));
+app.use('/api/files', require('./routes/staratlasFiles'));
 
 // 根路由：前端由 Vite/Nginx 独立托管，后端只提供 API（public/index.html 不存在）
 app.get('/', (req, res) => {

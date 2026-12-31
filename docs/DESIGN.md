@@ -478,3 +478,12 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
   - **自动展开**：星穹模式自动展开前两层目录以形成完整骨架，搜索/筛选结果同步反映到星图节点。
 - **版本统一**：`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 统一为 `3.27.0`，使前端 `__APP_VERSION__` 与客户端自动更新清单一致；`/downloads/latest.json` 同步 3.27.0 版本与 SHA256。
 - **验证**：TypeScript 全量类型检查与网页/桌面双构建通过；无头浏览器模拟数据渲染验证球壳、核心、概览面板与工具条布局；发布守卫 exit=0。
+
+### 14.9 工作台协作团队（2026-12-31）
+- **定位**：与 TCG 业务「战队」（`Team`）完全独立的沉星工作台协作团队，仅要求官网账号登录，不受星轨邀请码门禁限制（`middleware/auth.js` 放行 `/api/workspace-teams`）。
+- **后端模型**：`models/WorkspaceTeam.js`（团队、成员角色 owner/admin/editor/viewer、8 位大写邀请码与允许码加入开关）、`models/WorkspaceInvite.js`（站内定向邀请及状态）、`models/TeamWorkspaceSnapshot.js`（团队共享工作区快照，按团队唯一，结构与个人 `Snapshot` 一致）。
+- **接口**：`routes/workspaceTeams.js` 挂载 `/api/workspace-teams`，提供站内用户搜索（昵称/邮箱/UID）、我的团队、收到的邀请、创建/更新/解散、定向邀请（邮箱/用户名/UID 批量）与撤回、接受/拒绝、邀请码加入与重置、成员角色修改/移除、退出与所有权转让；全部接口校验登录态与团队角色，未处理完成的操作幂等返回错误，并写入站内 `Notification`。
+- **共享工作区**：`routes/staratlasSnapshot.js` 支持 `workspace=team:<id>`，仅团队成员可读，viewer 只读（写返回 403），editor/admin/owner 可写；团队快照带 revision 乐观锁，过期 revision 返回 409 并提供 `currentRevision`，避免多人静默覆盖；`/api/snapshot/workspaces` 同时列出个人与团队工作区。
+- **前端**：侧栏新增「团队」导航（`team` 视图，可持续自定义显隐与排序），`views/TeamView.tsx` 提供工作区切换、创建团队、搜索发现/手动直邀/邀请码与分享链接（`?invite=CODE` 自动识别并直达团队页）、邀请管理、成员角色/转让/移除/退出与远端版本轮询提示；`data/repository.ts` 按用户 + 工作区隔离浏览器缓存、SQLite 键与云端 revision，团队工作区在桌面端同样支持云端协作。
+- **桌面端同步**：版本统一升至 `3.28.0`，`/downloads/latest.json` 同步新版本与 SHA256，桌面端 EXE 与网页版均包含团队视图，可自动更新。
+- **验证**：19 项线上 API E2E 全部通过（创建、用户搜索、直邀、接受、邀请码加入、共享快照读写、409 冲突、viewer 403、非成员 403、工作区列表、重置邀请码、解散级联清理），测试账号已清理；发布守卫 exit=0。

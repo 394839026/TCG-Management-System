@@ -31,9 +31,10 @@ function isStarOrbitAuthExempt(req) {
     path === '/api/health' ||
     path.startsWith('/api/auth/') ||
     path === '/api/avatars/upload' ||
-    // 流沙工作台属于官网业务模块：仅要求登录，不受星轨邀请码门禁限制
+    // 沉星工作台属于官网业务模块：仅要求登录，不受星轨邀请码门禁限制
     path.startsWith('/api/snapshot') ||
-    path.startsWith('/api/files')
+    path.startsWith('/api/files') ||
+    path.startsWith('/api/workspace-teams')
   );
 }
 

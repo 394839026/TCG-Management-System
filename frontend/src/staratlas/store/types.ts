@@ -99,6 +99,14 @@ export interface StarAtlasStore extends TaskActions, ProjectActions, FocusAction
   agentAccessBusy: boolean;
   agentBridgeReady: boolean;
 
+  /** 当前工作区：'default' 个人，'team:<id>' 团队共享 */
+  workspaceId: string;
+  workspaceInfo: { id: string; name: string; myRole: import('../api/team').WorkspaceRole; memberCount: number } | null;
+  setWorkspace: (workspaceId: string, info?: StarAtlasStore['workspaceInfo'], force?: boolean) => Promise<void>;
+  /** 团队工作区远端有新版本时由轮询设置，供界面提示刷新 */
+  remoteRevision: number | null;
+  setRemoteRevision: (revision: number | null) => void;
+
   // UI & navigation
   view: NavView;
   hyperfocusOpen: boolean;

@@ -17,6 +17,7 @@ import { createResumeActions, EMPTY_WORK_CONTEXT } from './projectHandoff';
 import { createProjectActions } from './projectActions';
 import { createTaskActions } from './taskActions';
 import { createDueActions } from './dueActions';
+import { setActiveWorkspace } from '../data/repository';
 import type { BackEntry, NavigationOrigin, StarAtlasStore } from './types';
 
 export { applyTaskPatch, nextRecurrenceDate, uid } from '../domain/taskPatch';
@@ -68,6 +69,30 @@ export const useStarAtlasStore = create<StarAtlasStore>((set, get) => {
     agentAccess: null,
     agentAccessBusy: desktopBridge.isDesktop(),
     agentBridgeReady: !desktopBridge.isDesktop(),
+
+    workspaceId: 'default',
+    workspaceInfo: null,
+    remoteRevision: null,
+    setWorkspace: async (workspaceId, info, force = false) => {
+      if (get().workspaceId === workspaceId && !force) {
+        if (info !== undefined) set({ workspaceInfo: info });
+        return;
+      }
+      try { await get().flushPersist(true); } catch { /* 保存失败仍允许切换，避免锁死界面 */ }
+      setActiveWorkspace(workspaceId);
+      set({
+        workspaceId,
+        workspaceInfo: info ?? null,
+        remoteRevision: null,
+        backStack: [],
+        pendingProjectTarget: null,
+        pendingNoteId: null,
+        pendingNoteReturn: null,
+        fileMapTarget: undefined,
+      });
+      await get().hydrate();
+    },
+    setRemoteRevision: (remoteRevision) => set({ remoteRevision }),
 
     view: 'today',
     hyperfocusOpen: false,

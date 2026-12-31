@@ -13,10 +13,34 @@ export { normalizeSnapshot };
 
 const LEGACY_BROWSER_STORAGE_KEY = 'starAtlas.snapshot.v3';
 
-/** 官网统一账号下本地离线缓存按用户隔离，避免切换账号后读到上一账号的私有快照 */
+/** 当前工作区：'default' 为个人工作区，'team:<id>' 为团队共享工作区 */
+let activeWorkspaceId = 'default';
+
+export function setActiveWorkspace(workspaceId: string): void {
+  activeWorkspaceId = validWorkspaceKey(workspaceId) ? workspaceId : 'default';
+}
+
+export function getActiveWorkspace(): string {
+  return activeWorkspaceId;
+}
+
+function validWorkspaceKey(value: string): boolean {
+  return /^[a-zA-Z0-9_-]{1,64}$/.test(value) || /^team:[0-9a-fA-F]{24}$/.test(value);
+}
+
+function workspaceSuffix(): string {
+  return activeWorkspaceId === 'default' ? '' : `.${activeWorkspaceId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+}
+
+/** 官网统一账号下本地离线缓存按用户与工作区隔离，避免串号或团队数据混入个人快照 */
 function browserStorageKey(): string {
   const uid = getUser()?.id?.replace(/[^a-zA-Z0-9_-]/g, '') || '';
-  return uid ? `starAtlas.snapshot.v3.${uid}` : 'starAtlas.snapshot.v3.anon';
+  const base = uid ? `starAtlas.snapshot.v3.${uid}` : 'starAtlas.snapshot.v3.anon';
+  return `${base}${workspaceSuffix()}`;
+}
+
+function sqliteSnapshotKey(): string {
+  return activeWorkspaceId === 'default' ? 'snapshot' : `snapshot${workspaceSuffix()}`;
 }
 
 // 旧版单键缓存不区分用户，存在跨账号泄露风险，直接丢弃
@@ -66,7 +90,7 @@ class StarAtlasRepository {
   private webRevisions = new Map<string, number>();
 
   private revisionKey(): string {
-    return getUser()?.id || 'anon';
+    return `${getUser()?.id || 'anon'}${workspaceSuffix()}`;
   }
 
   private async ensureSqlite(): Promise<void> {
@@ -128,9 +152,22 @@ class StarAtlasRepository {
    */
   async load(onMigrated?: () => void): Promise<StarAtlasSnapshot> {
     if (isTauriRuntime()) {
+      if (activeWorkspaceId !== 'default' && getToken()) {
+        try {
+          const res = await apiGetSnapshot(activeWorkspaceId);
+          this.webRevisions.set(this.revisionKey(), res.revision);
+          if (res.snapshot) {
+            const value = JSON.stringify(res.snapshot);
+            await this.saveRawLocal(value);
+            return this.parseOrBackup(value, async (key) => this.saveRawLocal(value, key));
+          }
+        } catch (err) {
+          console.warn('[starAtlas] 团队云端快照加载失败，回退本地缓存', err);
+        }
+      }
       const rows = await this.select<{ value: string; updated_at: number }>(
         'SELECT value, updated_at FROM starAtlas_kv WHERE key = ?',
-        ['snapshot'],
+        [sqliteSnapshotKey()],
       );
       if (rows.length > 0 && rows[0].value) return this.parseSnapshotRow(rows[0].value, rows[0].updated_at, onMigrated);
       const seed = createSeedSnapshot();
@@ -153,7 +190,7 @@ class StarAtlasRepository {
     const storageKey = browserStorageKey();
     if (getToken()) {
       try {
-        const res = await apiGetSnapshot();
+        const res = await apiGetSnapshot(activeWorkspaceId);
         this.webRevisions.set(this.revisionKey(), res.revision);
         if (res.snapshot) {
           const value = JSON.stringify(res.snapshot);
@@ -194,7 +231,7 @@ class StarAtlasRepository {
    * 还没有快照时只在内存里放演示数据，不写入——只有主窗口写快照。
    */
   async loadWithPendingOps(): Promise<{ snapshot: StarAtlasSnapshot; ops: WindowOp[] }> {
-    if (!isTauriRuntime()) return { snapshot: await this.load(), ops: [] };
+    if (!isTauriRuntime() || activeWorkspaceId !== 'default') return { snapshot: await this.load(), ops: [] };
     const rows = await this.select<{ seq: number; value: string }>(
       `SELECT 0 AS seq, value FROM starAtlas_kv WHERE key = 'snapshot'
        UNION ALL SELECT seq, op FROM starAtlas_outbox ORDER BY seq`,
@@ -208,7 +245,7 @@ class StarAtlasRepository {
 
   /** 主窗口补写时读出队列里的操作，按追加顺序 */
   async readOps(): Promise<WindowOp[]> {
-    if (this.ephemeral || !isTauriRuntime()) return [];
+    if (this.ephemeral || !isTauriRuntime() || activeWorkspaceId !== 'default') return [];
     const rows = await this.select<{ op: string }>('SELECT op FROM starAtlas_outbox ORDER BY seq');
     return parseOps(rows.map((row) => row.op));
   }
@@ -216,6 +253,7 @@ class StarAtlasRepository {
   /** 菜单栏追加一条操作；同一 id 只记一次 */
   async appendOp(op: WindowOp): Promise<void> {
     if (!isTauriRuntime()) throw new Error('只有桌面端的菜单栏会追加操作');
+    if (activeWorkspaceId !== 'default') throw new Error('团队共享工作区请在主窗口操作');
     await this.ensureSqlite();
     await invoke('execute_transaction', {
       statements: [{
@@ -231,28 +269,40 @@ class StarAtlasRepository {
     const serialized = JSON.stringify(snapshot);
     if (isTauriRuntime()) {
       await this.ensureSqlite();
-      const ack = ackOpIds.length
+      const ack = ackOpIds.length && activeWorkspaceId === 'default'
         ? [{ sql: `DELETE FROM starAtlas_outbox WHERE id IN (${ackOpIds.map(() => '?').join(', ')})`, params: ackOpIds }]
         : [];
       await invoke('execute_transaction', {
-        statements: [{ sql: UPSERT_SQL, params: ['snapshot', serialized, Date.now()] }, ...ack],
+        statements: [{ sql: UPSERT_SQL, params: [sqliteSnapshotKey(), serialized, Date.now()] }, ...ack],
       });
+      if (activeWorkspaceId !== 'default' && getToken()) {
+        const rk = this.revisionKey();
+        const res = await apiPutSnapshot(snapshot, this.webRevisions.get(rk) ?? 0, activeWorkspaceId);
+        this.webRevisions.set(rk, res.revision);
+      }
       return;
     }
-    // 网页版：优先写云端（MongoDB），同时留一份按用户隔离的 localStorage 作为离线兜底
+    // 网页版：优先写云端（MongoDB），同时留一份按用户与工作区隔离的 localStorage 作为离线兜底
     try {
       window.localStorage.setItem(browserStorageKey(), serialized);
     } catch { /* ignore */ }
     if (getToken()) {
       const rk = this.revisionKey();
       try {
-        const res = await apiPutSnapshot(snapshot, this.webRevisions.get(rk) ?? 0);
+        const res = await apiPutSnapshot(snapshot, this.webRevisions.get(rk) ?? 0, activeWorkspaceId);
         this.webRevisions.set(rk, res.revision);
       } catch (err) {
         // 后端不可用时，数据已落在 localStorage，不阻断本地体验；由上层 saveError 提示
         throw err;
       }
     }
+  }
+
+  private async saveRawLocal(value: string, key = sqliteSnapshotKey()): Promise<void> {
+    await this.ensureSqlite();
+    await invoke('execute_transaction', {
+      statements: [{ sql: UPSERT_SQL, params: [key, value, Date.now()] }],
+    });
   }
 }
 

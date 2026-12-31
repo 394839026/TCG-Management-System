@@ -22,7 +22,16 @@ export interface SnapshotResponse {
   snapshot: unknown | null;
   revision: number;
   updatedAt: string | null;
+  updatedBy?: string | null;
+  team?: {
+    id: string;
+    name: string;
+    myRole: WorkspaceRole;
+    memberCount: number;
+  } | null;
 }
+
+export type WorkspaceRole = 'owner' | 'admin' | 'editor' | 'viewer';
 
 export function getToken(): string | null {
   try {
@@ -112,7 +121,7 @@ export async function apiLoginWithPassword(email: string, password: string): Pro
   return user;
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -160,12 +169,12 @@ export function apiLogout(): void {
 
 /** 读取快照 */
 export async function apiGetSnapshot(workspaceId = 'default'): Promise<SnapshotResponse> {
-  return request<SnapshotResponse>(`/snapshot?workspace=${encodeURIComponent(workspaceId)}`);
+  return apiRequest<SnapshotResponse>(`/snapshot?workspace=${encodeURIComponent(workspaceId)}`);
 }
 
 /** 写入快照 */
 export async function apiPutSnapshot(data: unknown, revision: number, workspaceId = 'default'): Promise<SnapshotResponse> {
-  return request<SnapshotResponse>('/snapshot', {
+  return apiRequest<SnapshotResponse>('/snapshot', {
     method: 'PUT',
     body: JSON.stringify({ data, revision, workspaceId }),
   });
