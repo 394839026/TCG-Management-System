@@ -17,6 +17,7 @@ import {
   Sparkles,
   Store,
   Swords,
+  Tent,
   Timer,
   Trophy,
   Users,
@@ -85,6 +86,14 @@ const BUSINESS_MODULES = [
     tags: ['立项排期', '进度跟踪', '交付管理', '星图 · StarAtlas', '星穹文件地图', '团队协作'],
     accent: 'emerald',
   },
+  {
+    icon: Tent,
+    title: '展会合作',
+    en: 'EXHIBITION & EVENT PARTNERSHIPS',
+    description: '面向漫展、卡牌展与电玩展等线下展会，提供展位合作、赛事承办、品牌联动与现场体验组织，联动旗下线下牌店与「星轨 · Starlane」打通线上线下玩家触达。',
+    tags: ['展位合作', '赛事承办', '品牌联动', '现场体验'],
+    accent: 'rose',
+  },
 ] as const
 
 const OFFLINE_STORES = [
@@ -150,6 +159,14 @@ const ACCENT_STYLES = {
     iconText: 'text-amber-300',
     line: 'via-amber-400/50',
     hoverShadow: 'hover:shadow-amber-500/10',
+  },
+  rose: {
+    border: 'border-rose-400/25 hover:border-rose-300/50',
+    iconBorder: 'border-rose-400/30',
+    iconBg: 'bg-rose-500/15',
+    iconText: 'text-rose-300',
+    line: 'via-rose-400/50',
+    hoverShadow: 'hover:shadow-rose-500/10',
   },
 } as const
 
@@ -232,7 +249,7 @@ export function CompanyHomePage() {
             </span>
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-slate-400 sm:text-lg">
-            覆盖集换式卡牌、合作游戏、独立游戏、虚拟主播与项目管理，并以「星轨 · Starlane」连接玩家、店家与赛事，构建游戏与内容一体化生态。
+            覆盖集换式卡牌、合作游戏、独立游戏、虚拟主播、项目管理与展会合作，并以「星轨 · Starlane」连接玩家、店家与赛事，构建游戏与内容一体化生态。
           </p>
           <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link

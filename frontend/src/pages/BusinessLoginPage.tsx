@@ -25,6 +25,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Tent,
   User,
   UserCircle2,
 } from 'lucide-react'
@@ -41,6 +42,7 @@ const BUSINESS_TAGS = [
   { icon: Gamepad2, label: '独立游戏' },
   { icon: Mic2, label: '虚拟主播' },
   { icon: FolderKanban, label: '项目管理' },
+  { icon: Tent, label: '展会合作' },
 ] as const
 
 /**
