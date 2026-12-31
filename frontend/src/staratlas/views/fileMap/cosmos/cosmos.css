@@ -1,0 +1,182 @@
+/* 文件星图：全部样式限定在 .fm-cosmos / .fm-content[data-cosmos] 内，不影响官网及星图其他视图 */
+.fm-cosmos {
+  --cos-bg: #07040f;
+  --cos-panel: rgba(30, 17, 62, 0.52);
+  --cos-line: rgba(198, 178, 255, 0.26);
+  --cos-text: #f0eaff;
+  --cos-dim: #b3a6de;
+  --cos-faint: #8b7eb8;
+  position: relative;
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--cos-bg);
+  color: var(--cos-text);
+  font-family: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  user-select: none;
+}
+.fm-cosmos-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+.fm-cosmos-stage:active { cursor: grabbing; }
+.fm-cosmos-title {
+  position: absolute;
+  left: 22px;
+  top: 16px;
+  width: 228px;
+  z-index: 3;
+  pointer-events: none;
+  text-shadow: 0 1px 14px rgba(20, 8, 50, 0.85);
+}
+.fm-cosmos-title-row { display: flex; align-items: center; gap: 9px; }
+.fm-cosmos-spark {
+  width: 15px; height: 15px; flex: none; background: #fff;
+  clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%);
+  filter: drop-shadow(0 0 8px #d9c8ff);
+}
+.fm-cosmos-title h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: .05em; color: #fff; }
+.fm-cosmos-title p { margin: 4px 0 0; font-size: 11.5px; color: var(--cos-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fm-cosmos-ghost {
+  pointer-events: auto; margin-left: auto; appearance: none;
+  border: 1px solid var(--cos-line); background: rgba(30, 17, 62, .55);
+  color: var(--cos-text); font: inherit; font-size: 11px; line-height: 1;
+  padding: 5px 10px; border-radius: 999px; cursor: pointer;
+}
+.fm-cosmos-ghost:hover, .fm-cosmos-ghost[aria-pressed=true] { background: rgba(185, 162, 255, .24); border-color: rgba(185, 162, 255, .65); }
+.fm-cosmos-state { margin-top: 10px; display: flex; align-items: center; gap: 7px; font-size: 12px; min-height: 20px; }
+.fm-cosmos-state i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: #ffd28a; box-shadow: 0 0 10px #ffd28a; animation: fm-cos-blink 1.4s ease-in-out infinite; }
+.fm-cosmos-state b { color: #fff; font-weight: 600; white-space: nowrap; }
+.fm-cosmos-state span { color: var(--cos-dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes fm-cos-blink { 50% { opacity: .35; } }
+
+.fm-cosmos-side {
+  position: absolute; right: 14px; top: 14px; bottom: 14px; width: 302px;
+  display: flex; flex-direction: column; gap: 10px; z-index: 4; pointer-events: none;
+}
+.fm-cosmos-side > * { pointer-events: auto; }
+.fm-cosmos-panel, .fm-cosmos-options {
+  background: var(--cos-panel);
+  border: 1px solid var(--cos-line);
+  border-radius: 15px;
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  box-shadow: 0 14px 44px rgba(18, 6, 48, .55), inset 0 1px 0 rgba(255, 255, 255, .1);
+}
+.fm-cosmos-panel {
+  padding: 15px 16px;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.fm-cosmos-panel h2 {
+  margin: 4px 0 8px; font-size: 15px; font-weight: 600; color: #fff;
+  display: flex; align-items: center; gap: 8px;
+}
+.fm-cosmos-panel h2::before {
+  content: ""; width: 12px; height: 12px; flex: none; background: #fff;
+  clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%);
+  filter: drop-shadow(0 0 6px #d9c8ff);
+}
+.fm-cosmos-panel p { margin: 0 0 11px; font-size: 12px; line-height: 1.65; color: #d6cbf5; }
+.fm-cosmos-layers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.fm-cosmos-layers li { opacity: 1; transition: opacity .2s; }
+.fm-cosmos-layers li.off { opacity: .46; }
+.fm-cosmos-layers button {
+  appearance: none; border: 0; width: 100%; text-align: left; background: transparent;
+  color: inherit; font: inherit; display: flex; gap: 9px; align-items: flex-start;
+  padding: 3px 6px; margin: 0 -6px; border-radius: 9px; cursor: pointer;
+}
+.fm-cosmos-layers button:hover { background: rgba(190, 170, 255, .1); }
+.fm-cosmos-layers i {
+  width: 9px; height: 9px; border-radius: 50%; margin-top: 5px; flex: none;
+  background: var(--c, #b9a2ff); box-shadow: 0 0 8px var(--c, #b9a2ff);
+}
+.fm-cosmos-layers b { display: block; font-size: 12.5px; font-weight: 600; color: #fff; }
+.fm-cosmos-layers small { display: block; margin-top: 2px; font-size: 11px; line-height: 1.45; color: var(--cos-dim); }
+.fm-cosmos-note {
+  margin-top: 11px; padding-top: 10px; border-top: 1px solid var(--cos-line);
+  font-size: 11px; line-height: 1.5; color: var(--cos-faint);
+}
+.fm-cosmos-options { padding: 10px 12px; margin-top: auto; flex: none; }
+.fm-cosmos-options-head { display: flex; align-items: center; gap: 11px; margin-bottom: 8px; }
+.fm-cosmos-options-head h3 { margin: 0; flex: 1; font-size: 11px; font-weight: 600; letter-spacing: .1em; color: var(--cos-dim); }
+.fm-cosmos-options-head label { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--cos-dim); cursor: pointer; }
+.fm-cosmos-options-head input { accent-color: #b9a2ff; margin: 0; }
+.fm-cosmos-options-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.fm-cosmos-options-row button {
+  appearance: none; border: 1px solid var(--cos-line); background: rgba(150, 175, 255, .06);
+  color: var(--cos-dim); font: inherit; font-size: 11px; line-height: 1;
+  padding: 6px 9px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+}
+.fm-cosmos-options-row button:hover, .fm-cosmos-options-row button.on { background: rgba(185, 162, 255, .22); color: #fff; border-color: rgba(185, 162, 255, .5); }
+
+.fm-cosmos-dock {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+  max-width: calc(100% - 340px); z-index: 5;
+  display: flex; align-items: center; gap: 3px; flex-wrap: wrap; justify-content: center;
+  padding: 5px 8px; border-radius: 24px;
+  background: rgba(30, 17, 62, .48); border: 1px solid var(--cos-line);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 34px rgba(18, 6, 48, .5);
+}
+.fm-cosmos-dock button {
+  appearance: none; border: 1px solid transparent; background: transparent;
+  color: var(--cos-text); font: inherit; font-size: 12px; padding: 6px 11px;
+  border-radius: 999px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px;
+}
+.fm-cosmos-dock button:hover { background: rgba(150, 175, 255, .12); }
+.fm-cosmos-dock button.on { background: rgba(185, 162, 255, .22); border-color: rgba(185, 162, 255, .5); color: #fff; }
+.fm-cosmos-sep { width: 1px; height: 17px; background: var(--cos-line); margin: 0 3px; }
+.fm-cosmos-lv { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px; background: rgba(150, 175, 255, .07); }
+.fm-cosmos-lv button { color: var(--cos-dim); padding: 5px 10px; font-size: 12px; }
+.fm-cosmos-lv button.on {
+  color: #fff; border-color: color-mix(in srgb, var(--c, #8fa3ff) 50%, transparent);
+  background: color-mix(in srgb, var(--c, #8fa3ff) 22%, transparent);
+}
+.fm-cosmos-hovercard {
+  position: fixed; z-index: 20; pointer-events: none; max-width: 260px;
+  padding: 9px 12px 8px; border-radius: 10px;
+  background: rgba(8, 12, 26, .86); border: 1px solid rgba(160, 196, 255, .55);
+  box-shadow: 0 10px 30px rgba(4, 6, 18, .6);
+  font-size: 11.5px; line-height: 1.5; color: #e9f0ff;
+}
+.fm-cosmos-hovercard b { display: block; font-size: 13px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fm-cosmos-hovercard p { margin: 3px 0 0; color: #c5d3f5; }
+.fm-cosmos-hovercard span { display: block; margin-top: 4px; color: #8fa6d8; font-size: 10.5px; word-break: break-all; }
+
+/* 选中节点时复用文件地图详情栏，统一为深色玻璃风格 */
+.fm-content[data-cosmos] .fm-details {
+  background: rgba(20, 12, 44, .86);
+  border-left: 1px solid var(--cos-line);
+  color: var(--cos-text);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  z-index: 6;
+  box-shadow: -12px 0 40px rgba(10, 4, 30, .55);
+}
+.fm-content[data-cosmos] .fm-details .fm-pic,
+.fm-content[data-cosmos] .fm-details .fm-usage,
+.fm-content[data-cosmos] .fm-details .fm-tool,
+.fm-content[data-cosmos] .fm-details .sg-menu-item {
+  background: rgba(150, 175, 255, .08);
+}
+.fm-content[data-cosmos] .fm-details .fm-pic img { border-radius: 6px; }
+
+@media (max-width: 1100px) {
+  .fm-cosmos-side { width: 256px; }
+  .fm-cosmos-dock { max-width: calc(100% - 290px); }
+}
+@media (max-width: 860px) {
+  .fm-cosmos-side { display: none; }
+  .fm-cosmos-dock { max-width: calc(100% - 20px); }
+  .fm-cosmos-title { width: 180px; }
+}

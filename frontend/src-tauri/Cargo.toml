@@ -1,6 +1,6 @@
 [package]
 name = "staratlas-desktop"
-version = "3.26.0"
+version = "3.27.0"
 description = "沉星 · StarAtlas 桌面端"
 authors = ["星沉文化科技有限公司"]
 edition = "2021"

@@ -8,14 +8,14 @@ import type { FileMapTarget } from '../../store/types';
 export type Root = Omit<MaterialTarget, 'relative'> & { name: string; kind: LocalResource['kind']; source?: string };
 export type Usage = { project: Project; item: LocalResource; cards: Deliverable[] };
 export type Branch = Pick<DirectoryListing, 'entries' | 'more' | 'partial'> & { offset: number; error?: string };
-export type Mode = 'down' | 'side' | 'list';
+export type Mode = 'cosmos' | 'down' | 'side' | 'list';
 export type Point = { x: number; y: number };
 export type Camera = Point & { zoom: number };
 export type Settings = {
   mode: Mode; expanded: string[]; focus: string; selected: string | null;
   counts: Record<string, number>; offsets: Record<string, Point>; camera?: Camera;
 };
-export const initial: Settings = { mode: 'down', expanded: [''], focus: '', selected: null, counts: {}, offsets: {} };
+export const initial: Settings = { mode: 'cosmos', expanded: [''], focus: '', selected: null, counts: {}, offsets: {} };
 export const keyOf = (value: string) => materialKey('path', value);
 export const prefKey = (path: string) => 'sg.file-map.v1.' + keyOf(path);
 
@@ -82,8 +82,13 @@ export function restored(root: Root, locate?: string): Settings {
   let value = initial;
   try {
     const v = JSON.parse(localStorage.getItem(prefKey(root.root)) ?? 'null') as Settings;
-    if (v && ['down', 'side', 'list'].includes(v.mode) && Array.isArray(v.expanded) && v.expanded.every(p => typeof p === 'string') &&
+    if (v && ['cosmos', 'down', 'side', 'list'].includes(v.mode) && Array.isArray(v.expanded) && v.expanded.every(p => typeof p === 'string') &&
         typeof v.focus === 'string' && (typeof v.selected === 'string' || v.selected === null) && v.counts && v.offsets) value = v;
+    // 一次性升级到星穹视图；升级后用户仍可切回其他排布并记住选择
+    if (!localStorage.getItem('sg.file-map.cosmos-migrated')) {
+      value = { ...value, mode: 'cosmos' };
+      localStorage.setItem('sg.file-map.cosmos-migrated', '1');
+    }
   } catch { /* 偏好不可用时仍能打开目录。 */ }
   if (locate === undefined) return value;
   return { ...value, focus: '', selected: locate, camera: undefined,

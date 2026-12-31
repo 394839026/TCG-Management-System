@@ -15,6 +15,7 @@ import type { FileMapTarget } from '../store/types';
 import { useStarAtlasStore } from '../store/useStarAtlasStore';
 import { relocateLocalResource } from './projects/shared';
 import { Canvas } from './fileMap/Canvas';
+import { CosmosView } from './fileMap/cosmos/CosmosView';
 import { Details } from './fileMap/Details';
 import { ancestors, indexUsage, keyOf, kinds, rootsFor, type Filter, type Kind, type Mode, type Root, type Usage } from './fileMap/model';
 import { useTree } from './fileMap/useTree';
@@ -23,7 +24,7 @@ import './fileMap/fileMap.css';
 import { getSgRoot } from '../utils/portalHost.ts';
 
 const modes: { key: Mode; label: string }[] = [
-  { key: 'down', label: '向下导图' }, { key: 'side', label: '侧向树' }, { key: 'list', label: '大纲' },
+  { key: 'cosmos', label: '星穹地图' }, { key: 'down', label: '向下导图' }, { key: 'side', label: '侧向树' }, { key: 'list', label: '大纲' },
 ];
 const clear: Filter = { query: '', kind: 'all', linked: false };
 const store = useStarAtlasStore.getState;
@@ -169,6 +170,12 @@ function MapBody({ root, roots, usage, context, locate, choose, change, edit }: 
     if (row.folder) focusOn(row.relative);
     else preview.current?.click();
   }, [focusOn]);
+  // 星穹视图自动展开前两层目录，让球壳里有完整的文件骨架；其余模式保持手动展开。
+  useEffect(() => {
+    if (state.mode !== 'cosmos' || model.searching) return;
+    const folders = model.rows.filter(r => r.folder && !r.action && r.depth < 2 && !state.expanded.includes(r.relative));
+    if (folders.length) setState(s => ({ ...s, expanded: [...s.expanded, ...folders.map(f => f.relative)] }));
+  }, [state.mode, state.expanded, model.rows, model.searching, setState]);
   const add = () => { setMenu(undefined); void change('add'); };
   const selectRoot = (key: string) => { setMenu(undefined); choose(key); };
   const trail = ancestors(state.focus);
@@ -220,7 +227,8 @@ function MapBody({ root, roots, usage, context, locate, choose, change, edit }: 
         {root.mapRoot && <button type="button" className="sg-menu-item w-full hover:bg-[var(--bg-hover)]" onClick={() => { setMenu(undefined); void change('remove'); }}>移除常用入口</button>}
       </AnchoredPopover>
     </div>
-    <div data-material-group={model.searching || state.mode === 'list' ? 'list' : 'directory'} className="fm-content" data-waiting={waiting}>
+    <div data-material-group={model.searching || state.mode === 'list' || state.mode === 'cosmos' ? 'list' : 'directory'}
+      className="fm-content" data-waiting={waiting} data-cosmos={state.mode === 'cosmos' || undefined}>
       {failure ? <EmptyState center icon={FolderTree} className="min-w-0 flex-1">
         <p role="alert">{failure}</p><p className="my-2 break-all text-xs">{root.root}</p>
         <div className="flex justify-center gap-4"><button type="button" className="sg-link" onClick={refresh}>重试</button>
@@ -228,8 +236,12 @@ function MapBody({ root, roots, usage, context, locate, choose, change, edit }: 
       </EmptyState> : hideFile ? <EmptyState center icon={FolderTree} className="min-w-0 flex-1">
         {checking ? '正在核对文件…' : '此文件不符合当前筛选'}
         <button type="button" className="sg-link mt-2" onClick={() => resetFilter(clear)}>显示原件</button>
-      </EmptyState> : <Canvas {...{ root, state, setState, more, toggle }} rows={model.rows} searching={model.searching}
-        activate={activate} select={pick}/>}
+      </EmptyState> : state.mode === 'cosmos'
+        ? <CosmosView root={root} rows={model.rows} selected={state.selected} hasDetails={!!selected}
+            onSelect={relative => relative ? pick(relative, false) : setState(s => ({ ...s, selected: null }))}
+            onActivate={activate} onRefresh={refresh}/>
+        : <Canvas {...{ root, state, setState, more, toggle }} rows={model.rows} searching={model.searching}
+            activate={activate} select={pick}/>}
       {selected && !failure && !hideFile && <Details key={selected.key} row={selected} {...{ root, add, close, acknowledge }}
         context={filter.projectId && context?.projectId !== filter.projectId ? { projectId: filter.projectId } : context}
         previewRef={preview} focus={() => focusOn(selected.relative)}/>}

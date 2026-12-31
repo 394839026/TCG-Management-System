@@ -469,3 +469,12 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 - **账号与同步**：`vite.config.ts` 注入 `__DESKTOP_API_BASE__`（默认 `http://124.221.208.31`，可经 `VITE_DESKTOP_API_BASE` 覆盖）；`lib/desktopRuntime.ts` 仅在 Tauri 运行时切换为绝对 API 地址，网页版仍走相对 `/api`。`server.js` CORS 白名单加入 `http://tauri.localhost` 等 Tauri 2 来源。`StarAtlasPage.tsx` 桌面端不强制登录；`AuthGate.tsx` 桌面端账号条提供离线状态、官网账号登录弹窗与「上传本地覆盖云端 / 拉取云端覆盖本地 / 暂不同步」选择，`staratlas/api/desktopSync.ts` 负责本地 SQLite 与 `/api/snapshot` 同步。
 - **构建与托管**：`npm run build:desktop` 以 `--mode desktop` 构建到 `frontend/dist-desktop`（禁用 `publicDir`，排除星轨 684MB 卡图库与 OCR 语言包）；`npx tauri build` 产出 NSIS 安装包 `StarAtlas_3.25.0_x64-setup.exe`（4.47 MiB），托管于 `/var/www/TCG-Management-System/downloads/StarAtlas-Setup.exe`，Nginx `location /downloads/` 以 `application/octet-stream` 强制下载；官网 `/app-download` 新增 Windows 桌面端下载卡片。
 - **验收口径**：EXE 可下载且 SHA256 一致；`Origin: http://tauri.localhost` 可正常登录并读写 `/api/snapshot`；未登录直接进入工作台并使用本地 SQLite；首次登录弹出同步方向选择；发布守卫 exit=0 且网页版关键路由与 chunk 全部 200。
+
+### 14.8 桌面端原生能力补全与文件星图（2026-12-31）
+- **完整原生桌面后端**：以 `Zhong0118/sandglass` 的 Rust 实现为基线，移植 17 个原生模块、69 个命令到 `frontend/src-tauri/src/`，适配事件名 `starAtlas:*`、数据库 `staratlas.db` 与「沉星 / StarAtlas」品牌文案及定制图标；前端 59 个 `invoke` 命令全部一一对应，无空实现。覆盖系统托盘常驻、后台提醒与 Windows 通知、全局快捷键与 popover 快捷面板、原生文件/备份、计时器与屏幕统计、官网 `/downloads/latest.json` 版本检查与 SHA256 校验自动更新。3.26.0 已上线。
+- **文件地图星穹视图**：参考 `chenkezhen480/dsh-world` 的 `assets/memory-starmap` 视觉与交互（`starmap.html/css/js`），在 `frontend/src/staratlas/views/fileMap/cosmos/` 新增 `cosmosModel.ts`、`CosmosCanvas.tsx`、`CosmosView.tsx`、`cosmos.css`，作为文件地图默认排布模式 `cosmos`（保留向下导图/侧向树/大纲并通过 `Mode` 与 `sg.file-map.cosmos-migrated` 一次性迁移）。
+  - **数据映射**：`buildCosmos` 将 `Row[]` 按目录深度、项目关联与变动状态映射到内核（顶层目录骨架）、中层（项目资料）、工具卫星带（已关联/有变动）、外环（其余档案）与星野（散落条目及溢出节点）；生成父子树连线与同层近邻/跨层回链，统计各层数量。
+  - **渲染与交互**：Canvas 2D 球壳投影、发光核心与金色双轨道、星云星场与旋臂、切层隔离动画；拖拽旋转、滚轮/键盘 0-3 逐层递进、悬停详情卡、点击选中联动文件详情栏、双击打开或预览、递进导览与复位视角；支持本机上传自定义背景图（仅本地预览，不上传）。样式作用域限定在 `.fm-cosmos` / `.fm-content[data-cosmos]`，不影响官网样式。
+  - **自动展开**：星穹模式自动展开前两层目录以形成完整骨架，搜索/筛选结果同步反映到星图节点。
+- **版本统一**：`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 统一为 `3.27.0`，使前端 `__APP_VERSION__` 与客户端自动更新清单一致；`/downloads/latest.json` 同步 3.27.0 版本与 SHA256。
+- **验证**：TypeScript 全量类型检查与网页/桌面双构建通过；无头浏览器模拟数据渲染验证球壳、核心、概览面板与工具条布局；发布守卫 exit=0。
