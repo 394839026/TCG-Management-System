@@ -44,7 +44,8 @@ export function HyperfocusOverlay() {
     : `${copy.name}主视觉：本轮专注 ${Math.floor(roundProgress * 100)}%`;
   const chamberKicker = showCompleted ? (feedback.auto ? '本轮专注完成' : '本轮专注已结束')
     : active && !timer.running ? '专注已暂停'
-    : settings.motif === 'tide' && !timer.running ? '潮 水 轻 轻 起 伏' : copy.chamberKicker;
+    : settings.motif === 'tide' && !timer.running ? '潮 水 轻 轻 起 伏'
+      : settings.motif === 'orange' && !timer.running ? '一 瓣 一 瓣 慢 慢 来' : copy.chamberKicker;
   const tm = THEME_MOTION[settings.motif];
   const focusTask = focusTarget(tasks, projects, timer);
   const finishedTask = showCompleted ? tasks.find(t => t.id === feedback.taskId) : null;

@@ -1,6 +1,6 @@
 /*
  * 星图 · StarAtlas 主题包设计变量
- * 两套主题（星图 starAtlas / 潮汐 tide）× 浅色 / 深色。
+ * 三套主题（星图 starAtlas / 潮汐 tide / 橙子 orange）× 浅色 / 深色。
  * 共用同一套布局，各自拥有色板、材质、圆角、阴影、字体语气与动效节奏。
  * 页面组件只引用变量，不写死色值。项目色使用 --proj-1..6 色槽，随主题协调变化。
  */
@@ -62,6 +62,25 @@
   --kicker-track: 0.04em;
   --ease-theme: cubic-bezier(0.45, 0.05, 0.25, 1);
   --dur-theme: 720ms;
+}
+
+/* 橙子：饱满中圆角、圆体、轻快微弹 */
+#staratlas-root[data-motif='orange'] {
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-btn: 12px;
+  --radius-bar: 99px;
+  --radius-dot: 99px;
+  --font-display: ui-rounded, 'SF Pro Rounded', var(--font-sans);
+  --display-weight: 700;
+  --label-font: var(--font-sans);
+  --label-track: 0.02em;
+  --label-case: none;
+  --kicker-track: 0.05em;
+  --ease-theme: cubic-bezier(0.22, 1.15, 0.36, 1);
+  --dur-theme: 540ms;
 }
 
 /* ============================================================
@@ -351,4 +370,146 @@
   --bg-field: #061218;
   --field-border: rgba(150, 220, 215, 0.2);
   --field-border-hover: rgba(150, 220, 215, 0.32);
+}
+
+/* ============================================================
+ * 4. 橙子 · Orange —— 奶油暖橙（浅色优先）/ 琥珀夜橙
+ * ============================================================ */
+#staratlas-root[data-motif='orange'][data-theme='light'] {
+  --bg-window: #f8efe3;
+  --bg-sidebar: #f1e4d3;
+  --bg-surface: #fffaf3;
+  --bg-elevated: #fff4e6;
+  --bg-hover: #fbe6cf;
+  --bg-popover: rgba(255, 250, 243, 0.98);
+  --bg-chamber: #241206;
+  --ground: radial-gradient(120% 80% at 50% 120%, rgba(232, 122, 34, 0.1), transparent 62%);
+
+  --dot-color: rgba(120, 62, 22, 0.07);
+  --dot-inactive: rgba(120, 62, 22, 0.09);
+
+  --ink-primary: #3b2210;
+  --ink-secondary: #5d3d24;
+  --ink-muted: #846349;
+  --ink-on-dark: #fff2e2;
+  --ink-on-dark-muted: #d6b79c;
+  --ink-on-dark-accent: #ffc27a;
+
+  --accent: #df6a16;
+  --accent-hover: #c8580e;
+  --accent-soft: #fde6ce;
+  --accent-soft-hover: #fad7b4;
+  --accent-ink: #b84c0b;
+  --progress: #e89a2c;
+  --on-accent: #fffaf3;
+
+  --danger: #bf3b2c;
+  --danger-soft: #fbe0d9;
+  --success: #3d7f3c;
+  --success-soft: #e2f0dc;
+  --warning: #a2610b;
+  --warning-soft: #fbeac8;
+
+  --hairline: rgba(92, 52, 20, 0.14);
+  --hairline-strong: rgba(92, 52, 20, 0.24);
+  --badge-bg: rgba(180, 90, 24, 0.08);
+
+  --heat-0: #f4e2cc;
+  --heat-1: #f8c58e;
+  --heat-2: #f29c4a;
+  --heat-3: #df6a16;
+  --heat-4: #9c3d0c;
+
+  /* 心情 1–5：从红到绿 */
+  --mood-1: #bf3b2c;
+  --mood-2: #d67a24;
+  --mood-3: #c49422;
+  --mood-4: #6c9a3e;
+  --mood-5: #3d7f3c;
+
+  --proj-1: #df6a16;
+  --proj-2: #c98b1e;
+  --proj-3: #628f3a;
+  --proj-4: #c7535b;
+  --proj-5: #4b86a8;
+  --proj-6: #9a6aa8;
+
+  --shadow-card: 0 8px 24px -18px rgba(140, 68, 18, 0.3), 0 1px 0 rgba(92, 52, 20, 0.04);
+  --shadow-btn: 0 6px 16px -9px rgba(223, 106, 22, 0.5);
+  --shadow-chamber: 0 18px 40px -18px rgba(74, 30, 6, 0.55);
+  --shadow-float: 0 24px 56px -22px rgba(120, 58, 16, 0.35);
+
+  --bg-field: #fff6ea;
+  --field-border: rgba(92, 52, 20, 0.22);
+  --field-border-hover: rgba(92, 52, 20, 0.36);
+}
+
+#staratlas-root[data-motif='orange'][data-theme='dark'],
+#staratlas-root [data-motif='orange'][data-theme='dark'] {
+  --bg-window: #1b1109;
+  --bg-sidebar: #150d06;
+  --bg-surface: #26180e;
+  --bg-elevated: #2e1d11;
+  --bg-hover: #3a2516;
+  --bg-popover: rgba(34, 21, 12, 0.98);
+  --bg-chamber: #120a04;
+  --ground: radial-gradient(120% 80% at 50% 120%, rgba(255, 158, 68, 0.09), transparent 62%);
+
+  --dot-color: rgba(255, 190, 130, 0.07);
+  --dot-inactive: rgba(255, 190, 130, 0.1);
+
+  --ink-primary: #fff0dd;
+  --ink-secondary: #e8cbaa;
+  --ink-muted: #b89473;
+  --ink-on-dark: #fff2e2;
+  --ink-on-dark-muted: #d6b79c;
+  --ink-on-dark-accent: #ffc27a;
+
+  --accent: #ffab5c;
+  --accent-hover: #ffc086;
+  --accent-soft: rgba(255, 171, 92, 0.14);
+  --accent-soft-hover: rgba(255, 171, 92, 0.22);
+  --accent-ink: #ffc890;
+  --progress: #ffd27a;
+  --on-accent: #261306;
+
+  --danger: #ff9a8a;
+  --danger-soft: rgba(255, 154, 138, 0.13);
+  --success: #a8dc96;
+  --success-soft: rgba(168, 220, 150, 0.13);
+  --warning: #f5c977;
+  --warning-soft: rgba(245, 201, 119, 0.13);
+
+  --hairline: rgba(255, 190, 130, 0.14);
+  --hairline-strong: rgba(255, 190, 130, 0.25);
+  --badge-bg: rgba(255, 171, 92, 0.11);
+
+  --heat-0: #332013;
+  --heat-1: #57341b;
+  --heat-2: #a35722;
+  --heat-3: #ffab5c;
+  --heat-4: #ffe0a8;
+
+  /* 心情 1–5：从红到绿 */
+  --mood-1: #ff9a8a;
+  --mood-2: #f5b070;
+  --mood-3: #f5c977;
+  --mood-4: #c4de8e;
+  --mood-5: #a8dc96;
+
+  --proj-1: #ffab5c;
+  --proj-2: #f5cd72;
+  --proj-3: #a8dc96;
+  --proj-4: #f2999a;
+  --proj-5: #91cdf0;
+  --proj-6: #d2a8ef;
+
+  --shadow-card: 0 12px 30px -20px rgba(0, 0, 0, 0.85);
+  --shadow-btn: 0 6px 18px -10px rgba(255, 171, 92, 0.42);
+  --shadow-chamber: 0 18px 40px -18px rgba(0, 0, 0, 0.9);
+  --shadow-float: 0 28px 64px -18px rgba(0, 0, 0, 0.85);
+
+  --bg-field: #140c06;
+  --field-border: rgba(255, 190, 130, 0.22);
+  --field-border-hover: rgba(255, 190, 130, 0.36);
 }

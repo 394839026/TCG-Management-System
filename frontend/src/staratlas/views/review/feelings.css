@@ -1,6 +1,7 @@
 .sg-feeling { --low-tone: var(--proj-3); }
 #staratlas-root[data-motif='tide'] .sg-feeling { --low-tone: var(--proj-5); }
 #staratlas-root[data-motif='starAtlas'] .sg-feeling { --low-tone: var(--proj-4); }
+#staratlas-root[data-motif='orange'] .sg-feeling { --low-tone: var(--proj-2); }
 .sg-feeling {
   position: relative;
   border: 1px solid color-mix(in srgb, var(--tone) 18%, transparent);

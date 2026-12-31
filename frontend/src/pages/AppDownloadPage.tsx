@@ -6,7 +6,7 @@ const PRODUCT_NAME = '星轨 · Starlane'
 
 // 桌面端 EXE 已发布；移动端安装包发布后填入对应地址即可自动启用
 const DESKTOP_EXE_URL = '/downloads/StarAtlas-Setup.exe'
-const DESKTOP_VERSION = '3.28.0'
+const DESKTOP_VERSION = '3.29.0'
 const APK_DOWNLOAD_URL = ''
 const IOS_DOWNLOAD_URL = ''
 

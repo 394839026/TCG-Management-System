@@ -1,5 +1,5 @@
 /**
- * 高分辨率细点阵主视觉引擎（星图 / 潮汐）。
+ * 高分辨率细点阵主视觉引擎（星图 / 潮汐 / 橙子）。
  *
  * 一切都在一张方形点阵上采样绘制：每个格子要么空，要么画一个小方点（保留像素基因）。
  * 引擎状态（气泡、卫星相位）只存在引擎实例里，与画布尺寸无关（坐标均为 [-1, 1] 归一化），
@@ -19,7 +19,14 @@ export interface MeridianPalette {
   star: string;
   trail: string;
 }
-export type HeroPalette = TidePalette | MeridianPalette;
+export interface OrangePalette {
+  rind: [string, string, string, string, string];
+  pulp: [string, string, string, string, string];
+  pith: string;
+  leaf: string;
+  spark: string;
+}
+export type HeroPalette = TidePalette | MeridianPalette | OrangePalette;
 
 export interface Satellite {
   color: string;
@@ -315,8 +322,130 @@ class MeridianEngine implements HeroEngine {
   }
 }
 
+// ------------------------------------------------------------------ 橙子
+/** 横切橙子：八瓣果肉随专注进度变得饱满，顶部叶片轻摆，果香微粒缓缓升起 */
+class OrangeEngine implements HeroEngine {
+  private flash = 0;
+  private ripple = -1;
+  private lastT = 0;
+  private motes = Array.from({ length: 8 }, (_, k) => ({
+    side: k % 2 ? 1 : -1,
+    v: -0.85 + (k / 8) * 1.7,
+    sp: 0.045 + (k % 3) * 0.018,
+    ph: k * 1.27,
+  }));
+
+  get bursting() {
+    return this.flash > 0 || this.ripple > 0;
+  }
+
+  burst() {
+    this.flash = 1;
+    this.ripple = 0.8;
+  }
+
+  draw(d: DotCanvas, t: number, input: HeroInput) {
+    const pal = input.palette as OrangePalette;
+    const N = d.N;
+    const cellW = 2 / N;
+    const p = Math.max(0, Math.min(1, input.progress));
+    const dt = this.lastT === 0 ? 0 : Math.min(0.2, t - this.lastT);
+    this.lastT = t;
+    const cx = 0;
+    const cy = 0.06;
+    const R = 0.77;
+    const rindIn = R - 0.06;
+    const pulpOut = R - 0.125;
+    const sector = Math.PI / 4; // 八瓣
+    const sway = input.reducedMotion ? 0 : (input.running ? Math.sin(t * 2.2) * 0.03 : Math.sin(t * 0.6) * 0.008);
+
+    d.begin();
+
+    for (let j = 0; j < N; j++) {
+      const v = d.u(j);
+      for (let i = 0; i < N; i++) {
+        const u = d.u(i);
+        const dx = u - cx;
+        const dy = v - cy;
+        const r = Math.hypot(dx, dy);
+        if (r > R + cellW * 0.5) continue;
+
+        // 完成时的橙色果香波纹
+        if (this.ripple > 0 && Math.abs(r - this.ripple) < cellW * 0.9) {
+          d.dot(i, j, pal.spark, 0.45);
+          continue;
+        }
+        if (r > R) continue;
+
+        // 外圈果皮：左上受光更亮
+        if (r > rindIn) {
+          const shade = Math.max(0, -dx * 0.5 - dy * 0.45 + 0.55) + this.flash * 0.3;
+          const idx = Math.max(0, Math.min(4, Math.round(shade * 4)));
+          d.dot(i, j, pal.rind[idx], 0.68);
+          continue;
+        }
+        // 白瓤与中心蒂
+        if (r > pulpOut || r < 0.075) {
+          d.dot(i, j, pal.pith, 0.48);
+          continue;
+        }
+
+        const a = Math.atan2(dy, dx);
+        const seg = ((a % sector) + sector) % sector;
+        const seam = Math.min(seg, sector - seg) * r;
+        if (seam < cellW * 0.6) {
+          d.dot(i, j, pal.pith, 0.44);
+          continue;
+        }
+
+        const z = Math.sqrt(Math.max(0, 1 - (r / pulpOut) ** 2));
+        const lit = Math.max(0, -dx * 0.45 - dy * 0.45 + z * 0.55);
+        const juice = 0.25 + p * 0.55;
+        const shimmer = Math.sin(r * 22 - t * 1.3 + a * 2) * 0.1;
+        const idx = Math.max(0, Math.min(4, Math.round((lit * 1.45 + juice + shimmer + this.flash * 0.85) * 2.4)));
+        d.dot(i, j, pal.pulp[idx], 0.64);
+      }
+    }
+
+    // 顶部短茎与斜叶
+    for (let j = 0; j < N; j++) {
+      const v = d.u(j);
+      for (let i = 0; i < N; i++) {
+        const u = d.u(i);
+        if (Math.abs(u) < cellW * 0.55 && v > -0.94 && v < -0.7) {
+          d.dot(i, j, pal.leaf, 0.6);
+          continue;
+        }
+        const lx = u - 0.15 - sway;
+        const ly = v + 0.86 + sway * 0.4;
+        const rx = lx * Math.cos(0.5) - ly * Math.sin(0.5);
+        const ry = lx * Math.sin(0.5) + ly * Math.cos(0.5);
+        if ((rx / 0.22) ** 2 + (ry / 0.085) ** 2 <= 1) d.dot(i, j, pal.leaf, 0.66);
+      }
+    }
+
+    // 专注时果香微粒沿橙子两侧缓缓上升
+    if (input.running && !input.reducedMotion) {
+      for (const m of this.motes) {
+        m.v += m.sp * dt;
+        if (m.v > 1.0) m.v = -0.9;
+        const u = m.side * (0.87 + Math.sin(t * 1.5 + m.ph) * 0.035);
+        d.dot(d.cell(u), d.cell(m.v), pal.spark, 0.36 + 0.12 * Math.sin(t * 2 + m.ph));
+      }
+    }
+
+    this.flash = Math.max(0, this.flash - 0.035);
+    if (this.ripple > 0) {
+      this.ripple += 0.022;
+      if (this.ripple > 1.14) this.ripple = -1;
+    }
+    d.end();
+  }
+}
+
 export function createEngine(motif: MotifKey): HeroEngine {
   if (motif === 'tide') return new TideEngine();
+  if (motif === 'orange') return new OrangeEngine();
   return new MeridianEngine();
 }
 
@@ -328,5 +457,17 @@ export const HERO_PALETTES: Record<MotifKey, Record<'light' | 'dark', HeroPalett
   tide: {
     light: { water: ['#bfe6df', '#7fcdc3', '#3fa9a2', '#13807d', '#0d5d63'], foam: '#f4fffd', rim: 'rgba(14,60,66,0.22)', mist: 'rgba(14,90,96,0.10)' },
     dark: { water: ['#174a52', '#1f6b70', '#2b9893', '#45cbbf', '#9be9de'], foam: '#e2fffb', rim: 'rgba(150,220,215,0.25)', mist: 'rgba(150,220,215,0.09)' },
+  },
+  orange: {
+    light: {
+      rind: ['#f9c78a', '#f3a24b', '#e4761d', '#c85c10', '#9c3d0c'],
+      pulp: ['#ffe8bd', '#ffd08a', '#ffb254', '#f58b2e', '#df6a16'],
+      pith: '#fff6e6', leaf: '#5f9a44', spark: 'rgba(180, 85, 20, 0.45)',
+    },
+    dark: {
+      rind: ['#5c3218', '#8c4a1c', '#c86a24', '#f59b45', '#ffd08a'],
+      pulp: ['#4a2712', '#7e4018', '#b85c1d', '#ef973e', '#ffce7a'],
+      pith: '#ffe3b8', leaf: '#9ad47a', spark: 'rgba(255, 198, 130, 0.55)',
+    },
   },
 };

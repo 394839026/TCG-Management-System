@@ -1,12 +1,22 @@
 import type { MotifKey } from '../domain/types';
 
-/** 主题小图标：星图带环行星与卫星 / 潮汐双波 */
+/** 主题小图标：星图带环行星与卫星 / 潮汐双波 / 橙子切片与叶 */
 export function MotifIcon({ motif, size = 16, className = '' }: { motif: MotifKey; size?: number; className?: string }) {
   if (motif === 'tide') {
     return (
       <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" className={className} aria-hidden="true">
         <path d="M1.5 6c2-2 3.5-2 5.5 0s3.5 2 5.5 0" />
         <path d="M1.5 11c2-2 3.5-2 5.5 0s3.5 2 5.5 0" />
+      </svg>
+    );
+  }
+  if (motif === 'orange') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+        <circle cx="8" cy="9.6" r="5.1" />
+        <path d="M8 4.5V2.4" />
+        <path d="M8 4.5c.2-1.6 1.4-2.5 3.1-2.5-.1 1.6-1.1 2.6-3.1 2.5z" fill="currentColor" stroke="none" />
+        <path d="M8 9.6v4.7M8 9.6l3.3-3.3M8 9.6l-3.3-3.3" strokeWidth="1" opacity="0.6" />
       </svg>
     );
   }

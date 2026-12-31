@@ -277,13 +277,25 @@ export function renderDailyArtifactPng(
     '-apple-system, "PingFang SC", sans-serif';
   const sans = '-apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   const mono = '"SF Mono", Menlo, monospace';
-  const radius = motif === 'tide' ? 22 : 3;
+  const radius = motif === 'tide' ? 22 : motif === 'orange' ? 16 : 3;
 
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, width, height);
 
-  // 主题底纹：星图坐标网格 / 潮汐底部水光
-  if (motif === 'tide') {
+  // 主题底纹：星图坐标网格 / 潮汐底部水光 / 橙子暖光果点
+  if (motif === 'orange') {
+    const glow = ctx.createRadialGradient(width * 0.82, height * 0.16, 20, width * 0.82, height * 0.16, height * 0.85);
+    glow.addColorStop(0, withAlpha(accent, 0.22));
+    glow.addColorStop(1, withAlpha(accent, 0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = withAlpha(inkAccent, 0.18);
+    for (const [x, y, r] of [[0.86, 0.2, 6], [0.74, 0.32, 3], [0.92, 0.36, 4], [0.12, 0.86, 4], [0.68, 0.88, 3]] as const) {
+      ctx.beginPath();
+      ctx.arc(width * x, height * y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (motif === 'tide') {
     const glow = ctx.createRadialGradient(width / 2, height * 1.15, 40, width / 2, height * 1.15, height * 0.9);
     glow.addColorStop(0, withAlpha(accent, 0.35));
     glow.addColorStop(1, withAlpha(accent, 0));

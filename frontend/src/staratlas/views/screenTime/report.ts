@@ -24,6 +24,7 @@ const names = { day: '日报', week: '周报', month: '月报' };
 const palettes = {
   starAtlas: ['#171d36', '#f5f5ff', '#b5bddc', '#b6adff', '#ffdda7', '#323865', '#535496'],
   tide: ['#eefaf9', '#103b45', '#50737a', '#08797d', '#f6b368', '#a2ddd9', '#56b7bb'],
+  orange: ['#fff7ea', '#3b2210', '#8c6749', '#df6a16', '#ffc27a', '#f0c99e', '#e8a35a'],
 };
 
 function safeName(name: string) {
@@ -81,7 +82,7 @@ export function renderReport(card: Report, options: ReportOptions) {
   };
   const rule = (y: number) => rect(66, y, 828, 2, muted + '42');
   rect(0, 0, 960, canvas.height, paper);
-  text('S T A R A T L A S    /    ' + MOTIFS[motif].name, 66, 84, 24, accent, 700);
+  text((motif === 'orange' ? 'O R A N G E    /    ' : 'S T A R A T L A S    /    ') + MOTIFS[motif].name, 66, 84, 24, accent, 700);
   text(card.date, 894, 84, 26, muted, 500, true);
   rule(120);
   text((primary ? '键鼠' : '屏幕时间') + names[card.scope] + (card.preview ? ' · 模拟数据' : ''), 66, 191, 34, ink, 600);
@@ -92,7 +93,7 @@ export function renderReport(card: Report, options: ReportOptions) {
   for (let x = 0; x < 120; x++) {
     const half = Math.floor(Math.sqrt(Math.max(0, 100 - (x - 101) ** 2)));
     rect(x * 8, 344 - half * 8, 8, half * 16, sun);
-    const wave = motif === 'tide' ? 0.24 : 0.068;
+    const wave = motif === 'tide' ? 0.24 : motif === 'orange' ? 0.12 : 0.068;
     for (let i = 0; i < 3; i++) {
       const y = 54 + i * 5 + Math.round((motif === 'tide' ? 2 : 4) * Math.sin(x * wave + i * 2));
       rect(x * 8, y * 8, 8, (70 - y) * 8, [hill, ridge, motif === 'starAtlas' ? '#786fb2' : accent][i]);
@@ -102,6 +103,11 @@ export function renderReport(card: Report, options: ReportOptions) {
     for (const [x, y] of [[723, 223], [874, 182], [893, 289], [237, 442], [575, 401]]) {
       rect(x, y - 8, 4, 20, sun);
       rect(x - 8, y, 20, 4, sun);
+    }
+  } else if (motif === 'orange') {
+    for (const [x, y] of [[723, 223], [874, 182], [893, 289], [237, 442], [575, 401]]) {
+      rect(x, y - 6, 12, 12, sun);
+      rect(x + 2, y - 8, 4, 3, hill);
     }
   }
   text(primary && !numbers ? primary.label : '使用节奏', 66, 646, 32, ink, 600);

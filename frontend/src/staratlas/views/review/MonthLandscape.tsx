@@ -6,16 +6,25 @@ const spark = 'M0 -2h1v2h2v1H1v2H0V1h-2V0h2z';
 export function MonthLandscape({ motif, compact = false }: { motif: MotifKey; compact?: boolean }) {
   const stars = motif === 'starAtlas';
   const sea = motif === 'tide';
+  const orange = motif === 'orange';
   return (
     <svg aria-hidden className={compact ? 'device-scene' : 'sg-month-scene'} viewBox={compact ? '100 0 96 40' : '0 0 196 40'}
       preserveAspectRatio="xMaxYMax slice" shapeRendering="crispEdges" fill="currentColor">
       <g fill="var(--mood-3)">
         <path opacity=".13" d="M128 2h12v1h3v2h2v2h2v4h1v8h-1v4h-2v2h-2v2h-3v1h-12v-1h-3v-2h-2v-2h-2v-4h-1v-8h1V7h2V5h2V3h3z" />
-        <path d={stars
-          ? 'M136 7h3v1h2v2h1v2h1v6h-1v2h-2v1h-2v1h-6v-1h-2v-1h-2v-3h2v1h5v-1h2v-1h1v-2h1v-4h-1V8h-2z'
-          : 'M130 7h8v1h2v2h2v2h1v7h-1v2h-2v2h-2v1h-8v-1h-2v-2h-2v-2h-1v-7h1v-2h2V8h2z'} />
+        <path d={orange
+          ? 'M132 6h10v1h3v2h2v3h1v4h-1v3h-2v2h-3v1h-10v-1h-3v-2h-2v-3h-1v-4h1V9h2V7h3z'
+          : stars
+            ? 'M136 7h3v1h2v2h1v2h1v6h-1v2h-2v1h-2v1h-6v-1h-2v-1h-2v-3h2v1h5v-1h2v-1h1v-2h1v-4h-1V8h-2z'
+            : 'M130 7h8v1h2v2h2v2h1v7h-1v2h-2v2h-2v1h-8v-1h-2v-2h-2v-2h-1v-7h1v-2h2V8h2z'} />
       </g>
-      {stars ? (
+      {orange ? (
+        <g fill="var(--heat-3)">
+          <path fill="var(--proj-3)" d="M138 3h5v1h2v1h-3v1h-2V5h-2z" />
+          <path fill="var(--bg-surface)" opacity=".55" d="M133 10h2v2h-2zM140 9h2v2h-2zM144 13h2v2h-2zM137 17h3v2h-3z" />
+          {[[31, 18], [81, 6], [103, 17], [166, 9], [187, 6]].map(([x, y]) => <path key={x} d="M0 0h2v2H0z" transform={`translate(${x} ${y})`} />)}
+        </g>
+      ) : stars ? (
         <g fill="var(--heat-3)">
           {[[31, 18], [81, 6], [103, 17], [159, 11], [187, 6]].map(([x, y]) => <path key={x} d={spark} transform={`translate(${x} ${y})`} />)}
           <path d="M48 10h1v1h-1zM93 13h1v1h-1zM118 3h1v1h-1zM175 15h1v1h-1zM68 19h1v1h-1zM148 19h1v1h-1zM64 14h4v-1h4v-1h4v-1h3v-1h3v1h-3v1h-3v1h-4v1h-4v1h-4z" />

@@ -487,3 +487,11 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 - **前端**：侧栏新增「团队」导航（`team` 视图，可持续自定义显隐与排序），`views/TeamView.tsx` 提供工作区切换、创建团队、搜索发现/手动直邀/邀请码与分享链接（`?invite=CODE` 自动识别并直达团队页）、邀请管理、成员角色/转让/移除/退出与远端版本轮询提示；`data/repository.ts` 按用户 + 工作区隔离浏览器缓存、SQLite 键与云端 revision，团队工作区在桌面端同样支持云端协作。
 - **桌面端同步**：版本统一升至 `3.28.0`，`/downloads/latest.json` 同步新版本与 SHA256，桌面端 EXE 与网页版均包含团队视图，可自动更新。
 - **验证**：19 项线上 API E2E 全部通过（创建、用户搜索、直邀、接受、邀请码加入、共享快照读写、409 冲突、viewer 403、非成员 403、工作区列表、重置邀请码、解散级联清理），测试账号已清理；发布守卫 exit=0。
+
+### 14.10 橙子主题（2027-01-01）
+- **定位**：参考「沉星 / 潮汐」两套主题的完整结构新增第三套主题 `orange`（橙子 · Orange），浅色优先、奶油暖橙 + 琥珀夜橙双色板；主题数据仍在 `domain/motifs.ts` 的 `MOTIFS` / `MOTIF_LIST`，设置页、引导页与命令面板自动列出，旧快照经 `normalizeSnapshot` 校验 `MotifKey` 后兼容。
+- **设计变量**：`styles/tokens.css` 新增橙子形状/字体/动效（中圆角、圆体、轻快微弹 `--ease-theme: cubic-bezier(0.22, 1.15, 0.36, 1)`）与浅/深色全套色板（含 `--heat-*`、`--mood-1..5`、`--proj-1..6`、阴影与表单变量），深色选择器同时兼容弹层内部 `[data-motif]`；`views/review/feelings.css` 补 `--low-tone`。
+- **主视觉与动效**：`components/hero/engines.ts` 新增 `OrangeEngine` 与 `HERO_PALETTES.orange`（八瓣点阵橙子、白瓤、叶片、果香微粒、完成时果香波纹）；`MotifIcon.tsx` 增加橙子切片小图标；`theme/motion.ts` 增加 `orange` 入场动效与 `CLOCK_ROUND`；`CompletionConfetti.tsx` 增加果瓣与小叶粒子及飘落物理。
+- **主题化文案与画面**：`motifs.ts` 补齐橙子用词（今日橙时、连续日晒、收果、今日果篮、托盘与导出签名等）；`HyperfocusOverlay`、`MonthLandscape`、`views/screenTime/report.ts`、`utils/artifactExport.ts` 均由 `MotifKey` 分支补齐橙子专属画面；设置页主题网格改为 3 列、引导页第三张卡居中。
+- **桌面端**：新增 `icons/tray-icon-orange.png` 黑色模板图，`src-tauri/src/desktop.rs` 的 `tray_icon_bytes` 映射 `orange`；版本统一升至 `3.29.0` 并同步 `/downloads/latest.json`。
+- **验证**：`npx tsc -b` 0 错误，网页版发布守卫 exit=0，桌面 NSIS 内嵌资源与 `dist-desktop` 哈希逐一一致且中文引导保留。

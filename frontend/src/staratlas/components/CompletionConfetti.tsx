@@ -4,7 +4,7 @@ import type { MotifKey } from '../domain/types';
 
 /**
  * 完成一件事时的小彩带：从点击位置向上喷出，受重力落下后淡出。
- * 形状随主题：星图 = 四芒星 + 细流星；潮汐 = 圆泡 + 小水圈。
+ * 形状随主题：星图 = 四芒星 + 细流星；潮汐 = 圆泡 + 小水圈；橙子 = 果瓣 + 小叶。
  * 颜色取当前主题的强调色与项目色槽，深浅色自动适配。
  */
 
@@ -37,6 +37,7 @@ interface Piece {
 const PHYSICS: Record<MotifKey, { count: number; gravity: number; drag: number; speed: [number, number]; spread: number }> = {
   starAtlas: { count: 30, gravity: 900, drag: 1.1, speed: [460, 860], spread: 0.95 },
   tide: { count: 34, gravity: 520, drag: 1.6, speed: [260, 520], spread: 1.25 },
+  orange: { count: 32, gravity: 680, drag: 1.25, speed: [320, 620], spread: 1.05 },
 };
 
 function themeColors(): string[] {
@@ -59,7 +60,20 @@ function drawPiece(ctx: CanvasRenderingContext2D, p: Piece, motif: MotifKey) {
   ctx.fillStyle = p.color;
   ctx.strokeStyle = p.color;
   const s = p.size;
-  if (motif === 'tide') {
+  if (motif === 'orange') {
+    ctx.beginPath();
+    if (p.kind) {
+      // 小叶：斜椭圆
+      ctx.ellipse(0, 0, s * 0.85, s * 0.38, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // 果瓣：扇形
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, s * 1.05, -0.72, 0.72);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (motif === 'tide') {
     ctx.beginPath();
     if (p.kind) {
       ctx.lineWidth = Math.max(1, s * 0.22);
@@ -172,6 +186,7 @@ export function CompletionConfetti({
         p.vx *= k;
         p.vy = p.vy * k + c.gravity * dt;
         if (m === 'tide') p.vx += Math.sin(p.age * 9 + p.rot) * 22 * dt; // 水泡左右轻摆
+        if (m === 'orange') p.vx += Math.sin(p.age * 6 + p.rot) * 34 * dt; // 果瓣轻轻飘落
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.rot += p.vr * dt;

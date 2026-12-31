@@ -82,7 +82,7 @@ export function Onboarding() {
                     onClick={() => { if (!on) void updateSettings({ motif: m.key }); }}
                     data-motif={m.key}
                     data-theme={appearance}
-                    className="flex flex-col items-start gap-1 rounded-[var(--radius-lg)] p-3 text-left transition-transform active:translate-y-[1px]"
+                    className="flex flex-col items-start gap-1 rounded-[var(--radius-lg)] p-3 text-left transition-transform active:translate-y-[1px] last:col-span-2 last:w-[calc(50%-5px)] last:justify-self-center"
                     style={{
                       background: 'var(--bg-surface)',
                       color: 'var(--ink-primary)',

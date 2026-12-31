@@ -5,6 +5,7 @@ import type { MotifKey } from '../domain/types';
  * 主题动效语汇：
  * - 星图：模块沿弧线「入轨」，起止精确、无回弹
  * - 潮汐：模块带轻微模糊从下方浮起，节奏最慢最柔（托起）
+ * - 橙子：模块轻快上浮并带一点饱满回弹
  */
 export interface ThemeMotion {
   /** 共享元素形变 */
@@ -14,7 +15,7 @@ export interface ThemeMotion {
   /** 子模块入场 */
   item: Variants;
   /** 完成反馈粒子的形态 */
-  burst: 'grains' | 'ripple' | 'meteor';
+  burst: 'grains' | 'ripple' | 'meteor' | 'petal';
 }
 
 const starAtlas: ThemeMotion = {
@@ -43,7 +44,22 @@ const tide: ThemeMotion = {
   burst: 'ripple',
 };
 
-export const THEME_MOTION: Record<MotifKey, ThemeMotion> = { starAtlas, tide };
+const orange: ThemeMotion = {
+  layout: { duration: 0.52, ease: [0.22, 1.15, 0.36, 1] },
+  container: { hidden: {}, show: { transition: { staggerChildren: 0.045, delayChildren: 0.1 } } },
+  item: {
+    hidden: { opacity: 0, y: 14, scale: 0.96 },
+    show: {
+      opacity: 1,
+      y: [14, -3, 0],
+      scale: [0.96, 1.02, 1],
+      transition: { duration: 0.5, times: [0, 0.7, 1], ease: [0.22, 1.15, 0.36, 1] },
+    },
+  },
+  burst: 'petal',
+};
 
-/** 点阵数字的点形：星图 / 潮汐圆点 */
-export const CLOCK_ROUND: Record<MotifKey, number> = { starAtlas: 0.5, tide: 0.5 };
+export const THEME_MOTION: Record<MotifKey, ThemeMotion> = { starAtlas, tide, orange };
+
+/** 点阵数字的点形：橙子更饱满一些 */
+export const CLOCK_ROUND: Record<MotifKey, number> = { starAtlas: 0.5, tide: 0.5, orange: 0.7 };

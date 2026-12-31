@@ -94,9 +94,36 @@ export const MOTIFS: Record<MotifKey, MotifCopy> = {
     exportFooter: 'TIDE · 本地生成',
     exportTagline: '专注像潮水，一次次回流，水位就慢慢涨上来。',
   },
+  orange: {
+    key: 'orange',
+    name: '橙子',
+    english: 'Orange',
+    subtitle: '奶油暖橙 · 果瓣切片 · 轻快微弹',
+    kicker: '剥开今天，先做最甜的一件事',
+    statHours: '今日橙时',
+    statStreak: '连续日晒',
+    statusVerb: '收果',
+    progressVerb: '今日收果',
+    artifactTitle: '今日果篮',
+    chamberKicker: '果 香 正 在 升 起',
+    completeToast: '一瓣入篮，今天更甜一点',
+    expandLabel: '推进视图',
+    calmLabel: '回到橙子',
+    defaultSound: 'piano',
+    preferredAppearance: 'light',
+    tray: {
+      show: '打开橙子工作台',
+      hyperfocus: '剥开专注',
+      review: '查看今日果篮',
+      quit: '退出橙子',
+      tooltip: '橙子 · Orange',
+    },
+    exportFooter: 'ORANGE · 本地生成',
+    exportTagline: '把大目标剥成一瓣一瓣，专注就变得多汁而具体。',
+  },
 };
 
-export const MOTIF_LIST: MotifCopy[] = [MOTIFS.starAtlas, MOTIFS.tide];
+export const MOTIF_LIST: MotifCopy[] = [MOTIFS.starAtlas, MOTIFS.tide, MOTIFS.orange];
 
 /** 小结卡标题：「今日航迹」换成「当日 / 本周 / 本月航迹」，潮汐同理 */
 export const layerTitle = (m: MotifCopy, when: '今日' | '当日' | '本周' | '本月') => m.artifactTitle.replace(/^今日/, when);
