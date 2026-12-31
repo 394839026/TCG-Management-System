@@ -47,8 +47,8 @@ const BUSINESS_MODULES = [
     icon: Layers,
     title: '集换式卡牌',
     en: 'TRADING CARD GAMES',
-    description: '围绕集换式卡牌开展 IP 运营、赛事组织、卡店合作与玩家社区建设，并以「星轨 · Starlane」提供数字化支撑。',
-    tags: ['卡牌运营', '赛事体系', '卡店生态', '星轨平台'],
+    description: '围绕集换式卡牌开展 IP 运营、赛事组织、卡店合作与玩家社区建设，旗下拥有「沉星之间」「橙逯卡牌」两家线下牌店，并以「星轨 · Starlane」提供数字化支撑。',
+    tags: ['卡牌运营', '赛事体系', '沉星之间', '橙逯卡牌', '星轨平台'],
     accent: 'cyan',
   },
   {
