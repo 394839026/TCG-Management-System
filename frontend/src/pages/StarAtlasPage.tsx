@@ -2,18 +2,18 @@ import { useEffect } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { getOfficialLoginUrl, WORKSPACE_PATH } from '@/lib/officialPaths'
 import { isDesktopRuntime } from '@/lib/desktopRuntime'
-import { mapOfficialUser, setUser } from '@/sandglass/api/client'
-import SandglassApp from '@/sandglass/App'
-import { AuthGate } from '@/sandglass/components/AuthGate'
-import { installDesktopContextMenu } from '@/sandglass/platform/contextMenu'
-import { installFontPreference } from '@/sandglass/platform/fonts'
-import { installOverlayScrollbar } from '@/sandglass/platform/overlayScrollbar'
-import '@/sandglass/index.css'
+import { mapOfficialUser, setUser } from '@/staratlas/api/client'
+import StarAtlasApp from '@/staratlas/App'
+import { AuthGate } from '@/staratlas/components/AuthGate'
+import { installDesktopContextMenu } from '@/staratlas/platform/contextMenu'
+import { installFontPreference } from '@/staratlas/platform/fonts'
+import { installOverlayScrollbar } from '@/staratlas/platform/overlayScrollbar'
+import '@/staratlas/index.css'
 
 /**
  * 星图 · StarAtlas 工作台官网入口。
  * - 复用官网统一登录态（localStorage.token），未登录回官网通用业务登录页
- * - 外层 #sandglass-root 承载全部主题变量与样式作用域，不影响官网其他页面
+ * - 外层 #staratlas-root 承载全部主题变量与样式作用域，不影响官网其他页面
  */
 export function StarAtlasPage() {
   const { isAuthenticated, isLoading, user } = useAuth()
@@ -39,7 +39,7 @@ export function StarAtlasPage() {
   if (!desktop && (isLoading || !isAuthenticated)) {
     return (
       <div
-        id="sandglass-root"
+        id="staratlas-root"
         data-theme="dark"
         data-motif="starAtlas"
         className="flex h-screen w-screen items-center justify-center text-sm text-slate-300"
@@ -51,9 +51,9 @@ export function StarAtlasPage() {
   }
 
   return (
-    <div id="sandglass-root" data-theme="dark" data-motif="starAtlas">
+    <div id="staratlas-root" data-theme="dark" data-motif="starAtlas">
       <AuthGate>
-        <SandglassApp />
+        <StarAtlasApp />
       </AuthGate>
     </div>
   )

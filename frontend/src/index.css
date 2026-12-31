@@ -4,13 +4,13 @@
 
 @layer base {
   /* 星图工作台焦点环（仅作用域内生效） */
-  #sandglass-root :is(button, input, select, textarea):focus-visible {
+  #staratlas-root :is(button, input, select, textarea):focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
 
   /* 星图工作台字号偏好：仅作用域化生效，保持低于工具类 */
-  #sandglass-root[data-ui-size] :is(.font-mono-num, .num, .tabular-nums) { font-size: var(--ui-base); }
+  #staratlas-root[data-ui-size] :is(.font-mono-num, .num, .tabular-nums) { font-size: var(--ui-base); }
 
   :root {
     /* Lucian UX/UI 默认浅色令牌映射（精确 HSL 换算自 --ux-* 官方色值） */

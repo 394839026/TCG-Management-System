@@ -182,9 +182,10 @@ function RoutedErrorBoundary({ children }: { children: React.ReactNode }) {
 // 根路径分流：网页版 / 展示公司官网首页；桌面端窗口默认加载 /，直接进入沉星工作台
 // React Router 7 中带子路由的 "/" 优先级高于独立 "/"，因此在路由树外层显式分流
 function RootPathGate({ children }: { children: React.ReactNode }) {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   if (pathname === '/') {
-    if (isDesktopRuntime()) return <Navigate to={WORKSPACE_PATH} replace />
+    // 桌面端快捷面板以 index.html?window=popover 启动，需保留查询串
+    if (isDesktopRuntime()) return <Navigate to={{ pathname: WORKSPACE_PATH, search }} replace />
     return <CompanyHomePage />
   }
   return <>{children}</>

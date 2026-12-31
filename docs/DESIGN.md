@@ -439,8 +439,8 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 | `server.js` | `/api/snapshot` 单独放宽 JSON 上限至 20mb；挂载新路由并预加载 `Snapshot` |
 
 ### 14.3 前端移植与样式隔离
-- 源码放在 `frontend/src/staratlas/`，由 `pages/StarAtlasPage.tsx` 懒加载；外层容器 `#sandglass-root`。
-- 原 `:root` / `html` / `body` / `[data-motif]` / `[data-theme]` 样式与 CSS 变量全部作用域化到 `#sandglass-root`，`document.documentElement.dataset.*` 改为写在同一容器上；弹窗 portal 与主题读取统一走 `utils/portalHost.ts` 的 `getSgRoot()`，避免污染官网全局样式。
+- 源码放在 `frontend/src/staratlas/`，由 `pages/StarAtlasPage.tsx` 懒加载；外层容器 `#staratlas-root`。
+- 原 `:root` / `html` / `body` / `[data-motif]` / `[data-theme]` 样式与 CSS 变量全部作用域化到 `#staratlas-root`，`document.documentElement.dataset.*` 改为写在同一容器上；弹窗 portal 与主题读取统一走 `utils/portalHost.ts` 的 `getSgRoot()`，避免污染官网全局样式。
 - `api/client.ts` 改写为复用 `localStorage.token`，不再提供独立注册/登录；401 回跳 `/business-login?next=/staratlas`。
 - `officialPaths.ts` 增加 `/staratlas`，保证官网侧 401 不回退星轨赛博登录页。
 
@@ -454,8 +454,8 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 - **跨账号数据隔离（关键修复）**：`data/repository.ts` 的 `BROWSER_STORAGE_KEY` 由全局单键改为按官网用户 ID 隔离（`starAtlas.snapshot.v3.<uid>`），启动时主动丢弃旧单键缓存；云端 `revision` 改为按用户 ID 的 Map 管理，避免切换账号后带错版本号或读到上一账号私有快照。
 - **文件接口安全**：`routes/staratlasFiles.js` 增加扩展名白名单与图片 MIME 一致性校验（拒绝 `.html`/`.svg`/脚本伪装）、按用户写入 `.owners` 归属并在读取时校验（越权返回 403）、拒绝含路径分隔符/`.` 段的参数、设置 `Cache-Control: private, no-store`、`Referrer-Policy: no-referrer` 与 `X-Content-Type-Options: nosniff`。
 - **快照接口安全**：`routes/staratlasSnapshot.js` 校验 `workspaceId`（`[a-zA-Z0-9_-]{1,64}`）、`revision` 非负整数，并限制序列化大小 12MB（低于 MongoDB 16MB 单文档上限，超限返回 413）。
-- **官网样式隔离补强**：`hooks/useUpdateCheck.ts` 将 `inert` 作用域限定在 `#sandglass-root`；`styles/tokens.css` 暗色色板选择器同时兼容弹层内部 `[data-motif]`，避免音景弹层脱离主题。
-- **构建优化**：`vite.config.ts` 拆分 `vendor-sandglass-{motion,dnd,editor,markdown,date,tauri}` 独立缓存块；将 `repository.ts` 与 `persistence.ts` 中已静态引入的模块改为静态导入，消除 4 处动态/静态混用警告。`StarAtlasPage` 主 chunk 由 1,050 kB（gzip 353 kB）降至 660 kB（gzip 228 kB）。
+- **官网样式隔离补强**：`hooks/useUpdateCheck.ts` 将 `inert` 作用域限定在 `#staratlas-root`；`styles/tokens.css` 暗色色板选择器同时兼容弹层内部 `[data-motif]`，避免音景弹层脱离主题。
+- **构建优化**：`vite.config.ts` 拆分 `vendor-staratlas-{motion,dnd,editor,markdown,date,tauri}` 独立缓存块；将 `repository.ts` 与 `persistence.ts` 中已静态引入的模块改为静态导入，消除 4 处动态/静态混用警告。`StarAtlasPage` 主 chunk 由 1,050 kB（gzip 353 kB）降至 660 kB（gzip 228 kB）。
 - **验证**：线上 18 项 API E2E 全部通过（未激活门禁、快照读写与 revision、非法工作区 400、超大快照 413、合法 PNG 上传、危险扩展名/伪造 MIME 400、路径穿越 404、跨账号附件 403、账号间快照隔离），测试账号与附件已清理；发布守卫 exit=0。
 
 ### 14.6 品牌与引导页统一（2026-12-31）
@@ -466,6 +466,6 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 ### 14.7 沉星桌面端 EXE（2026-12-31）
 - **目标**：保留并提供 Windows 桌面端 EXE 下载；统一官网账号；未登录可离线使用、数据默认保存在本机客户端；登录后可与网页端同步，首次登录由用户选择同步方向，避免静默覆盖丢数据。
 - **桌面壳**：`frontend/src-tauri/` 补齐 Tauri 2 Rust 壳（`Cargo.toml`、`build.rs`、`src/main.rs`、`src/lib.rs`、`capabilities/default.json`、`icons/`），本地 SQLite 落在 `%APPDATA%/com.xingchen.staratlas/staratlas.db`，实现 `execute_transaction`、`read_local_snapshot`、`backup_write`、`open_data_directory`、`open_local_path_cmd`、`show_main_window_cmd` 及桌面专属命令的安全降级。
-- **账号与同步**：`vite.config.ts` 注入 `__DESKTOP_API_BASE__`（默认 `http://124.221.208.31`，可经 `VITE_DESKTOP_API_BASE` 覆盖）；`lib/desktopRuntime.ts` 仅在 Tauri 运行时切换为绝对 API 地址，网页版仍走相对 `/api`。`server.js` CORS 白名单加入 `http://tauri.localhost` 等 Tauri 2 来源。`StarAtlasPage.tsx` 桌面端不强制登录；`AuthGate.tsx` 桌面端账号条提供离线状态、官网账号登录弹窗与「上传本地覆盖云端 / 拉取云端覆盖本地 / 暂不同步」选择，`sandglass/api/desktopSync.ts` 负责本地 SQLite 与 `/api/snapshot` 同步。
+- **账号与同步**：`vite.config.ts` 注入 `__DESKTOP_API_BASE__`（默认 `http://124.221.208.31`，可经 `VITE_DESKTOP_API_BASE` 覆盖）；`lib/desktopRuntime.ts` 仅在 Tauri 运行时切换为绝对 API 地址，网页版仍走相对 `/api`。`server.js` CORS 白名单加入 `http://tauri.localhost` 等 Tauri 2 来源。`StarAtlasPage.tsx` 桌面端不强制登录；`AuthGate.tsx` 桌面端账号条提供离线状态、官网账号登录弹窗与「上传本地覆盖云端 / 拉取云端覆盖本地 / 暂不同步」选择，`staratlas/api/desktopSync.ts` 负责本地 SQLite 与 `/api/snapshot` 同步。
 - **构建与托管**：`npm run build:desktop` 以 `--mode desktop` 构建到 `frontend/dist-desktop`（禁用 `publicDir`，排除星轨 684MB 卡图库与 OCR 语言包）；`npx tauri build` 产出 NSIS 安装包 `StarAtlas_3.25.0_x64-setup.exe`（4.47 MiB），托管于 `/var/www/TCG-Management-System/downloads/StarAtlas-Setup.exe`，Nginx `location /downloads/` 以 `application/octet-stream` 强制下载；官网 `/app-download` 新增 Windows 桌面端下载卡片。
 - **验收口径**：EXE 可下载且 SHA256 一致；`Origin: http://tauri.localhost` 可正常登录并读写 `/api/snapshot`；未登录直接进入工作台并使用本地 SQLite；首次登录弹出同步方向选择；发布守卫 exit=0 且网页版关键路由与 chunk 全部 200。
