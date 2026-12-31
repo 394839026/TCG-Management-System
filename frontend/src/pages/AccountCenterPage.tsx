@@ -320,7 +320,7 @@ export function AccountCenterPage() {
                 to={WORKSPACE_PATH}
                 className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:brightness-110"
               >
-                <Monitor className="h-4 w-4" />
+                <Sparkles className="h-4 w-4" />
                 进入星图工作台
                 <ArrowRight className="h-4 w-4" />
               </Link>

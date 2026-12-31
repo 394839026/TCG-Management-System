@@ -6,7 +6,6 @@ import {
   Compass,
   FolderKanban,
   Gamepad2,
-  Hourglass,
   Handshake,
   Layers,
   Mic2,
@@ -157,7 +156,7 @@ export function CompanyHomePage() {
               to={WORKSPACE_PATH}
               className="inline-flex items-center gap-1.5 rounded-lg border border-purple-400/30 bg-purple-500/10 px-3 py-2 text-xs font-medium text-purple-200 transition hover:border-purple-300/60 hover:text-purple-100 sm:text-sm"
             >
-              <Hourglass className="h-3.5 w-3.5" />
+              <Sparkles className="h-3.5 w-3.5" />
               星图工作台
             </Link>
             <Link
@@ -295,7 +294,7 @@ export function CompanyHomePage() {
               <div className="max-w-2xl space-y-4">
                 <div className="flex items-center gap-3">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-purple-400/30 bg-purple-500/15">
-                    <Hourglass className="h-6 w-6 text-purple-300" />
+                    <Sparkles className="h-6 w-6 text-purple-300" />
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
