@@ -1,8 +1,6 @@
 import { Link } from 'react-router-dom'
 import { Apple, ArrowLeft, Download, Monitor, Orbit, Smartphone, Sparkles } from 'lucide-react'
 
-import { OfficialWhisper } from './OfficialWhisper'
-
 const COMPANY_NAME = '星沉'
 const PRODUCT_NAME = '星轨 · Starlane'
 
@@ -209,7 +207,6 @@ export function AppDownloadPage() {
             <Link to="/" className="transition hover:text-cyan-300">返回官网</Link>
           </div>
         </div>
-        <OfficialWhisper />
       </footer>
     </div>
   )

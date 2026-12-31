@@ -12,8 +12,6 @@ import {
 } from 'lucide-react'
 import { ACCOUNT_CENTER_PATH, useUnifiedEntry } from '@/lib/unifiedEntry'
 
-import { OfficialWhisper } from './OfficialWhisper'
-
 const COMPANY_NAME = '星沉'
 const PRODUCT_NAME = '星轨 · Starlane'
 
@@ -203,7 +201,6 @@ export function PortalPage() {
             <Link to={entryDestination} className="transition hover:text-cyan-300">进入星轨</Link>
           </div>
         </div>
-        <OfficialWhisper />
       </footer>
     </div>
   )

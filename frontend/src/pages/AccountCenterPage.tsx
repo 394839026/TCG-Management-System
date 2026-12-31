@@ -25,8 +25,6 @@ import { authService } from '@/services/auth'
 import { avatarService } from '@/services/api'
 import { getBusinessLoginUrl, useUnifiedEntry, WORKSPACE_PATH } from '@/lib/unifiedEntry'
 
-import { OfficialWhisper } from './OfficialWhisper'
-
 const COMPANY_NAME = '星沉'
 
 const ACCEPT_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
@@ -526,7 +524,6 @@ export function AccountCenterPage() {
             <Link to={getBusinessLoginUrl('/account')} className="transition hover:text-cyan-300">切换账号</Link>
           </div>
         </div>
-        <OfficialWhisper />
       </footer>
     </div>
   )
