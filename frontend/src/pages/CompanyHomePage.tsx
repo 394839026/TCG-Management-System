@@ -4,11 +4,13 @@ import {
   ArrowUpRight,
   Boxes,
   CalendarRange,
+  Clock3,
   Compass,
   FolderKanban,
   Gamepad2,
   Handshake,
   Layers,
+  MapPin,
   Mic2,
   NotebookPen,
   Orbit,
@@ -85,6 +87,21 @@ const BUSINESS_MODULES = [
   },
 ] as const
 
+const OFFLINE_STORES = [
+  {
+    name: '沉星之间',
+    address: '福建省福州市仓山区三盛滨江国际2号楼1807',
+    hours: '周一至周天 14:00–24:00',
+    accent: 'cyan',
+  },
+  {
+    name: '橙逯卡牌',
+    address: '福建省福州市鼓楼区衣景华庭二期商场2楼',
+    hours: '周一至周天 14:30–22:30（周二休息）',
+    accent: 'amber',
+  },
+] as const
+
 const ACCENT_STYLES = {
   cyan: {
     border: 'border-cyan-400/30 hover:border-cyan-300/60',
@@ -125,6 +142,14 @@ const ACCENT_STYLES = {
     iconText: 'text-emerald-300',
     line: 'via-emerald-400/50',
     hoverShadow: 'hover:shadow-emerald-500/10',
+  },
+  amber: {
+    border: 'border-amber-400/25 hover:border-amber-300/50',
+    iconBorder: 'border-amber-400/30',
+    iconBg: 'bg-amber-500/15',
+    iconText: 'text-amber-300',
+    line: 'via-amber-400/50',
+    hoverShadow: 'hover:shadow-amber-500/10',
   },
 } as const
 
@@ -400,6 +425,52 @@ export function CompanyHomePage() {
                         <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
                     )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* 旗下线下牌店 */}
+          <div className="mt-10">
+            <div className="mb-5 flex items-center gap-2">
+              <span className="h-px w-8 bg-cyan-400/40" />
+              <h3 className="font-mono text-xs uppercase tracking-[0.2em] text-slate-400">
+                Offline Stores · 旗下线下牌店
+              </h3>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {OFFLINE_STORES.map(({ name, address, hours, accent }) => {
+                const style = ACCENT_STYLES[accent]
+                return (
+                  <div
+                    key={name}
+                    className={`relative overflow-hidden rounded-2xl border bg-slate-900/60 p-6 backdrop-blur-xl transition hover:shadow-2xl ${style.border} ${style.hoverShadow}`}
+                  >
+                    <div
+                      className={`pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent ${style.line} to-transparent`}
+                    />
+                    <div className="flex items-start justify-between gap-3">
+                      <div
+                        className={`flex h-11 w-11 items-center justify-center rounded-xl border ${style.iconBorder} ${style.iconBg}`}
+                      >
+                        <Store className={`h-5 w-5 ${style.iconText}`} />
+                      </div>
+                      <span className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 font-mono text-[10px] tracking-wider text-slate-400">
+                        线下牌店
+                      </span>
+                    </div>
+                    <h4 className="mt-5 text-lg font-bold text-white">{name}</h4>
+                    <div className="mt-4 space-y-2.5 text-sm leading-relaxed text-slate-400">
+                      <p className="flex items-start gap-2.5">
+                        <MapPin className={`mt-0.5 h-4 w-4 shrink-0 ${style.iconText}`} />
+                        <span>{address}</span>
+                      </p>
+                      <p className="flex items-start gap-2.5">
+                        <Clock3 className={`mt-0.5 h-4 w-4 shrink-0 ${style.iconText}`} />
+                        <span>{hours}</span>
+                      </p>
+                    </div>
                   </div>
                 )
               })}
