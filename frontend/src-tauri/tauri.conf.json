@@ -55,7 +55,11 @@
     "longDescription": "沉星 · StarAtlas 是支持本地离线、系统托盘常驻、提醒通知与官网账号同步的项目工作台。",
     "windows": {
       "minimumWebview2Version": "111.0.0.0",
-      "nsis": { "installMode": "currentUser" }
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["SimpChinese"],
+        "displayLanguageSelector": false
+      }
     }
   }
 }
