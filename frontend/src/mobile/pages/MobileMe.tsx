@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BarChart3, CalendarDays, ChevronRight, Copy, Gift, Package, Settings, Shield, Sparkles, Swords, Target, Ticket, Trophy, LogOut } from 'lucide-react'
+import { BarChart3, CalendarDays, ChevronRight, Copy, Gift, Package, Settings, Shield, Sparkles, Store, Swords, Target, Ticket, Trophy, LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmSheet, MButton, TrustBadge } from '@/components/mobile'
 import { useAuth } from '@/contexts/AuthContext'
@@ -50,6 +50,7 @@ export default function MobileMe() {
     { label: '抽卡模拟器', desc: '模拟抽卡与概率预览', icon: Sparkles, to: '/m/gacha' },
     { label: '积分商城', desc: '用积分兑换商品', icon: Gift, to: '/m/platform-store' },
     { label: '发售日历', desc: '关注即将发售的产品', icon: CalendarDays, to: '/m/product-releases' },
+    { label: '官网与门店', desc: '业务布局 / 线下牌店 / 展会合作', icon: Store, to: '/' },
     ...(isAdmin ? [{ label: '管理速览', desc: '数据 / 权限 / 管理页引导', icon: BarChart3, to: '/m/analytics' }] : []),
   ]
 
@@ -144,7 +145,7 @@ export default function MobileMe() {
       <MButton variant="ghost" block className="mt-5" onClick={() => setLogoutOpen(true)}>
         <LogOut className="h-4 w-4" />退出登录
       </MButton>
-      <p className="mt-4 text-center text-m-2xs text-m-text3">星轨 · Starlane <Sparkles className="inline h-3 w-3" aria-hidden="true" /></p>
+      <p className="mt-4 text-center text-m-2xs text-m-text3">星沉 · 星轨 · Starlane <Sparkles className="inline h-3 w-3" aria-hidden="true" /></p>
 
       <ConfirmSheet
         open={logoutOpen}

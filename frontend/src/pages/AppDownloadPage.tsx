@@ -67,7 +67,7 @@ export function AppDownloadPage() {
             </span>
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-sm leading-relaxed text-slate-400 sm:text-base">
-            Windows 原生桌面端已开放下载：不登录可离线使用，数据默认保存在本机；登录官网账号后可与网页端同步。移动端安装包正在准备中。
+            「星沉」旗下桌面端与移动端同属官网统一账号体系：Windows 原生桌面端（星图 · StarAtlas）已开放下载，不登录可离线使用，数据默认保存在本机；登录官网账号后可与网页端同步。移动端 APP 正在准备中，将同步覆盖卡册、店铺、战队与赛事等星轨核心能力。
           </p>
         </div>
 
@@ -95,7 +95,7 @@ export function AppDownloadPage() {
                       已开放 · v{DESKTOP_VERSION}
                     </span>
                   </div>
-                  <h3 className="mt-5 text-lg font-bold text-white">沉星 · StarAtlas Windows 桌面端</h3>
+                  <h3 className="mt-5 text-lg font-bold text-white">星图 · StarAtlas Windows 桌面端</h3>
                   <p className="mt-2 text-sm leading-relaxed text-slate-300">
                     面向个人与团队的原生桌面工作台：专注计时、阶段与交付、任务与甘特时间轴、复盘笔记、星穹文件地图与团队共享工作区；内置托盘常驻、提醒通知、全局快捷键与截图、自动更新等桌面能力。
                     未登录即可离线使用，数据默认保存在本机客户端；登录官网账号后，可与网页端同步。
@@ -131,9 +131,9 @@ export function AppDownloadPage() {
                   待发布
                 </span>
               </div>
-              <h3 className="mt-5 text-lg font-bold text-white">Android 版</h3>
+              <h3 className="mt-5 text-lg font-bold text-white">Android 版 · 星轨移动端</h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                APK 安装包即将开放下载，支持 Android 8.0 及以上版本。
+                APK 安装包即将开放下载，支持 Android 8.0 及以上版本。使用「星沉」官网统一账号登录，与网页端数据同步，覆盖电子卡册、店铺经营、战队协作与赛事管理；并联动「沉星之间」「橙逯卡牌」线下牌店及展会合作活动。
               </p>
               <div className="mt-6">
                 {APK_DOWNLOAD_URL ? (
@@ -168,9 +168,9 @@ export function AppDownloadPage() {
                   待上架
                 </span>
               </div>
-              <h3 className="mt-5 text-lg font-bold text-white">iOS 版</h3>
+              <h3 className="mt-5 text-lg font-bold text-white">iOS 版 · 星轨移动端</h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                App Store 版本正在准备上架，开放后可从此处直接跳转安装。
+                App Store 版本正在准备上架，开放后可从此处直接跳转安装。与 Android 版共用官网统一账号与云端数据，支持卡册、店铺、战队、赛事等核心功能，以及线下门店与展会合作联动。
               </p>
               <div className="mt-6">
                 {IOS_DOWNLOAD_URL ? (
