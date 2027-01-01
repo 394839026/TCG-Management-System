@@ -7,6 +7,7 @@ const UserTask = require('../models/UserTask');
 const Notification = require('../models/Notification');
 const { protect, authorize } = require('../middleware/auth');
 const { parsePagination } = require('../utils/pagination');
+const { beijingDayKey, normalizeDayKey, msUntilBeijingMidnight } = require('../utils/beijingDay');
 
 // 发送通知
 const sendNotification = async (recipient, type, title, content, data = {}) => {
@@ -43,7 +44,8 @@ router.get('/me', protect, async (req, res) => {
         points: user.points,
         canCheckIn: canCheckIn,
         totalCheckIns: user.totalCheckIns || 0,
-        lastCheckInDate: user.lastCheckInDate
+        lastCheckInDate: user.lastCheckInDate,
+        checkInResetAt: new Date(Date.now() + msUntilBeijingMidnight()).toISOString()
       }
     });
   } catch (error) {
@@ -277,9 +279,9 @@ router.post('/grant-daily-exp', protect, async (req, res) => {
   try {
     const user = await User.findById(req.user._id);
     
-    // 检查今天是否已经领取过每日经验
-    const today = new Date().toDateString();
-    const alreadyGranted = user.lastDailyExpGrant === today;
+    // 检查今天是否已经领取过每日经验（北京时间 0 点重置）
+    const today = beijingDayKey();
+    const alreadyGranted = normalizeDayKey(user.lastDailyExpGrant) === today;
     
     if (alreadyGranted) {
       return res.status(400).json({

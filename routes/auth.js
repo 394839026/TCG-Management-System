@@ -15,6 +15,7 @@ const Backpack = require('../models/Backpack');
 const { normalizeInviteCode } = require('../utils/inviteCode');
 const { cleanupAvatarFile } = require('../utils/avatar');
 const { sanitizeOfficialAccounts, MAX_OFFICIAL_ACCOUNTS } = require('../utils/officialAccounts');
+const { msUntilBeijingMidnight } = require('../utils/beijingDay');
 
 const INVITE_ERRORS = new Set([
   '请输入邀请码', '邀请码无效', '邀请码无效或已被使用',
@@ -407,6 +408,7 @@ router.get('/me', protect, async (req, res) => {
         canCheckIn: canCheckIn,
         totalCheckIns: user.totalCheckIns || 0,
         lastCheckInDate: user.lastCheckInDate,
+        checkInResetAt: new Date(Date.now() + msUntilBeijingMidnight()).toISOString(),
         starOrbitAccess: canAccessStarOrbit(user)
       }
     });

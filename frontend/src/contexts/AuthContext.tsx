@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { authService, User } from '../services/auth'
+import { beijingDayKey, checkInResetTime } from '../lib/checkInReset'
 
 // 认证上下文类型定义
 interface AuthContextType {
@@ -197,6 +198,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     return null
   }
+
+  // 每日签到在北京时间 0:00:00 重置：到点自动同步 canCheckIn，页面无需刷新
+  useEffect(() => {
+    if (!token || isLoading) return
+    let disposed = false
+    let midnightTimer: number | undefined
+    let pollTimer: number | undefined
+    let currentDay = beijingDayKey()
+
+    const syncAtMidnight = async () => {
+      const epoch = authEpochRef.current
+      try {
+        const profile = await authService.getProfile()
+        if (!disposed && epoch === authEpochRef.current && profile?.success && profile.data) {
+          authService.setAuth(token, profile.data)
+          setUser(profile.data)
+          void queryClient.invalidateQueries({ queryKey: ['tasks'] })
+        }
+      } catch (error) {
+        console.error('AuthContext: midnight check-in refresh failed:', error)
+      }
+    }
+
+    const schedule = () => {
+      const target = checkInResetTime(user?.checkInResetAt)
+      const delay = Math.max(100, Math.min(target - Date.now() + 100, 2147483647))
+      midnightTimer = window.setTimeout(() => {
+        currentDay = beijingDayKey()
+        void syncAtMidnight()
+        schedule()
+      }, delay)
+    }
+    schedule()
+    pollTimer = window.setInterval(() => {
+      const day = beijingDayKey()
+      if (day !== currentDay) {
+        currentDay = day
+        void syncAtMidnight()
+        schedule()
+      }
+    }, 30000)
+    return () => {
+      disposed = true
+      if (midnightTimer !== undefined) window.clearTimeout(midnightTimer)
+      if (pollTimer !== undefined) window.clearInterval(pollTimer)
+    }
+  }, [token, isLoading])
 
   // 更新用户信息函数
   const updateUser = (newUser: User | null) => {

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,6 +13,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { levelSystemService } from '@/services/levelSystem';
 import { authService } from '@/services/auth';
 import { toast } from 'sonner';
+import { checkInResetTime, formatCountdown } from '@/lib/checkInReset';
 import { AsyncState, PaginationInfo } from '@/components/common/AsyncState';
 
 export function DashboardPage() {
@@ -26,6 +28,15 @@ export function DashboardPage() {
   const expProgress = level >= 100 ? 100 : Math.min(100, Math.floor((exp / expNeeded) * 100));
   const canCheckIn = user?.canCheckIn !== undefined ? user.canCheckIn : true;
   const totalCheckIns = user?.totalCheckIns || 0;
+  const [checkInCountdown, setCheckInCountdown] = useState(() =>
+    formatCountdown(checkInResetTime(user?.checkInResetAt) - Date.now())
+  );
+  useEffect(() => {
+    const tick = () => setCheckInCountdown(formatCountdown(checkInResetTime(user?.checkInResetAt) - Date.now()));
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [user?.checkInResetAt]);
 
   // Fetch inventory stats
   const { data: inventoryStats, isLoading, isError, error, refetch } = useQuery({
@@ -179,6 +190,10 @@ export function DashboardPage() {
                 <div className="flex items-center gap-2 bg-blue-500/10 px-3 py-1.5 rounded-full">
                   <CalendarCheck className="w-4 h-4 text-blue-500" />
                   <span className="font-semibold text-blue-600">累计签到 {totalCheckIns} 天</span>
+                </div>
+                <div className="flex items-center gap-1.5 bg-muted px-3 py-1.5 rounded-full text-xs text-muted-foreground">
+                  <span>0 点整重置</span>
+                  <span className="font-mono tabular-nums">{checkInCountdown}</span>
                 </div>
               </div>
             </div>

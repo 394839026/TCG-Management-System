@@ -57,6 +57,8 @@ export interface User {
   canCheckIn?: boolean
   totalCheckIns?: number
   lastCheckInDate?: string
+  /** 下次每日签到重置时刻（北京时间 0:00:00，ISO UTC） */
+  checkInResetAt?: string
   reputation?: {
     average: number
     count: number

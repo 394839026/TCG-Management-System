@@ -4,6 +4,7 @@ const { USER_ROLES } = require('../utils/constants');
 
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
+const { beijingDayKey, normalizeDayKey } = require('../utils/beijingDay');
 
 // 用户Schema定义
 const userSchema = new mongoose.Schema({
@@ -351,18 +352,10 @@ userSchema.statics.getExpForLevel = function(level) {
   return 100;
 };
 
-// 检查是否可以签到
+// 检查是否可以签到（按北京时间 0:00:00 重置，兼容历史 toDateString 存储）
 userSchema.methods.canCheckIn = function() {
-  const today = new Date();
-  today.setHours(12, 0, 0, 0);
-  const todayStr = today.toDateString();
-  
   if (!this.lastCheckInDate) return true;
-  
-  const lastCheckIn = new Date(this.lastCheckInDate);
-  lastCheckIn.setHours(12, 0, 0, 0);
-  
-  return lastCheckIn.toDateString() !== todayStr;
+  return normalizeDayKey(this.lastCheckInDate) !== beijingDayKey();
 };
 
 // 执行签到
@@ -377,9 +370,7 @@ userSchema.methods.checkIn = async function() {
     return { success: false, message: '今天已经签到过了' };
   }
   
-  const today = new Date();
-  today.setHours(12, 0, 0, 0);
-  this.lastCheckInDate = today.toDateString();
+  this.lastCheckInDate = beijingDayKey();
   this.totalCheckIns = (this.totalCheckIns || 0) + 1;
   
   console.log('📝 准备添加经验值，修改后:', {

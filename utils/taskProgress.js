@@ -1,6 +1,7 @@
 const Task = require('../models/Task');
 const UserTask = require('../models/UserTask');
 const Notification = require('../models/Notification');
+const { beijingDayStart } = require('./beijingDay');
 
 // 一次性 / 成就任务没有周期重置，使用固定周期起点保证跨次触发仍然命中同一条进度
 const NO_PERIOD_START = new Date(0);
@@ -19,7 +20,7 @@ function getPeriodStart(taskType) {
   if (taskType === 'daily' || taskType === 'weekly') {
     const periodStart = new Date(now);
     if (taskType === 'daily') {
-      periodStart.setHours(0, 0, 0, 0);
+      return beijingDayStart(now);
     } else {
       const day = periodStart.getDay();
       const diff = periodStart.getDate() - day + (day === 0 ? -6 : 1);

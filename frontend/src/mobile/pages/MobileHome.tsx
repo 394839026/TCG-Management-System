@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -29,6 +30,7 @@ import { levelSystemService } from '@/services/levelSystem'
 import { authService } from '@/services/auth'
 import { messageService, notificationService } from '@/services/api'
 import { useAuth } from '@/contexts/AuthContext'
+import { checkInResetTime, formatCountdown } from '@/lib/checkInReset'
 
 function compactNum(n: number): string {
   if (n >= 1e8) return (n / 1e8).toFixed(2).replace(/\.?0+$/, '') + ' 亿'
@@ -121,6 +123,15 @@ export default function MobileHome() {
   const unreadNotify = Number(notifyQuery.data?.count ?? notifyQuery.data?.data?.count ?? 0)
   const unreadMessages = Number(unreadMessagesQuery.data?.count ?? unreadMessagesQuery.data?.data?.count ?? 0)
   const canCheckIn = user?.canCheckIn !== undefined ? user.canCheckIn : true
+  const [checkInCountdown, setCheckInCountdown] = useState(() =>
+    formatCountdown(checkInResetTime(user?.checkInResetAt) - Date.now())
+  )
+  useEffect(() => {
+    const tick = () => setCheckInCountdown(formatCountdown(checkInResetTime(user?.checkInResetAt) - Date.now()))
+    tick()
+    const timer = window.setInterval(tick, 1000)
+    return () => window.clearInterval(timer)
+  }, [user?.checkInResetAt])
   const level = user?.level || 1
   const exp = user?.exp || 0
   const expNeeded = level >= 100 ? Infinity : 100
@@ -212,7 +223,9 @@ export default function MobileHome() {
                 <span className="block text-m-sm font-bold">
                   {checkInMutation.isPending ? '签到中…' : !canCheckIn ? '今日已签到' : '每日签到'}
                 </span>
-                <span className="block text-m-2xs text-m-text3">{!canCheckIn ? '明天再来领奖励' : '领取今日经验与星币'}</span>
+                <span className="block text-m-2xs text-m-text3">
+                  {!canCheckIn ? `0 点整重置 · 还剩 ${checkInCountdown}` : '领取今日经验与星币'}
+                </span>
               </span>
             </button>
           </div>
