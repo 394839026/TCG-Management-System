@@ -49,6 +49,7 @@ export default function MobileTransport() {
   const [seg, setSeg] = useState<'lines' | 'trips'>('lines')
   const [tripDetail, setTripDetail] = useState<TransportTrip | null>(null)
   const [dispatchLine, setDispatchLine] = useState<TransportLine | null>(null)
+  const [dispatchConfirm, setDispatchConfirm] = useState(false)
   const [departAt, setDepartAt] = useState('')
   const [attachOpen, setAttachOpen] = useState(false)
   const [attachLineId, setAttachLineId] = useState('')
@@ -123,13 +124,18 @@ export default function MobileTransport() {
     onError: (e: any) => toast.error(e?.response?.data?.message || '操作失败'),
   })
   const run = (fn: () => Promise<any>, msg: string, after?: () => void) => action.mutate({ fn, msg, after })
+  const confirmDispatchTime = () => {
+    if (!dispatchLine) return
+    if (departAt && Number.isNaN(new Date(`${departAt}:00+08:00`).getTime())) return toast.error('发车时间无效')
+    setDispatchConfirm(true)
+  }
   const createTrip = () => run(
     () => transportService.createTrip({
       lineId: dispatchLine!._id,
       departAt: departAt ? new Date(`${departAt}:00+08:00`).toISOString() : undefined,
     }),
     '班次已生成',
-    () => setDispatchLine(null)
+    () => { setDispatchLine(null); setDispatchConfirm(false) }
   )
   const dispatch = () => run(() => transportService.dispatch(tripDetail!._id), '已发车', () => setTripDetail(null))
   const complete = () => run(() => transportService.complete(tripDetail!._id), '已签收完成', () => setTripDetail(null))
@@ -188,6 +194,7 @@ export default function MobileTransport() {
                 {isSuperAdmin && <MButton size="sm" onClick={() => {
                   setDispatchLine(line)
                   setDepartAt('')
+                  setDispatchConfirm(false)
                 }}><Send className="h-3.5 w-3.5" />自定义发车</MButton>}
               </div>
             </div>
@@ -223,29 +230,49 @@ export default function MobileTransport() {
         )}
       </div>
 
-      {/* 自定义发车 */}
+      {/* 自定义发车（两步确认） */}
       <Sheet
         open={Boolean(dispatchLine)}
-        onClose={() => setDispatchLine(null)}
+        onClose={() => { setDispatchLine(null); setDispatchConfirm(false) }}
         theme={theme}
-        title="自定义发车"
+        title={dispatchConfirm ? '确认自定义发车' : '自定义发车'}
         description={dispatchLine?.name}
       >
-        <div className="space-y-3">
-          {dispatchLine && <RouteLine line={dispatchLine} />}
-          <div>
-            <label className="mb-1 block text-m-2xs text-m-text3">发车时间（北京时间，留空为立即）</label>
-            <input
-              type="datetime-local"
-              value={departAt}
-              onChange={e => setDepartAt(e.target.value)}
-              className="h-10 w-full rounded-m-md border border-m-line bg-m-surface2 px-3 text-m-sm"
-            />
+        {!dispatchConfirm ? (
+          <div className="space-y-3">
+            {dispatchLine && <RouteLine line={dispatchLine} />}
+            <div>
+              <label className="mb-1 block text-m-2xs text-m-text3">发车时间（北京时间，留空为立即）</label>
+              <input
+                type="datetime-local"
+                value={departAt}
+                onChange={e => setDepartAt(e.target.value)}
+                className="h-10 w-full rounded-m-md border border-m-line bg-m-surface2 px-3 text-m-sm"
+              />
+            </div>
+            <MButton block disabled={action.isPending} onClick={confirmDispatchTime}>
+              <Plus className="h-4 w-4" />下一步：核对发车信息
+            </MButton>
           </div>
-          <MButton block disabled={action.isPending} onClick={createTrip}>
-            <Plus className="h-4 w-4" />生成班次
-          </MButton>
-        </div>
+        ) : (
+          <div className="space-y-3">
+            {dispatchLine && <RouteLine line={dispatchLine} />}
+            <div className="rounded-m-md border border-m-line bg-m-surface2 p-3 space-y-1.5">
+              <p className="text-m-2xs text-m-text3">发车时间（北京时间）</p>
+              <p className="text-m-sm font-bold">
+                {departAt ? formatBJ(new Date(`${departAt}:00+08:00`).toISOString()) : '立即发车（以当前时间为准）'}
+              </p>
+            </div>
+            <p className="text-m-2xs text-m-text3">请核对线路与发车时间，确认后将生成待发车班次。</p>
+            <div className="flex gap-2">
+              <MButton variant="ghost" className="flex-1" disabled={action.isPending}
+                onClick={() => setDispatchConfirm(false)}>返回修改</MButton>
+              <MButton className="flex-1" disabled={action.isPending} onClick={createTrip}>
+                确认生成班次
+              </MButton>
+            </div>
+          </div>
+        )}
       </Sheet>
 
       {/* 班次详情与流转 */}

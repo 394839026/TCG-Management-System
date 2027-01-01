@@ -507,4 +507,5 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 - **权限模型**：运输通道（线路）的建立、编辑、启停、删除，自定义发车（`POST /api/transport/trips` 手动生成班次）与班次删除仅 `superadmin` 可操作；所有已登录成员可自由查看通道、参与既有班次的发车执行与站点接力、签收班次以及主动挂接/解绑寄存订单（挂接时自动按线路发车计划生成待发车班次，不开放自定义发车时间）。桌面端与移动端同步隐藏超管专属入口。
 - **主动挂接**：`models/Consignment.js` 新增 `transportLinks` 关联记录（通道、班次、物品快照、状态与挂接人），`models/TransportTrip.js` 货物条目补 `itemId` / `attachedBy` / `attachedByName`。新增 `GET /api/transport/attachable`（可挂接寄存单、开放通道与待发车班次）、`POST /api/transport/attach`（从本人寄存单勾选条目挂到下一班或指定待发车班次，无班次时自动建班）、`POST /api/transport/detach`（发车前解绑）。
 - **数量边界**：可挂数量按「物品数量 − 已转交 − 在途/已挂接」计算，挂接只写关联快照，不改动寄存单原有数量与转交状态；班次发车、签收、取消时同步 `transportLinks.status`。
-- **前端入口**：`components/transport/TransportAttachDialog.tsx` 统一挂接弹窗，分别由 `TransportPage.tsx` 与 `ConsignmentsPage.tsx` 详情「挂到运输通道」调用；移动端 `MobileTransport.tsx` 提供同名挂接抽屉与解绑操作；通道管理按钮仅超级管理员可见。
+- **前端入口**：`components/transport/TransportAttachDialog.tsx` 统一挂接弹窗，分别由 `TransportPage.tsx` 与 `ConsignmentsPage.tsx` 详情「挂到运输通道」调用；移动端 `MobileTransport.tsx` 提供同名挂接抽屉与解绑操作；通道管理与自定义发车按钮仅超级管理员可见。
+- **自定义发车二次确认**：桌面端 `TransportPage.tsx` 与移动端 `MobileTransport.tsx` 均改为两步流程——先填写线路、发车时间与装载清单，点击「下一步：核对发车信息」后展示线路链、北京时间发车时刻、装载明细与备注，再由超管点「确认生成班次」提交；「返回修改」可回到表单，未确认前不产生任何班次数据。

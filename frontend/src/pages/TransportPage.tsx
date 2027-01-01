@@ -144,6 +144,7 @@ export function TransportPage() {
   const [lineDialogOpen, setLineDialogOpen] = useState(false)
   const [lineForm, setLineForm] = useState<LineForm>(emptyLineForm())
   const [tripDialogOpen, setTripDialogOpen] = useState(false)
+  const [tripConfirm, setTripConfirm] = useState(false)
   const [tripLineId, setTripLineId] = useState('')
   const [tripDepartAt, setTripDepartAt] = useState('')
   const [tripNote, setTripNote] = useState('')
@@ -312,6 +313,7 @@ export function TransportPage() {
     setTripDepartAt(toLocalInput(picked.customAt || new Date(Date.now() + 30 * 60000).toISOString()))
     setTripNote('')
     setManifest([])
+    setTripConfirm(false)
     setCargoTab((picked.cargoTypes || []).includes('consignment') ? 'consignment'
       : (picked.cargoTypes || []).includes('goods') ? 'goods' : 'manual')
     setTripDialogOpen(true)
@@ -326,6 +328,11 @@ export function TransportPage() {
   }
   const submitTrip = () => {
     if (!tripLineId) return toast.error('请选择运输线路')
+    if (!tripDepartAt) return toast.error('请选择发车时间')
+    if (Number.isNaN(new Date(fromLocalInput(tripDepartAt)).getTime())) return toast.error('发车时间无效')
+    setTripConfirm(true)
+  }
+  const confirmTrip = () => {
     mutate(
       () => transportService.createTrip({
         lineId: tripLineId,
@@ -334,7 +341,7 @@ export function TransportPage() {
         note: tripNote,
       }),
       '班次已创建',
-      () => setTripDialogOpen(false)
+      () => { setTripDialogOpen(false); setTripConfirm(false) }
     )
   }
 
@@ -787,9 +794,11 @@ export function TransportPage() {
         </DialogContent>
       </Dialog>
 
-      {/* ==================== 自定义发车弹窗 ==================== */}
-      <Dialog open={tripDialogOpen} onOpenChange={setTripDialogOpen}>
+      {/* ==================== 自定义发车弹窗（两步确认） ==================== */}
+      <Dialog open={tripDialogOpen} onOpenChange={v => { setTripDialogOpen(v); if (!v) setTripConfirm(false) }}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          {!tripConfirm ? (
+            <>
           <DialogHeader>
             <DialogTitle>自定义发车</DialogTitle>
             <DialogDescription>选择线路与发车时刻，装载寄存卡牌或店铺货物生成运单。</DialogDescription>
@@ -932,8 +941,63 @@ export function TransportPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setTripDialogOpen(false)}>取消</Button>
-            <Button onClick={submitTrip} disabled={busy}>生成班次</Button>
+            <Button onClick={submitTrip} disabled={busy}>下一步：核对发车信息</Button>
           </DialogFooter>
+            </>
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle>确认自定义发车</DialogTitle>
+                <DialogDescription>请核对以下发车信息，确认后将生成待发车班次。</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-3 py-2">
+                <div className="rounded-xl border bg-muted/30 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">{selectedLine?.name || '运输线路'}</span>
+                    <Badge variant="outline">{formatBJ(fromLocalInput(tripDepartAt))}（北京）</Badge>
+                  </div>
+                  {selectedLine && (
+                    <RouteChain
+                      originName={selectedLine.originName}
+                      waypoints={selectedLine.waypoints}
+                      destinationName={selectedLine.destinationName}
+                    />
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    装载 {manifest.length} 项 · 合计 {manifest.reduce((s, c) => s + Number(c.quantity || 0), 0)} 件
+                  </p>
+                  {manifest.length > 0 ? (
+                    <div className="rounded-lg border divide-y">
+                      {manifest.map((c, i) => (
+                        <div key={i} className="px-2.5 py-2 flex items-center justify-between gap-2 text-sm">
+                          <span className="truncate">
+                            <Badge variant="outline" className="mr-2 text-[10px]">{CARGO_LABEL[c.source] || c.source}</Badge>
+                            {c.name}
+                            {(c as any).consignmentNumber && (
+                              <span className="ml-1.5 text-xs text-muted-foreground">{(c as any).consignmentNumber}</span>
+                            )}
+                          </span>
+                          <span className="shrink-0 text-xs font-medium">× {c.quantity} {c.unit || '件'}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="rounded-lg border border-dashed p-3 text-center text-xs text-muted-foreground">
+                      暂无装载货物，将生成待装车空班次
+                    </p>
+                  )}
+                  {tripNote && <p className="text-xs text-muted-foreground">备注：{tripNote}</p>}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  若该发车时刻已有班次，系统将优先为既有班次补充装载清单；确认后不可在此步骤撤销。
+                </p>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setTripConfirm(false)} disabled={busy}>返回修改</Button>
+                <Button onClick={confirmTrip} disabled={busy}>确认生成班次</Button>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 
