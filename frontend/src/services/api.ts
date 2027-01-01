@@ -2995,6 +2995,7 @@ export interface Consignment {
   expiresAt?: string | null
   expiredAt?: string | null
   transfers: ConsignmentTransfer[]
+  transportLinks?: AttachTransportLink[]
   createdAt: string
   updatedAt: string
   cancelledAt?: string | null
@@ -3555,12 +3556,57 @@ export interface TransportCargoItem {
   _id?: string
   source: 'consignment' | 'goods' | 'manual'
   refId?: string | null
+  itemId?: string | null
   consignmentNumber?: string
+  attachedBy?: string | null
+  attachedByName?: string
   name: string
   itemNo?: string
   quantity: number
   unit?: string
   note?: string
+}
+
+export interface AttachTransportLink {
+  _id: string
+  line?: string | null
+  lineName: string
+  trip: string
+  tripNo: string
+  trackingCode?: string
+  items: { itemId: string; name: string; quantity: number }[]
+  status: 'attached' | 'in_transit' | 'completed' | 'cancelled'
+  attachedBy?: string | null
+  attachedByName?: string
+  attachedAt: string
+}
+
+export interface AttachableItem {
+  _id: string
+  name: string
+  itemNo?: string
+  quantity: number
+  transferredQuantity: number
+  inTransportQuantity: number
+  attachableQuantity: number
+}
+
+export interface AttachableConsignment {
+  _id: string
+  consignmentNumber: string
+  depositorName?: string
+  status: string
+  items: any[]
+  attachableItems: AttachableItem[]
+  transportLinks: AttachTransportLink[]
+  createdAt: string
+}
+
+export interface AttachableResponse {
+  success: boolean
+  data: AttachableConsignment[]
+  lines: TransportLine[]
+  scheduledTrips: TransportTrip[]
 }
 
 export interface TransportTrip {
@@ -3660,5 +3706,23 @@ export const transportService = {
   cancel: async (id: string, note?: string) => {
     const response = await apiClient.post(`/transport/trips/${id}/cancel`, { note })
     return response.data as { success: boolean; data: TransportTrip }
+  },
+  getAttachable: async () => {
+    const response = await apiClient.get('/transport/attachable')
+    return response.data as AttachableResponse
+  },
+  attachConsignment: async (data: {
+    lineId: string
+    consignmentId: string
+    items?: { itemId: string; quantity: number }[]
+    tripId?: string
+    note?: string
+  }) => {
+    const response = await apiClient.post('/transport/attach', data)
+    return response.data as { success: boolean; message?: string; data: { trip: TransportTrip; consignment: any } }
+  },
+  detachConsignment: async (consignmentId: string, linkId: string) => {
+    const response = await apiClient.post('/transport/detach', { consignmentId, linkId })
+    return response.data as { success: boolean; message?: string; data: { trip: TransportTrip; consignment: any } }
   },
 }

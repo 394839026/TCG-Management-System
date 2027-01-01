@@ -9,6 +9,11 @@ function isAdmin(user) {
   return Boolean(user && (user.role === 'admin' || user.role === 'superadmin'));
 }
 
+// 运输通道（线路）的建立与维护权限仅归超级管理员
+function isSuperAdmin(user) {
+  return Boolean(user && user.role === 'superadmin');
+}
+
 // 管理员、店主或具备库存管理权限的店员可管理该门店相关运输
 async function canManageShop(user, shopId) {
   if (!user || !shopId) return false;
@@ -198,6 +203,7 @@ function scheduleLabel(line) {
 
 module.exports = {
   isAdmin,
+  isSuperAdmin,
   canManageShop,
   toBeijingParts,
   beijingToUtc,

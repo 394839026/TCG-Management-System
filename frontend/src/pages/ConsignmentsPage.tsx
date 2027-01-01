@@ -10,12 +10,13 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
-  PackagePlus, Search, ClipboardList, ArrowRightLeft, Eye, Ban, Plus, Trash2, Package, Layers, Clock, Phone, RefreshCw, PackageCheck
+  PackagePlus, Search, ClipboardList, ArrowRightLeft, Eye, Ban, Plus, Trash2, Package, Layers, Clock, Phone, RefreshCw, PackageCheck, Link2, Truck
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { PickupQrCode } from '@/components/common/PickupQrCode'
+import { TransportAttachDialog } from '@/components/transport/TransportAttachDialog'
 import { inventoryService, type InventoryItem } from '@/services/inventory'
 import {
   consignmentService,
@@ -185,6 +186,7 @@ export function ConsignmentsPage() {
   const [viewing, setViewing] = useState<Consignment | null>(null)
   const [creating, setCreating] = useState(false)
   const [transferring, setTransferring] = useState<Consignment | null>(null)
+  const [attaching, setAttaching] = useState<Consignment | null>(null)
   const [justCreated, setJustCreated] = useState<Consignment | null>(null)
 
   const invalidate = () => {
@@ -356,8 +358,15 @@ export function ConsignmentsPage() {
           onClose={() => setViewing(null)}
           onChanged={() => { invalidate(); setViewing(null) }}
           onTransfer={(c) => { setViewing(null); setTransferring(c) }}
+          onAttach={(c) => { setViewing(null); setAttaching(c) }}
         />
       )}
+      <TransportAttachDialog
+        open={Boolean(attaching)}
+        onOpenChange={v => { if (!v) setAttaching(null) }}
+        initialConsignmentId={attaching?._id}
+        onAttached={invalidate}
+      />
       {transferring && (
         <TransferDialog
           consignment={transferring}
@@ -679,13 +688,14 @@ function CreateConsignmentDialog({ onClose, onCreated }: { onClose: () => void; 
 }
 
 function ConsignmentDetailDialog({
-  consignment, isAdmin, onClose, onChanged, onTransfer
+  consignment, isAdmin, onClose, onChanged, onTransfer, onAttach
 }: {
   consignment: Consignment
   isAdmin: boolean
   onClose: () => void
   onChanged: () => void
   onTransfer: (c: Consignment) => void
+  onAttach: (c: Consignment) => void
 }) {
   const cancelMutation = useMutation({
     mutationFn: () => consignmentService.cancel(consignment._id),
@@ -778,8 +788,32 @@ function ConsignmentDetailDialog({
           </div>
         )}
 
+        {Array.isArray(consignment.transportLinks) && consignment.transportLinks.filter(l => l.status !== 'cancelled').length > 0 && (
+          <div className="space-y-2">
+            <h3 className="font-medium flex items-center gap-1.5"><Truck className="w-4 h-4" />运输通道挂接</h3>
+            {consignment.transportLinks.filter(l => l.status !== 'cancelled').map(l => (
+              <div key={l._id} className="p-3 border rounded-md text-sm space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline">{l.status === 'attached' ? '待发车' : l.status === 'in_transit' ? '运输中' : '已签收'}</Badge>
+                  <span className="font-medium">{l.lineName || '运输通道'}</span>
+                  <span className="text-xs text-muted-foreground">{l.tripNo} · 取件码 {l.trackingCode || '-'}</span>
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {l.items.map(i => `${i.name} ×${i.quantity}`).join('、')}
+                  {l.attachedByName ? ` · 挂接人 ${l.attachedByName}` : ''}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>关闭</Button>
+          {isOpenStatus(consignment.status) && !countdown(consignment.expiresAt).expired && (
+            <Button variant="outline" onClick={() => onAttach(consignment)}>
+              <Link2 className="w-4 h-4 mr-1" />挂到运输通道
+            </Button>
+          )}
           {isAdmin && isOpenStatus(consignment.status) && !countdown(consignment.expiresAt).expired && (
             <Button onClick={() => onTransfer(consignment)}>
               <ArrowRightLeft className="w-4 h-4 mr-1" />转交

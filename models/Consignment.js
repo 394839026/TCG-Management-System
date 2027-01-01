@@ -79,6 +79,29 @@ const transferRecordSchema = new mongoose.Schema({
   transferredAt: { type: Date, default: Date.now }
 }, { _id: true, timestamps: true });
 
+// 主动挂接的运输通道/班次记录：只记录关联关系与物品快照，不改动寄存单原有数量与转交状态
+const transportLinkSchema = new mongoose.Schema({
+  line: { type: mongoose.Schema.Types.ObjectId, ref: 'TransportLine', default: null },
+  lineName: { type: String, trim: true, default: '' },
+  trip: { type: mongoose.Schema.Types.ObjectId, ref: 'TransportTrip', required: true },
+  tripNo: { type: String, trim: true, default: '' },
+  trackingCode: { type: String, trim: true, default: '' },
+  items: [{
+    itemId: { type: mongoose.Schema.Types.ObjectId, required: true },
+    name: String,
+    quantity: { type: Number, min: [1, '数量至少为1'] }
+  }],
+  // attached 已挂接待发车 / in_transit 运输中 / completed 已签收 / cancelled 已解绑或取消
+  status: {
+    type: String,
+    enum: ['attached', 'in_transit', 'completed', 'cancelled'],
+    default: 'attached'
+  },
+  attachedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  attachedByName: { type: String, trim: true, default: '' },
+  attachedAt: { type: Date, default: Date.now }
+}, { _id: true });
+
 const consignmentSchema = new mongoose.Schema({
   // 清单编号，全局唯一，玩家和管理员均凭此查询
   consignmentNumber: {
@@ -133,6 +156,7 @@ const consignmentSchema = new mongoose.Schema({
   expiresAt: { type: Date, default: null },
   expiredAt: { type: Date, default: null },
   transfers: { type: [transferRecordSchema], default: [] },
+  transportLinks: { type: [transportLinkSchema], default: [] },
   cancelledAt: { type: Date, default: null },
   cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
 }, { timestamps: true });

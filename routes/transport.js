@@ -10,7 +10,7 @@ const TransportTrip = require('../models/TransportTrip');
 const { protect } = require('../middleware/auth');
 const {
   isAdmin,
-  canManageShop,
+  isSuperAdmin,
   parseHHmm,
   nextDepartures,
   buildStops,
@@ -26,6 +26,27 @@ const isValidId = v => mongoose.Types.ObjectId.isValid(v);
 async function shopNameMap() {
   const shops = await Shop.find({}, 'name').lean();
   return new Map(shops.map(s => [String(s._id), s.name]));
+}
+
+// 班次状态变化时同步寄存单上的挂接记录状态
+async function syncConsignmentLinks(tripId, status) {
+  if (!tripId || !status) return;
+  try {
+    await Consignment.updateMany(
+      { 'transportLinks.trip': tripId },
+      { $set: { 'transportLinks.$.status': status } }
+    );
+  } catch (error) {
+    console.error('[快捷运输] 同步寄存挂接状态失败:', error.message);
+  }
+}
+
+// 成员可主动挂接自己的寄存单；管理员可代成员挂接
+function canAccessConsignment(consignment, user) {
+  if (!consignment || !user) return false;
+  if (isAdmin(user)) return true;
+  return String(consignment.depositor) === String(user._id)
+    || (consignment.preferredRecipient && String(consignment.preferredRecipient) === String(user._id));
 }
 
 function decorateLine(line, names, count = 4) {
@@ -65,8 +86,8 @@ async function validateLineInput(body, user) {
   if (String(origin) === String(destination)) {
     return { error: '终点牌店不能与起点相同' };
   }
-  if (!await canManageShop(user, origin)) {
-    return { error: '无权使用所选起点牌店创建运输线路' };
+  if (!isSuperAdmin(user)) {
+    return { error: '运输通道仅由超级管理员建立，成员可自由参与' };
   }
   const shops = await Shop.find({ _id: { $in: [origin, destination] } }).select('_id name').lean();
   if (shops.length !== 2) return { error: '起点或终点牌店不存在' };
@@ -239,6 +260,9 @@ router.get('/lines', protect, async (req, res) => {
 // 创建运输线路
 router.post('/lines', protect, async (req, res) => {
   try {
+    if (!isSuperAdmin(req.user)) {
+      return res.status(403).json({ message: '运输通道仅由超级管理员建立，成员可自由参与' });
+    }
     const checked = await validateLineInput(req.body, req.user);
     if (checked.error) return res.status(400).json({ message: checked.error });
     const line = await TransportLine.create({ ...checked.value, createdBy: req.user._id });
@@ -256,8 +280,8 @@ router.put('/lines/:id', protect, async (req, res) => {
     if (!isValidId(req.params.id)) return res.status(400).json({ message: '线路标识无效' });
     const existing = await TransportLine.findById(req.params.id);
     if (!existing) return res.status(404).json({ message: '运输线路不存在' });
-    if (!isAdmin(req.user) && !await canManageShop(req.user, existing.origin)) {
-      return res.status(403).json({ message: '无权修改该运输线路' });
+    if (!isSuperAdmin(req.user)) {
+      return res.status(403).json({ message: '仅超级管理员可维护运输通道' });
     }
     const checked = await validateLineInput(req.body, req.user);
     if (checked.error) return res.status(400).json({ message: checked.error });
@@ -277,8 +301,8 @@ router.patch('/lines/:id/toggle', protect, async (req, res) => {
     if (!isValidId(req.params.id)) return res.status(400).json({ message: '线路标识无效' });
     const line = await TransportLine.findById(req.params.id);
     if (!line) return res.status(404).json({ message: '运输线路不存在' });
-    if (!isAdmin(req.user) && !await canManageShop(req.user, line.origin)) {
-      return res.status(403).json({ message: '无权启停该运输线路' });
+    if (!isSuperAdmin(req.user)) {
+      return res.status(403).json({ message: '仅超级管理员可启停运输通道' });
     }
     line.enabled = typeof req.body.enabled === 'boolean' ? req.body.enabled : !line.enabled;
     await line.save();
@@ -314,8 +338,8 @@ router.delete('/lines/:id', protect, async (req, res) => {
     if (!isValidId(req.params.id)) return res.status(400).json({ message: '线路标识无效' });
     const line = await TransportLine.findById(req.params.id);
     if (!line) return res.status(404).json({ message: '运输线路不存在' });
-    if (!isAdmin(req.user) && !await canManageShop(req.user, line.origin)) {
-      return res.status(403).json({ message: '无权删除该运输线路' });
+    if (!isSuperAdmin(req.user)) {
+      return res.status(403).json({ message: '仅超级管理员可删除运输通道' });
     }
     await line.deleteOne();
     res.json({ success: true, message: '运输线路已删除，历史班次仍可查询' });
@@ -395,9 +419,7 @@ router.post('/trips', protect, async (req, res) => {
     if (!isValidId(lineId)) return res.status(400).json({ message: '请选择运输线路' });
     const line = await TransportLine.findById(lineId);
     if (!line) return res.status(404).json({ message: '运输线路不存在' });
-    if (!isAdmin(req.user) && !await canManageShop(req.user, line.origin)) {
-      return res.status(403).json({ message: '无权为该线路发车' });
-    }
+    
     const planned = departAt ? new Date(departAt) : (line.customAt || new Date());
     if (Number.isNaN(planned.getTime())) return res.status(400).json({ message: '发车时间无效' });
 
@@ -480,6 +502,7 @@ router.post('/trips/:id/dispatch', protect, async (req, res) => {
       trip.stops[0].handledBy = req.user._id;
     }
     await trip.save();
+    await syncConsignmentLinks(trip._id, 'in_transit');
     const names = await shopNameMap();
     res.json({ success: true, data: decorateTrip(trip, names) });
   } catch (error) {
@@ -565,6 +588,7 @@ router.post('/trips/:id/complete', protect, async (req, res) => {
       }
     }
     await trip.save();
+    await syncConsignmentLinks(trip._id, 'completed');
     const names = await shopNameMap();
     res.json({ success: true, data: decorateTrip(trip, names) });
   } catch (error) {
@@ -586,6 +610,7 @@ router.post('/trips/:id/cancel', protect, async (req, res) => {
     trip.handledBy = req.user._id;
     if (req.body?.note) trip.note = String(req.body.note).trim().slice(0, 500);
     await trip.save();
+    await syncConsignmentLinks(trip._id, 'cancelled');
     const names = await shopNameMap();
     res.json({ success: true, data: decorateTrip(trip, names) });
   } catch (error) {
@@ -597,7 +622,7 @@ router.post('/trips/:id/cancel', protect, async (req, res) => {
 // 删除班次（管理员清理测试数据）
 router.delete('/trips/:id', protect, async (req, res) => {
   try {
-    if (!isAdmin(req.user)) return res.status(403).json({ message: '仅管理员可删除班次' });
+    if (!isSuperAdmin(req.user)) return res.status(403).json({ message: '仅超级管理员可删除班次' });
     if (!isValidId(req.params.id)) return res.status(400).json({ message: '班次标识无效' });
     const result = await TransportTrip.deleteOne({ _id: req.params.id });
     if (!result.deletedCount) return res.status(404).json({ message: '运输班次不存在' });
@@ -605,6 +630,252 @@ router.delete('/trips/:id', protect, async (req, res) => {
   } catch (error) {
     console.error('删除班次失败:', error);
     res.status(500).json({ message: '删除班次失败' });
+  }
+});
+
+// ==================== 成员主动挂接寄存订单 ====================
+
+// 计算各寄存单条目当前已挂接（未取消）的数量
+async function linkedQuantityMap(consignments) {
+  const ids = consignments.map(c => String(c._id));
+  const others = await Consignment.find({
+    _id: { $in: ids },
+    'transportLinks.status': { $in: ['attached', 'in_transit', 'completed'] }
+  }).select('transportLinks').lean();
+  const map = new Map();
+  for (const doc of others) {
+    const key = String(doc._id);
+    for (const link of doc.transportLinks || []) {
+      if (!['attached', 'in_transit', 'completed'].includes(link.status)) continue;
+      for (const it of link.items || []) {
+        const k = `${key}:${String(it.itemId)}`;
+        map.set(k, (map.get(k) || 0) + Number(it.quantity || 0));
+      }
+    }
+  }
+  return map;
+}
+
+function attachableItemsOf(consignment, linked) {
+  const key = String(consignment._id);
+  return (consignment.items || []).map(i => {
+    const transferred = Number(i.transferredQuantity || 0);
+    const inTransport = linked.get(`${key}:${String(i._id)}`) || 0;
+    return {
+      ...(i.toObject ? i.toObject() : i),
+      transferredQuantity: transferred,
+      inTransportQuantity: inTransport,
+      attachableQuantity: Math.max(0, Number(i.quantity || 0) - transferred - inTransport)
+    };
+  }).filter(i => i.attachableQuantity > 0);
+}
+
+// 可挂接的寄存订单 + 开放中的运输通道 + 待装车班次
+router.get('/attachable', protect, async (req, res) => {
+  try {
+    const query = { status: { $in: ['pending', 'partial'] } };
+    if (!isAdmin(req.user)) {
+      query.$or = [
+        { depositor: req.user._id },
+        { preferredRecipient: req.user._id }
+      ];
+    }
+    const consignments = await Consignment.find(query).sort({ createdAt: -1 }).limit(100).lean();
+    const linked = await linkedQuantityMap(consignments);
+    const data = consignments.map(c => ({
+      ...c,
+      attachableItems: attachableItemsOf(c, linked),
+      transportLinks: c.transportLinks || []
+    })).filter(c => c.attachableItems.length || (c.transportLinks || []).some(l => l.status === 'attached' || l.status === 'in_transit'));
+
+    const lines = await TransportLine.find({ enabled: true }).sort({ createdAt: -1 }).lean();
+    const names = await shopNameMap();
+    const scheduled = await TransportTrip.find({ status: 'scheduled' }).sort({ departAt: 1 }).limit(100).lean();
+    res.json({
+      success: true,
+      data,
+      lines: lines.map(l => decorateLine(l, names, 2)),
+      scheduledTrips: scheduled.map(t => decorateTrip(t, names))
+    });
+  } catch (error) {
+    console.error('获取可挂接寄存订单失败:', error);
+    res.status(500).json({ message: '获取可挂接寄存订单失败' });
+  }
+});
+
+// 成员主动将寄存订单条目挂到运输通道（可指定待发车班次，未指定则自动匹配下一班）
+router.post('/attach', protect, async (req, res) => {
+  try {
+    const { lineId, consignmentId, items, tripId, note } = req.body || {};
+    if (!isValidId(lineId) || !isValidId(consignmentId)) {
+      return res.status(400).json({ message: '请选择有效的运输通道与寄存订单' });
+    }
+    const line = await TransportLine.findById(lineId);
+    if (!line || !line.enabled) return res.status(400).json({ message: '运输通道不存在或已停用' });
+    if (!(line.cargoTypes || []).includes('consignment')) {
+      return res.status(400).json({ message: '该运输通道不支持承运寄存卡牌' });
+    }
+    const consignment = await Consignment.findById(consignmentId);
+    if (!consignment) return res.status(404).json({ message: '寄存订单不存在' });
+    if (!canAccessConsignment(consignment, req.user)) {
+      return res.status(403).json({ message: '只能挂接本人名下或指定给本人的寄存订单' });
+    }
+    if (!['pending', 'partial'].includes(consignment.status)) {
+      return res.status(400).json({ message: '该寄存订单已结束，无法挂接运输' });
+    }
+    const linked = await linkedQuantityMap([consignment]);
+    const available = new Map(attachableItemsOf(consignment, linked).map(i => [String(i._id), i]));
+
+    const requested = Array.isArray(items) && items.length
+      ? items
+      : [...available.values()].map(i => ({ itemId: String(i._id), quantity: i.attachableQuantity }));
+    if (!requested.length) return res.status(400).json({ message: '该寄存订单没有可挂接的剩余物品' });
+
+    const chosen = [];
+    for (const r of requested) {
+      const entry = available.get(String(r.itemId));
+      if (!entry) return res.status(400).json({ message: '所选寄存物品不存在或已全部挂接运输' });
+      const qty = Number(r.quantity ?? entry.attachableQuantity);
+      if (!Number.isInteger(qty) || qty < 1 || qty > entry.attachableQuantity) {
+        return res.status(400).json({ message: `「${entry.name}」可挂接数量为 ${entry.attachableQuantity}` });
+      }
+      available.set(String(r.itemId), { ...entry, attachableQuantity: entry.attachableQuantity - qty });
+      chosen.push({ itemId: entry._id, name: entry.name, itemNo: entry.itemNo || '', quantity: qty });
+    }
+
+    // 确定目标班次
+    let trip;
+    if (tripId) {
+      if (!isValidId(tripId)) return res.status(400).json({ message: '班次标识无效' });
+      trip = await TransportTrip.findById(tripId);
+      if (!trip || String(trip.line) !== String(line._id)) return res.status(400).json({ message: '所选班次不属于该运输通道' });
+      if (trip.status !== 'scheduled') return res.status(400).json({ message: '仅待发车班次可挂接寄存订单' });
+    } else {
+      const now = new Date();
+      trip = await TransportTrip.findOne({ line: line._id, status: 'scheduled', departAt: { $gte: now } }).sort({ departAt: 1 });
+      if (!trip) trip = await TransportTrip.findOne({ line: line._id, status: 'scheduled' }).sort({ departAt: -1 });
+    }
+    const names = await shopNameMap();
+    let createdTrip = false;
+    if (!trip) {
+      const upcoming = nextDepartures(line, 1)[0];
+      const departAt = upcoming && upcoming.getTime() > Date.now() + 5 * 60000
+        ? upcoming : new Date(Date.now() + 30 * 60000);
+      try {
+        trip = await TransportTrip.create({
+          line: line._id,
+          tripNo: tripNoFor(departAt),
+          trackingCode: trackingCode(),
+          lineName: line.name,
+          origin: line.origin,
+          destination: line.destination,
+          stops: buildStops(line, departAt, names),
+          departAt,
+          status: 'scheduled',
+          cargo: [],
+          cargoTypes: line.cargoTypes || [],
+          createdBy: req.user._id
+        });
+        createdTrip = true;
+      } catch (error) {
+        if (error.code === 11000) {
+          return res.status(409).json({ message: '该时刻已有班次，请刷新后重试或指定待发车班次' });
+        }
+        throw error;
+      }
+    }
+
+    // 合并进班次货物清单（同一寄存单同一条目累加数量）
+    for (const it of chosen) {
+      const existing = trip.cargo.find(c =>
+        c.source === 'consignment' && String(c.refId) === String(consignment._id) && String(c.itemId) === String(it.itemId)
+      );
+      if (existing) {
+        existing.quantity += it.quantity;
+      } else {
+        trip.cargo.push({
+          source: 'consignment',
+          refId: consignment._id,
+          itemId: it.itemId,
+          consignmentNumber: consignment.consignmentNumber,
+          name: it.name,
+          itemNo: it.itemNo,
+          quantity: it.quantity,
+          unit: '件',
+          note: String(note || '成员主动挂接').trim().slice(0, 200),
+          attachedBy: req.user._id,
+          attachedByName: req.user.username || ''
+        });
+      }
+    }
+    if (!trip.cargoTypes.includes('consignment')) trip.cargoTypes.push('consignment');
+    if (note && !createdTrip) trip.note = String(note).trim().slice(0, 500);
+    await trip.save();
+
+    consignment.transportLinks.push({
+      line: line._id,
+      lineName: line.name,
+      trip: trip._id,
+      tripNo: trip.tripNo,
+      trackingCode: trip.trackingCode,
+      items: chosen.map(it => ({ itemId: it.itemId, name: it.name, quantity: it.quantity })),
+      status: 'attached',
+      attachedBy: req.user._id,
+      attachedByName: req.user.username || ''
+    });
+    await consignment.save();
+
+    res.json({
+      success: true,
+      message: createdTrip ? '已挂接寄存订单并生成待发车班次' : '已挂接寄存订单到待发车班次',
+      data: { trip: decorateTrip(trip, names), consignment }
+    });
+  } catch (error) {
+    console.error('挂接寄存订单失败:', error);
+    res.status(500).json({ message: '挂接寄存订单失败' });
+  }
+});
+
+// 发车前主动解绑寄存挂接
+router.post('/detach', protect, async (req, res) => {
+  try {
+    const { consignmentId, linkId } = req.body || {};
+    if (!isValidId(consignmentId) || !isValidId(linkId)) {
+      return res.status(400).json({ message: '参数无效' });
+    }
+    const consignment = await Consignment.findById(consignmentId);
+    if (!consignment) return res.status(404).json({ message: '寄存订单不存在' });
+    if (!canAccessConsignment(consignment, req.user)) {
+      return res.status(403).json({ message: '无权操作该寄存订单的运输挂接' });
+    }
+    const link = (consignment.transportLinks || []).find(l => String(l._id) === String(linkId));
+    if (!link) return res.status(404).json({ message: '挂接记录不存在' });
+    if (link.status !== 'attached') return res.status(400).json({ message: '仅待发车的挂接可解绑' });
+    const trip = await TransportTrip.findById(link.trip);
+    if (!trip || trip.status !== 'scheduled') {
+      return res.status(400).json({ message: '班次已发车或不存在，无法解绑' });
+    }
+    for (const it of link.items || []) {
+      const cargo = trip.cargo.find(c =>
+        c.source === 'consignment'
+        && String(c.refId) === String(consignment._id)
+        && String(c.itemId) === String(it.itemId)
+      );
+      if (!cargo) continue;
+      cargo.quantity -= Number(it.quantity || 0);
+      if (cargo.quantity <= 0) trip.cargo.pull(cargo._id);
+    }
+    if (!trip.cargo.some(c => c.source === 'consignment')) {
+      trip.cargoTypes = trip.cargoTypes.filter(t => t !== 'consignment');
+    }
+    await trip.save();
+    link.status = 'cancelled';
+    await consignment.save();
+    const names = await shopNameMap();
+    res.json({ success: true, message: '已解绑寄存挂接', data: { trip: decorateTrip(trip, names), consignment } });
+  } catch (error) {
+    console.error('解绑寄存挂接失败:', error);
+    res.status(500).json({ message: '解绑寄存挂接失败' });
   }
 });
 

@@ -24,7 +24,10 @@ const stopSchema = new mongoose.Schema({
 const cargoItemSchema = new mongoose.Schema({
   source: { type: String, enum: ['consignment', 'goods', 'manual'], required: true },
   refId: { type: mongoose.Schema.Types.ObjectId, default: null },
+  itemId: { type: mongoose.Schema.Types.ObjectId, default: null },
   consignmentNumber: { type: String, trim: true, default: '' },
+  attachedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  attachedByName: { type: String, trim: true, default: '' },
   name: { type: String, required: true, trim: true },
   itemNo: { type: String, trim: true, default: '' },
   quantity: { type: Number, required: true, min: [1, '数量至少为 1'] },

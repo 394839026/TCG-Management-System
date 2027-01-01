@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, CheckCircle2, Clock, MapPin, Plus, RefreshCw, Send, Truck } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Clock, Link2, MapPin, Plus, RefreshCw, Send, Truck } from 'lucide-react'
 import { toast } from 'sonner'
 import { EmptyState, ErrorState, ListSkeleton, MButton, Segmented, Sheet, SubHeader } from '@/components/mobile'
-import { transportService, type TransportLine, type TransportTrip } from '@/services/api'
+import { transportService, type AttachableConsignment, type TransportLine, type TransportTrip } from '@/services/api'
 import { useMobileTheme } from '@/mobile/theme'
 
 const STATUS_LABEL: Record<string, string> = {
@@ -47,8 +47,64 @@ export default function MobileTransport() {
   const [tripDetail, setTripDetail] = useState<TransportTrip | null>(null)
   const [dispatchLine, setDispatchLine] = useState<TransportLine | null>(null)
   const [departAt, setDepartAt] = useState('')
+  const [attachOpen, setAttachOpen] = useState(false)
+  const [attachLineId, setAttachLineId] = useState('')
+  const [attachConsignmentId, setAttachConsignmentId] = useState('')
+  const [attachTripId, setAttachTripId] = useState('')
+  const [attachQty, setAttachQty] = useState<Record<string, number>>({})
 
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ['transport'] })
+  const { data: attachableData } = useQuery({
+    queryKey: ['transport', 'attachable'],
+    queryFn: () => transportService.getAttachable(),
+    enabled: attachOpen,
+  })
+  const attachLines = (attachableData?.lines || []).filter(l => (l.cargoTypes || []).includes('consignment'))
+  const attachConsignments = (attachableData?.data || []) as AttachableConsignment[]
+  const activeConsignment = attachConsignments.find(c => c._id === attachConsignmentId)
+  const activeLine = attachLines.find(l => l._id === attachLineId)
+  const targetTrips = (attachableData?.scheduledTrips || []).filter(t => !attachLineId || t.line === attachLineId)
+
+  useEffect(() => {
+    if (!attachOpen || !attachableData) return
+    if (!attachLines.some(l => l._id === attachLineId)) setAttachLineId(attachLines[0]?._id || '')
+    if (!attachConsignments.some(c => c._id === attachConsignmentId)) {
+      setAttachConsignmentId(attachConsignments[0]?._id || '')
+    }
+  }, [attachOpen, attachableData])
+
+  useEffect(() => {
+    if (!activeConsignment) { setAttachQty({}); return }
+    const next: Record<string, number> = {}
+    for (const it of activeConsignment.attachableItems || []) next[it._id] = it.attachableQuantity
+    setAttachQty(next)
+  }, [activeConsignment])
+
+  const openAttach = () => {
+    setAttachTripId('')
+    setAttachOpen(true)
+  }
+  const submitAttach = () => {
+    if (!attachLineId || !attachConsignmentId || !activeConsignment) return toast.error('请选择运输通道与寄存订单')
+    const items = Object.entries(attachQty)
+      .filter(([, q]) => Number(q) > 0)
+      .map(([itemId, quantity]) => ({ itemId, quantity: Number(quantity) }))
+    if (!items.length) return toast.error('请至少勾选一件寄存物品')
+    run(
+      () => transportService.attachConsignment({
+        lineId: attachLineId,
+        consignmentId: attachConsignmentId,
+        items,
+        tripId: attachTripId || undefined,
+      }),
+      '已挂接寄存订单到运输通道',
+      () => setAttachOpen(false)
+    )
+  }
+  const detachLink = (linkId: string) => run(
+    () => transportService.detachConsignment(attachConsignmentId, linkId),
+    '已解绑寄存挂接'
+  )
   const { data: linesData, isLoading: linesLoading, isError: linesError, refetch: refetchLines } = useQuery({
     queryKey: ['transport', 'lines'], queryFn: () => transportService.getLines(),
   })
@@ -87,7 +143,10 @@ export default function MobileTransport() {
       <SubHeader
         title="快捷运输"
         onBack={() => navigate('/m/me')}
-        right={<button type="button" onClick={refresh} className="p-2 text-m-text2" aria-label="刷新"><RefreshCw className="h-4 w-4" /></button>}
+        right={<div className="flex items-center gap-1">
+          <button type="button" onClick={openAttach} className="p-2 text-m-text2" aria-label="挂接寄存订单"><Link2 className="h-4 w-4" /></button>
+          <button type="button" onClick={refresh} className="p-2 text-m-text2" aria-label="刷新"><RefreshCw className="h-4 w-4" /></button>
+        </div>}
       >
         <Segmented<'lines' | 'trips'>
           options={[{ value: 'lines', label: '运输线路' }, { value: 'trips', label: '班次运单' }]}
@@ -99,7 +158,7 @@ export default function MobileTransport() {
         {seg === 'lines' ? (
           linesError ? <ErrorState onRetry={() => void refetchLines()} /> :
           linesLoading ? <ListSkeleton count={4} /> :
-          lines.length === 0 ? <EmptyState icon={Truck} title="暂无运输线路" description="在星轨网页端创建线路后即可在此查看与发车" /> :
+          lines.length === 0 ? <EmptyState icon={Truck} title="暂无运输通道" description="运输通道由超级管理员建立，建立后成员可自由参与" /> :
           lines.map(line => (
             <div key={line._id} className="rounded-m-lg border border-m-line bg-m-surface p-3.5">
               <div className="flex items-start justify-between gap-2">
@@ -117,7 +176,12 @@ export default function MobileTransport() {
               {line.nextDepartures && line.nextDepartures.length > 0 && (
                 <p className="mt-2 text-m-2xs text-m-text3">下次发车 {formatBJ(line.nextDepartures[0])}</p>
               )}
-              <div className="mt-3 flex justify-end">
+              <div className="mt-3 flex justify-end gap-2">
+                {(line.cargoTypes || []).includes('consignment') && (
+                  <MButton size="sm" variant="ghost" onClick={openAttach}>
+                    <Link2 className="h-3.5 w-3.5" />挂接寄存订单
+                  </MButton>
+                )}
                 <MButton size="sm" onClick={() => {
                   setDispatchLine(line)
                   setDepartAt('')
@@ -236,6 +300,80 @@ export default function MobileTransport() {
             </div>
           </div>
         )}
+      </Sheet>
+
+      {/* 挂接寄存订单 */}
+      <Sheet
+        open={attachOpen}
+        onClose={() => setAttachOpen(false)}
+        theme={theme}
+        title="挂接寄存订单"
+        description="通道由超级管理员建立，成员可主动将本人寄存订单挂上"
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1 block text-m-2xs text-m-text3">运输通道</label>
+            <select value={attachLineId} onChange={e => { setAttachLineId(e.target.value); setAttachTripId('') }}
+              className="h-10 w-full rounded-m-md border border-m-line bg-m-surface2 px-3 text-m-sm">
+              {attachLines.length === 0 && <option value="">暂无开放中的寄存运输通道</option>}
+              {attachLines.map(l => <option key={l._id} value={l._id}>{l.name}</option>)}
+            </select>
+            {activeLine && <p className="mt-1 text-m-2xs text-m-text3">{activeLine.scheduleLabel}</p>}
+          </div>
+          <div>
+            <label className="mb-1 block text-m-2xs text-m-text3">寄存订单</label>
+            <select value={attachConsignmentId} onChange={e => setAttachConsignmentId(e.target.value)}
+              className="h-10 w-full rounded-m-md border border-m-line bg-m-surface2 px-3 text-m-sm">
+              {attachConsignments.length === 0 && <option value="">暂无可挂接的寄存订单</option>}
+              {attachConsignments.map(c => (
+                <option key={c._id} value={c._id}>{c.consignmentNumber} · 可挂 {c.attachableItems.reduce((s, i) => s + i.attachableQuantity, 0)} 件</option>
+              ))}
+            </select>
+          </div>
+          {activeConsignment && (
+            <div className="rounded-m-md border border-m-line p-2.5 space-y-1.5">
+              <p className="text-m-2xs text-m-text3">选择挂接物品</p>
+              {activeConsignment.attachableItems.length === 0 ? (
+                <p className="text-m-xs text-m-text3">无剩余可挂接物品</p>
+              ) : activeConsignment.attachableItems.map(it => (
+                <div key={it._id} className="flex items-center gap-2">
+                  <input type="checkbox" checked={Number(attachQty[it._id] || 0) > 0}
+                    onChange={e => setAttachQty(prev => ({ ...prev, [it._id]: e.target.checked ? it.attachableQuantity : 0 }))} />
+                  <span className="flex-1 truncate text-m-xs">{it.name}</span>
+                  <input type="number" min={0} max={it.attachableQuantity} value={attachQty[it._id] ?? 0}
+                    onChange={e => setAttachQty(prev => ({ ...prev, [it._id]: Math.min(it.attachableQuantity, Math.max(0, Number(e.target.value) || 0)) }))}
+                    className="h-8 w-16 rounded border border-m-line bg-m-surface2 px-2 text-m-xs" />
+                </div>
+              ))}
+            </div>
+          )}
+          <div>
+            <label className="mb-1 block text-m-2xs text-m-text3">目标班次（可选）</label>
+            <select value={attachTripId} onChange={e => setAttachTripId(e.target.value)}
+              className="h-10 w-full rounded-m-md border border-m-line bg-m-surface2 px-3 text-m-xs">
+              <option value="">自动匹配下一班（无则新建待发车班次）</option>
+              {targetTrips.map(t => (
+                <option key={t._id} value={t._id}>{t.tripNo} · {formatBJ(t.departAt)} · {t.originName} → {t.destinationName}</option>
+              ))}
+            </select>
+          </div>
+          {(activeConsignment?.transportLinks || []).filter(l => l.status !== 'cancelled').length > 0 && (
+            <div className="rounded-m-md border border-m-line p-2.5 space-y-2">
+              <p className="text-m-2xs text-m-text3">已挂接记录</p>
+              {activeConsignment!.transportLinks.filter(l => l.status !== 'cancelled').map(l => (
+                <div key={l._id} className="flex items-center justify-between gap-2 text-m-2xs">
+                  <span className="truncate">{l.lineName} · {l.tripNo} · {l.status === 'attached' ? '待发车' : l.status === 'in_transit' ? '运输中' : '已签收'}</span>
+                  {l.status === 'attached' && (
+                    <button type="button" className="text-m-danger" onClick={() => detachLink(l._id)}>解绑</button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          <MButton block disabled={action.isPending} onClick={submitAttach}>
+            <Link2 className="h-4 w-4" />确认挂接
+          </MButton>
+        </div>
       </Sheet>
     </div>
   )

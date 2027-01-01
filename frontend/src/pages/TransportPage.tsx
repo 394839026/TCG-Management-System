@@ -9,10 +9,12 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useConfirm } from '@/components/common/ConfirmProvider'
+import { useAuth } from '@/contexts/AuthContext'
+import { TransportAttachDialog } from '@/components/transport/TransportAttachDialog'
 import {
   Truck, Plus, Route as RouteIcon, Clock, MapPin, PackageCheck, ArrowRight,
   Edit, Power, Trash2, Send, CheckCircle2, XCircle, ChevronUp, ChevronDown,
-  CalendarClock, Navigation, Package, Search, RefreshCw, Warehouse, ClipboardList
+  CalendarClock, Navigation, Package, Search, RefreshCw, Warehouse, ClipboardList, Link2
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -132,7 +134,10 @@ function RouteChain({ originName, waypoints, destinationName, compact = false }:
 export function TransportPage() {
   const queryClient = useQueryClient()
   const confirm = useConfirm()
+  const { user } = useAuth()
+  const isSuperAdmin = user?.role === 'superadmin'
   const [tab, setTab] = useState('lines')
+  const [attachOpen, setAttachOpen] = useState(false)
   const [lineSearch, setLineSearch] = useState('')
   const [tripStatus, setTripStatus] = useState('')
   const [tripLine, setTripLine] = useState('')
@@ -397,13 +402,14 @@ export function TransportPage() {
             <Badge variant="outline">星轨物流</Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            以牌店为起点定向运输寄存卡牌或货物至目标牌店，支持定期 / 自定义发车与多站中转接力。
+            由超级管理员建立运输通道，成员可自由参与发车与站点接力，并主动将寄存订单挂接通道；支持定期 / 自定义发车与多站中转。
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={refresh}><RefreshCw className="w-4 h-4 mr-1" />刷新</Button>
+          <Button variant="outline" onClick={() => setAttachOpen(true)}><Link2 className="w-4 h-4 mr-1" />挂接寄存订单</Button>
           <Button variant="outline" onClick={() => { openTripCreate(undefined) }}><Send className="w-4 h-4 mr-1" />自定义发车</Button>
-          <Button onClick={openLineCreate}><Plus className="w-4 h-4 mr-1" />新建运输线路</Button>
+          {isSuperAdmin && <Button onClick={openLineCreate}><Plus className="w-4 h-4 mr-1" />新建运输通道</Button>}
         </div>
       </div>
 
@@ -448,9 +454,11 @@ export function TransportPage() {
             : filteredLines.length === 0 ? (
               <Card><CardContent className="py-14 text-center">
                 <RouteIcon className="w-10 h-10 mx-auto text-muted-foreground/50" />
-                <p className="mt-3 font-medium">还没有运输线路</p>
-                <p className="mt-1 text-sm text-muted-foreground">先创建一条「起点 → 中转点 → 终点」的定向线路</p>
-                <Button className="mt-4" onClick={openLineCreate}><Plus className="w-4 h-4 mr-1" />新建线路</Button>
+                <p className="mt-3 font-medium">还没有运输通道</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {isSuperAdmin ? '先建立一条「起点 → 中转点 → 终点」的定向通道' : '等待超级管理员建立运输通道后即可自由参与'}
+                </p>
+                {isSuperAdmin && <Button className="mt-4" onClick={openLineCreate}><Plus className="w-4 h-4 mr-1" />新建运输通道</Button>}
               </CardContent></Card>
             ) : (
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
@@ -499,18 +507,25 @@ export function TransportPage() {
                       {line.note && <p className="text-xs text-muted-foreground line-clamp-2">{line.note}</p>}
                       <div className="flex flex-wrap items-center gap-2 pt-2 border-t">
                         <Button size="sm" onClick={() => openTripCreate(line)}><Send className="w-3.5 h-3.5 mr-1" />发车</Button>
-                        <Button size="sm" variant="outline" onClick={() => openLineEdit(line)}><Edit className="w-3.5 h-3.5 mr-1" />编辑</Button>
-                        <Button size="sm" variant="outline" onClick={() =>
-                          mutate(() => transportService.toggleLine(line._id, !line.enabled), line.enabled ? '线路已停用' : '线路已启用')
-                        }><Power className="w-3.5 h-3.5 mr-1" />{line.enabled ? '停用' : '启用'}</Button>
-                        <Button size="sm" variant="ghost" className="ml-auto text-destructive" onClick={() =>
-                          void confirm({
-                            title: '删除运输线路',
-                            description: `确认删除「${line.name}」？已生成的历史班次仍可查询。`,
-                            confirmText: '确认删除',
-                            variant: 'danger',
-                          }).then(ok => { if (ok) mutate(() => transportService.deleteLine(line._id), '线路已删除') })
-                        }><Trash2 className="w-3.5 h-3.5" /></Button>
+                        {(line.cargoTypes || []).includes('consignment') && (
+                          <Button size="sm" variant="outline" onClick={() => setAttachOpen(true)}>
+                            <Link2 className="w-3.5 h-3.5 mr-1" />挂接寄存订单
+                          </Button>
+                        )}
+                        {isSuperAdmin && <>
+                          <Button size="sm" variant="outline" onClick={() => openLineEdit(line)}><Edit className="w-3.5 h-3.5 mr-1" />编辑</Button>
+                          <Button size="sm" variant="outline" onClick={() =>
+                            mutate(() => transportService.toggleLine(line._id, !line.enabled), line.enabled ? '通道已停用' : '通道已启用')
+                          }><Power className="w-3.5 h-3.5 mr-1" />{line.enabled ? '停用' : '启用'}</Button>
+                          <Button size="sm" variant="ghost" className="ml-auto text-destructive" onClick={() =>
+                            void confirm({
+                              title: '删除运输通道',
+                              description: `确认删除「${line.name}」？已生成的历史班次仍可查询。`,
+                              confirmText: '确认删除',
+                              variant: 'danger',
+                            }).then(ok => { if (ok) mutate(() => transportService.deleteLine(line._id), '通道已删除') })
+                          }><Trash2 className="w-3.5 h-3.5" /></Button>
+                        </>}
                       </div>
                     </CardContent>
                   </Card>
@@ -992,6 +1007,7 @@ export function TransportPage() {
                             <Badge variant="outline" className="mr-2 text-[10px]">{CARGO_LABEL[c.source]}</Badge>
                             {c.name}
                             {c.consignmentNumber && <span className="ml-1.5 text-xs text-muted-foreground">{c.consignmentNumber}</span>}
+                            {c.attachedByName && <span className="ml-1.5 text-[11px] text-muted-foreground">挂接人：{c.attachedByName}</span>}
                           </span>
                           <span className="shrink-0 text-xs font-medium">× {c.quantity} {c.unit || '件'}</span>
                         </div>
@@ -1010,6 +1026,9 @@ export function TransportPage() {
                     <>
                       <Button onClick={() => doDispatch(detailTrip)} disabled={busy}>
                         <Send className="w-4 h-4 mr-1" />确认发车
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => setAttachOpen(true)}>
+                        <Link2 className="w-4 h-4 mr-1" />挂接寄存订单
                       </Button>
                       <Button variant="outline" size="sm" disabled={busy}
                         onClick={() => mutate(
@@ -1037,6 +1056,8 @@ export function TransportPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      <TransportAttachDialog open={attachOpen} onOpenChange={setAttachOpen} onAttached={refresh} />
     </div>
   )
 }
