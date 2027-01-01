@@ -1,41 +1,16 @@
+import type { MotifKey } from '../../../domain/types';
 import { keyOf, kindOf, pathAt, type Kind, type Root, type Row } from '../model';
+import { DEPTH_OF, LAYER_OF, MAP_THEMES, type MapLayerKey, type MapLevel } from '../mapThemes';
 
-export type CosmosLayer = 'inner' | 'middle' | 'tools' | 'outer' | 'field';
-export type CosmosLevel = 0 | 1 | 2 | 3;
+export type CosmosLayer = MapLayerKey;
+export type CosmosLevel = MapLevel;
 
-export const LAYER_COLOR: Record<CosmosLayer, string> = {
-  inner: '#ffb85c',
-  middle: '#7fdcff',
-  tools: '#ffa24d',
-  outer: '#b9a2ff',
-  field: '#8fb4ff',
-};
-export const LAYER_RGB: Record<CosmosLayer, string> = {
-  inner: '255,184,92',
-  middle: '127,220,255',
-  tools: '255,162,77',
-  outer: '185,162,255',
-  field: '143,180,255',
-};
-export const LAYER_INFO: { key: CosmosLayer; level: CosmosLevel; title: string; desc: string }[] = [
-  { key: 'inner', level: 3, title: '内核 · 目录骨架', desc: '顶层目录与核心归档，决定星图的主干结构' },
-  { key: 'middle', level: 2, title: '中层 · 项目资料', desc: '已关联项目的文档、表格与演示，随目录展开' },
-  { key: 'tools', level: 2, title: '中层 · 工具卫星带', desc: '有项目关联或内容变动的条目，沿倾斜轨道环绕' },
-  { key: 'outer', level: 1, title: '外环 · 档案文件', desc: '其余散落的文件与子目录，按类型着色' },
-  { key: 'field', level: 0, title: '星野 · 散落条目', desc: '球壳之外的远景条目，仅在全景中显示' },
-];
-export const LEVELS: { key: CosmosLevel; name: string; radius: number; fill: number }[] = [
-  { key: 0, name: '全景', radius: 1.0, fill: 0.72 },
-  { key: 1, name: '外环', radius: 1.0, fill: 0.92 },
-  { key: 2, name: '中层', radius: 0.74, fill: 0.95 },
-  { key: 3, name: '内核', radius: 0.46, fill: 0.96 },
-];
-export const LAYER_OF: Record<CosmosLayer, CosmosLevel> = {
-  inner: 3, middle: 2, tools: 2, outer: 1, field: 0,
-};
-export const DEPTH_OF: Record<CosmosLayer, number> = {
-  inner: 0, middle: 1, tools: 1, outer: 2, field: 3,
-};
+/** 沉星（星穹地图）的兼容导出；各主题色板统一见 mapThemes.ts */
+export const LAYER_COLOR = MAP_THEMES.starAtlas.layerColor;
+export const LAYER_RGB = MAP_THEMES.starAtlas.layerRgb;
+export const LAYER_INFO = MAP_THEMES.starAtlas.layerInfo;
+export const LEVELS = MAP_THEMES.starAtlas.levels;
+export { LAYER_OF, DEPTH_OF };
 
 export type CosmosNode = {
   id: string;
@@ -54,19 +29,10 @@ export type CosmosNode = {
 };
 export type CosmosLink = { a: CosmosNode; b: CosmosNode; kind: 'tree' | 'same' | 'cross'; flash: number };
 export type CosmosStats = Record<CosmosLayer, number> & { total: number; hidden: number; folders: number; linked: number; changed: number };
-export type CosmosData = { nodes: CosmosNode[]; links: CosmosLink[]; stats: CosmosStats; coreName: string; corePath: string };
+export type CosmosData = { nodes: CosmosNode[]; links: CosmosLink[]; stats: CosmosStats; coreName: string; corePath: string; motif: MotifKey };
 
 const TAU = Math.PI * 2;
-const KIND_COLOR: Record<Kind, string> = {
-  folder: '#ffb85c',
-  document: '#7fdcff',
-  sheet: '#8ff0d8',
-  slide: '#ffd17a',
-  image: '#b9a2ff',
-  video: '#ff92c2',
-  other: '#8fb4ff',
-  all: '#cfe6ff',
-};
+const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
 function mulberry32(seed: number) {
   let a = seed | 0;
@@ -81,7 +47,7 @@ function mulberry32(seed: number) {
 function fibonacciPoint(i: number, count: number, rand: () => number, jitter: number): [number, number, number] {
   const y = 1 - (i / Math.max(1, count - 1)) * 2;
   const radius = Math.sqrt(Math.max(0, 1 - y * y));
-  const theta = Math.PI * (3 - Math.sqrt(5)) * i;
+  const theta = GOLDEN * i;
   const u = Math.cos(theta) * radius + (rand() - 0.5) * jitter;
   const v = y + (rand() - 0.5) * jitter;
   const w = Math.sin(theta) * radius + (rand() - 0.5) * jitter;
@@ -89,8 +55,8 @@ function fibonacciPoint(i: number, count: number, rand: () => number, jitter: nu
   return [u / len, v / len, w / len];
 }
 
-// 星野：三条旋臂上的螺旋盘分布，避免污染球壳球面坐标
-function fieldDiskPoint(i: number, rand: () => number): { ux: number; uy: number; uz: number; r: number } {
+// 星野：三条旋臂上的螺旋盘分布，避免污染球壳球面坐标（沉星）
+function starFieldDiskPoint(i: number, rand: () => number): { ux: number; uy: number; uz: number; r: number } {
   const arm = i % 3;
   const t = (i + 1) / 120;
   const angle = arm * (TAU / 3) + t * 4.6 + (rand() - 0.5) * 0.5;
@@ -98,9 +64,43 @@ function fieldDiskPoint(i: number, rand: () => number): { ux: number; uy: number
   return { ux: Math.cos(angle), uy: (rand() - 0.5) * 0.32, uz: Math.sin(angle), r };
 }
 
-const CAP: Record<CosmosLayer, number> = { inner: 64, middle: 130, tools: 36, outer: 180, field: 520 };
+// 潮汐：同心潮位带上的洋流旋涡（俯视平面，uy 仅作轻微浮沉）
+function tideBandPoint(i: number, count: number, rand: () => number, band: number): [number, number, number] {
+  const base = GOLDEN * i + band * 0.85;
+  const swirl = (1 - band) * 0.55 + Math.sin(base * 2) * 0.05;
+  const a = base + swirl + (rand() - 0.5) * 0.16;
+  return [Math.cos(a), (rand() - 0.5) * 0.12, Math.sin(a)];
+}
+function tideFieldPoint(i: number, rand: () => number): { ux: number; uy: number; uz: number; r: number } {
+  const arm = i % 3;
+  const t = (i + 1) / 180;
+  const a = arm * (TAU / 3) + t * 3.2 + (rand() - 0.5) * 0.45;
+  const r = 1.2 + t * 0.7 + (rand() - 0.5) * 0.14;
+  return { ux: Math.cos(a), uy: (rand() - 0.5) * 0.06, uz: Math.sin(a), r };
+}
 
-export function buildCosmos(rows: Row[], root: Root): CosmosData {
+// 橙子：八瓣果肉扇区，节点避开瓣膜落在新月形果肉里
+function orangeBandPoint(i: number, rand: () => number, band: number): [number, number, number] {
+  const sector = TAU / 8;
+  const seg = i % 8;
+  const slice = Math.floor(i / 8);
+  const frac = 0.15 + ((slice * 0.6180339887) % 1) * 0.7;
+  const a = seg * sector + frac * sector + band * 0.06 + (rand() - 0.5) * 0.035;
+  return [Math.cos(a), (rand() - 0.5) * 0.05, Math.sin(a)];
+}
+function orangeFieldPoint(i: number, rand: () => number): { ux: number; uy: number; uz: number; r: number } {
+  const a = GOLDEN * i + (rand() - 0.5) * 0.28;
+  const r = 1.2 + Math.sqrt((i + 1) / 160) * 0.7 + (rand() - 0.5) * 0.14;
+  return { ux: Math.cos(a), uy: (rand() - 0.5) * 0.04, uz: Math.sin(a), r };
+}
+
+const STAR_CAP: Record<CosmosLayer, number> = { inner: 64, middle: 130, tools: 36, outer: 180, field: 520 };
+const FLAT_CAP: Record<CosmosLayer, number> = { inner: 88, middle: 188, tools: 48, outer: 240, field: 560 };
+
+export function buildCosmos(rows: Row[], root: Root, motif: MotifKey = 'starAtlas'): CosmosData {
+  const theme = MAP_THEMES[motif];
+  const flat = motif !== 'starAtlas';
+  const CAP = flat ? FLAT_CAP : STAR_CAP;
   const rand = mulberry32(20261231);
   const todos: { row: Row; kind: Kind; uses: number; changed: boolean; layer: CosmosLayer }[] = rows
     .filter(r => !r.action && r.relative !== '')
@@ -116,19 +116,19 @@ export function buildCosmos(rows: Row[], root: Root): CosmosData {
       return { row, kind, uses, changed, layer };
     });
 
-  // 球壳容量有限时，最外层的条目散落到星野而不是直接丢弃
+  // 层容量有限时，最外层的条目散落到远景而不是直接丢弃
   const buckets: Record<CosmosLayer, typeof todos> = { inner: [], middle: [], tools: [], outer: [], field: [] };
   for (const item of todos) {
     if (buckets[item.layer].length >= CAP[item.layer]) buckets.field.push({ ...item, layer: 'field' });
     else buckets[item.layer].push(item);
   }
-  // 外环中挑出约五分之一散落到星野，让全景呈现三层之外的远景星尘
+  // 外环中挑出约五分之一散落到远景，让全景呈现三层之外的远景条目
   const scatter = buckets.outer.filter((_, i) => i % 5 === 2);
   if (scatter.length && buckets.field.length + scatter.length <= CAP.field) {
     buckets.outer = buckets.outer.filter((_, i) => i % 5 !== 2);
     for (const item of scatter) buckets.field.push({ ...item, layer: 'field' });
   }
-  // 星野本身也有上限，超出部分只计入隐藏统计
+  // 远景本身也有上限，超出部分只计入隐藏统计
   const hidden = Math.max(0, buckets.field.length - CAP.field);
   buckets.field = buckets.field.slice(0, CAP.field);
 
@@ -150,30 +150,40 @@ export function buildCosmos(rows: Row[], root: Root): CosmosData {
     return node;
   };
 
-  // 内核：顶层目录与核心文件，金色暖光
-  buckets.inner.forEach((item, i) => {
-    const u = fibonacciPoint(i, buckets.inner.length, rand, 0.34);
-    make(item, u, 0.46, item.row.folder ? 0.026 : 0.02, item.row.folder ? '#ffb85c' : '#ffcf8c');
-  });
-  // 中层：项目资料与常用文件，文档青 / 表格绿 / 图片紫
-  buckets.middle.forEach((item, i) => {
-    const u = fibonacciPoint(i, buckets.middle.length, rand, 0.44);
-    make(item, u, 0.74, 0.02 + rand() * 0.012, KIND_COLOR[item.kind]);
-  });
-  // 工具卫星带：沿中层倾斜轨道分布，标记关联与变动
+  const bandPoint = (layer: CosmosLayer, i: number, count: number): [number, number, number] => {
+    if (motif === 'tide') return tideBandPoint(i, count, rand, DEPTH_OF[layer] / 3);
+    if (motif === 'orange') return orangeBandPoint(i, rand, DEPTH_OF[layer] / 3);
+    return fibonacciPoint(i, count, rand, layer === 'inner' ? 0.34 : layer === 'middle' ? 0.44 : 0.52);
+  };
+  const fieldPoint = (i: number) => {
+    if (motif === 'tide') return tideFieldPoint(i, rand);
+    if (motif === 'orange') return orangeFieldPoint(i, rand);
+    return starFieldDiskPoint(i, rand);
+  };
+  const bandRadius = (layer: CosmosLayer) => theme.radius[layer] * (flat ? 0.86 + rand() * 0.26 : 1);
+  const sizeOf = (layer: CosmosLayer, folder: boolean) => {
+    if (layer === 'tools') return flat ? 0.028 : 0.026;
+    if (layer === 'inner') return folder ? 0.026 : 0.02;
+    if (layer === 'field') return 0.018 + rand() * 0.012;
+    return flat ? 0.021 + rand() * 0.011 : 0.02 + rand() * 0.012;
+  };
+  const colorOf = (item: (typeof todos)[number], layer: CosmosLayer) => {
+    if (layer === 'inner') return item.row.folder ? theme.layerColor.inner : theme.kindColor.slide;
+    if (layer === 'tools') return item.changed ? theme.layerColor.tools : theme.kindColor.document;
+    return theme.kindColor[item.kind];
+  };
+
+  buckets.inner.forEach((item, i) => make(item, bandPoint('inner', i, buckets.inner.length), bandRadius('inner'), sizeOf('inner', item.row.folder), colorOf(item, 'inner')));
+  buckets.middle.forEach((item, i) => make(item, bandPoint('middle', i, buckets.middle.length), bandRadius('middle'), sizeOf('middle', item.row.folder), colorOf(item, 'middle')));
   buckets.tools.forEach((item, i) => {
     const a = (i / Math.max(1, buckets.tools.length)) * TAU;
-    make(item, [Math.cos(a), 0, Math.sin(a)], 0.8, 0.026, item.changed ? '#ff8f5a' : '#ffa24d', i);
+    const u: [number, number, number] = flat ? [Math.cos(a), 0, Math.sin(a)] : [Math.cos(a), 0, Math.sin(a)];
+    make(item, u, theme.radius.tools, sizeOf('tools', item.row.folder), colorOf(item, 'tools'), i);
   });
-  // 外环：其余档案文件，紫色星尘
-  buckets.outer.forEach((item, i) => {
-    const u = fibonacciPoint(i, buckets.outer.length, rand, 0.52);
-    make(item, u, 1.0, 0.016 + rand() * 0.01, KIND_COLOR[item.kind]);
-  });
-  // 星野：螺旋盘散落，接入同层近邻与跨层回链
+  buckets.outer.forEach((item, i) => make(item, bandPoint('outer', i, buckets.outer.length), bandRadius('outer'), sizeOf('outer', item.row.folder), colorOf(item, 'outer')));
   buckets.field.forEach((item, i) => {
-    const p = fieldDiskPoint(i, rand);
-    make(item, [p.ux, p.uy, p.uz], p.r, 0.018 + rand() * 0.012, KIND_COLOR[item.kind]);
+    const p = fieldPoint(i);
+    make(item, [p.ux, p.uy, p.uz], p.r, sizeOf('field', item.row.folder), colorOf(item, 'field'));
   });
 
   const links: CosmosLink[] = [];
@@ -181,7 +191,7 @@ export function buildCosmos(rows: Row[], root: Root): CosmosData {
     if (a === b) return;
     links.push({ a, b, kind, flash: 0 });
   };
-  // 父子文件树连线：让目录骨架在星图里依然可追踪
+  // 父子文件树连线：让目录骨架在地图里依然可追踪
   for (const node of nodes) {
     if (node.parent) {
       const parent = byId.get(node.parent);
@@ -219,7 +229,7 @@ export function buildCosmos(rows: Row[], root: Root): CosmosData {
     changed: todos.filter(t => t.changed).length,
   };
   return {
-    nodes, links, stats,
+    nodes, links, stats, motif,
     coreName: root.name,
     corePath: root.root,
   };

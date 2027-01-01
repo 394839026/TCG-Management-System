@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ImagePlus, RotateCcw, Sparkles } from 'lucide-react';
+import type { MotifKey } from '../../../domain/types';
 import { pathAt, type Root, type Row } from '../model';
+import { MAP_THEMES } from '../mapThemes';
 import { CosmosCanvas } from './CosmosCanvas';
+import { ThemedMapCanvas } from './ThemedMapCanvas';
 import {
-  LAYER_INFO, LAYER_RGB, LEVELS,
+  LAYER_RGB,
   buildCosmos, type CosmosLevel, type CosmosNode,
 } from './cosmosModel';
 import './cosmos.css';
@@ -13,13 +16,15 @@ type Props = {
   rows: Row[];
   selected: string | null;
   hasDetails: boolean;
+  motif?: MotifKey;
   onSelect: (relative: string | null) => void;
   onActivate: (row: Row) => void;
   onRefresh: () => void;
 };
 
-export function CosmosView({ root, rows, selected, hasDetails, onSelect, onActivate, onRefresh }: Props) {
-  const data = useMemo(() => buildCosmos(rows, root), [rows, root]);
+export function CosmosView({ root, rows, selected, hasDetails, motif = 'starAtlas', onSelect, onActivate, onRefresh }: Props) {
+  const theme = MAP_THEMES[motif];
+  const data = useMemo(() => buildCosmos(rows, root, motif), [rows, root, motif]);
   const [level, setLevel] = useState<CosmosLevel>(0);
   const [labels, setLabels] = useState(false);
   const [spin, setSpin] = useState(true);
@@ -79,41 +84,41 @@ export function CosmosView({ root, rows, selected, hasDetails, onSelect, onActiv
   };
 
   const stats = data.stats;
-  return <div ref={hostRef} className="fm-cosmos" data-cosmos-level={level}>
-    <CosmosCanvas
-      data={data}
-      level={level}
-      onLevel={lv => { setTour(false); setLevel(lv); }}
-      labels={labels}
-      spin={spin}
-      glow={glow}
-      backgroundUrl={backgroundUrl}
-      selected={selected}
-      onSelect={onSelectNode}
-      onActivate={onActivateNode}
-      onHover={(node, point) => setHover(node && point ? { node, x: point.x, y: point.y } : null)}
-      resetSignal={resetSignal}
-    />
+  const layerRgb = theme.layerRgb;
+  const common = {
+    data, level,
+    onLevel: (lv: CosmosLevel) => { setTour(false); setLevel(lv); },
+    labels, spin, glow, backgroundUrl,
+    selected,
+    onSelect: onSelectNode,
+    onActivate: onActivateNode,
+    onHover: (node: CosmosNode | null, point: { x: number; y: number } | null) => setHover(node && point ? { node, x: point.x, y: point.y } : null),
+    resetSignal,
+  };
+  return <div ref={hostRef} className="fm-cosmos" data-cosmos-level={level} data-map-theme={motif}>
+    {motif === 'starAtlas'
+      ? <CosmosCanvas {...common}/>
+      : <ThemedMapCanvas key={motif} motif={motif} {...common}/>}
 
     <div className="fm-cosmos-title">
-      <div className="fm-cosmos-title-row"><span className="fm-cosmos-spark"/><h1>文件星图</h1>
+      <div className="fm-cosmos-title-row"><span className="fm-cosmos-spark"/><h1>{theme.title}</h1>
         <button type="button" className="fm-cosmos-ghost" onClick={() => setLabels(v => !v)} aria-pressed={labels}>标签</button></div>
-      <p>三层星轨 · {root.name}</p>
-      <div className="fm-cosmos-state"><i/><b>{LEVELS[level].name}</b><span>{stats.total} 个节点 · {stats.folders} 个目录</span></div>
+      <p>{theme.subtitle}{root.name}</p>
+      <div className="fm-cosmos-state"><i/><b>{theme.levels[level].name}</b><span>{stats.total} 个节点 · {stats.folders} 个目录</span></div>
     </div>
 
     <div className="fm-cosmos-side">
-      {!hasDetails && <aside className="fm-cosmos-panel" aria-label="星图概览">
-        <h2>星图概览</h2>
-        <p>三层文件星轨：内核、中层、外环，星野收纳散落条目。展示当前目录的文件分布与项目关联。点击节点看详情，双击打开或预览；拖拽旋转，滚轮或 0-3 逐层递进。</p>
+      {!hasDetails && <aside className="fm-cosmos-panel" aria-label="地图概览">
+        <h2>{theme.title}概览</h2>
+        <p>{theme.overview}</p>
         <ul className="fm-cosmos-layers">
-          {LAYER_INFO.map(l => <li key={l.key} className={level !== 0 && level !== l.level ? 'off' : ''} style={{ '--c': LAYER_RGB[l.key] } as CSSProperties}>
+          {theme.layerInfo.map(l => <li key={l.key} className={level !== 0 && level !== l.level ? 'off' : ''} style={{ '--c': layerRgb[l.key] } as CSSProperties}>
             <button type="button" onClick={() => { setTour(false); setLevel(l.level); }}>
               <i/><span><b>{l.title} · {stats[l.key]}</b><small>{l.desc}</small></span>
             </button>
           </li>)}
         </ul>
-        <div className="fm-cosmos-note">{stats.hidden > 0 ? `另有 ${stats.hidden} 个条目超出星野容量，缩小筛选范围后可查看。` : `已关联项目 ${stats.linked} 项 · 有变动 ${stats.changed} 项`}</div>
+        <div className="fm-cosmos-note">{stats.hidden > 0 ? `另有 ${stats.hidden} 个条目超出容量，缩小筛选范围后可查看。` : `已关联项目 ${stats.linked} 项 · 有变动 ${stats.changed} 项`}</div>
       </aside>}
       <section className="fm-cosmos-options">
         <div className="fm-cosmos-options-head"><h3>显示选项</h3>
@@ -129,22 +134,22 @@ export function CosmosView({ root, rows, selected, hasDetails, onSelect, onActiv
       </section>
     </div>
 
-    <nav className="fm-cosmos-dock" aria-label="星图层级">
+    <nav className="fm-cosmos-dock" aria-label="地图层级">
       <div className="fm-cosmos-lv">
-        {LEVELS.map(l => <button key={l.key} type="button" className={level === l.key ? 'on' : ''}
-          style={{ '--c': l.key === 3 ? LAYER_RGB.inner : l.key === 2 ? LAYER_RGB.middle : l.key === 1 ? LAYER_RGB.outer : '#9fb0e6' } as CSSProperties}
+        {theme.levels.map(l => <button key={l.key} type="button" className={level === l.key ? 'on' : ''}
+          style={{ '--c': layerRgb[l.key === 3 ? 'inner' : l.key === 2 ? 'middle' : l.key === 1 ? 'outer' : 'field'] } as CSSProperties}
           onClick={() => { setTour(false); setLevel(l.key); }}>{l.name}</button>)}
       </div>
       <span className="fm-cosmos-sep"/>
       <button type="button" onClick={onRefresh}>刷新目录</button>
       <button type="button" className={glow ? 'on' : ''} onClick={() => setGlow(v => !v)}>柔光 · {glow ? '开' : '关'}</button>
-      <button type="button" className={tour ? 'on' : ''} onClick={() => setTour(v => !v)}><Sparkles size={12}/>递进导览</button>
+      <button type="button" className={tour ? 'on' : ''} onClick={() => setTour(v => !v)}><Sparkles size={12}/>逐层导览</button>
       <button type="button" onClick={() => { setTour(false); setResetSignal(n => n + 1); }}><RotateCcw size={12}/>复位视角</button>
     </nav>
 
     {hover && <div className="fm-cosmos-hovercard" style={{ left: Math.min(hover.x + 14, window.innerWidth - 280), top: Math.min(hover.y + 14, window.innerHeight - 110) }}>
       <b>{hover.node.row.name}</b>
-      <p>{hover.node.row.folder ? '文件夹' : '文件'} · {LAYER_INFO.find(l => l.key === hover.node.layer)?.title ?? '星野'}</p>
+      <p>{hover.node.row.folder ? '文件夹' : '文件'} · {theme.layerInfo.find(l => l.key === hover.node.layer)?.title ?? theme.fallbackLayer}</p>
       <span>{pathAt(root.root, hover.node.row.relative)}</span>
     </div>}
   </div>;

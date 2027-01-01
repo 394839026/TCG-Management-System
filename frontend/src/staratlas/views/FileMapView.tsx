@@ -17,6 +17,7 @@ import { relocateLocalResource } from './projects/shared';
 import { Canvas } from './fileMap/Canvas';
 import { CosmosView } from './fileMap/cosmos/CosmosView';
 import { Details } from './fileMap/Details';
+import { mapModeLabel } from './fileMap/mapThemes';
 import { ancestors, indexUsage, keyOf, kinds, rootsFor, type Filter, type Kind, type Mode, type Root, type Usage } from './fileMap/model';
 import { useTree } from './fileMap/useTree';
 import './fileMap/fileMap.css';
@@ -146,6 +147,7 @@ function Workspace({ root, ...props }: Props) {
 function MapBody({ root, roots, usage, context, locate, choose, change, edit }: Props) {
   const [filter, setFilter] = useState(clear);
   const projects = useStarAtlasStore(s => s.projects);
+  const motif = useStarAtlasStore(s => s.settings.motif);
   const { checking, acknowledge, state, setState, model, focus, select, reload, more, toggle, branches, searchFolders, progress, stop } = useTree(root, locate, usage, filter);
   const [menu, setMenu] = useState<'roots' | 'actions'>();
   const picker = useRef<HTMLButtonElement>(null), actions = useRef<HTMLButtonElement>(null);
@@ -170,7 +172,7 @@ function MapBody({ root, roots, usage, context, locate, choose, change, edit }: 
     if (row.folder) focusOn(row.relative);
     else preview.current?.click();
   }, [focusOn]);
-  // 星穹视图自动展开前两层目录，让球壳里有完整的文件骨架；其余模式保持手动展开。
+  // 主题地图视图自动展开前两层目录，让地图里有完整的文件骨架；其余模式保持手动展开。
   useEffect(() => {
     if (state.mode !== 'cosmos' || model.searching) return;
     const folders = model.rows.filter(r => r.folder && !r.action && r.depth < 2 && !state.expanded.includes(r.relative));
@@ -184,7 +186,8 @@ function MapBody({ root, roots, usage, context, locate, choose, change, edit }: 
   const missing = !selected && state.selected !== null && !model.load.length && !model.searching && filter.kind === 'all' && !failure;
   const close = () => setState(s => ({ ...s, selected: null }));
   const resetFilter = (next: Filter) => { setFilter(next); setState(s => ({ ...s, camera: undefined })); };
-  const modeSwitch = <Segmented label="文件地图排布" options={modes} value={state.mode}
+  const themedModes = useMemo(() => modes.map(m => m.key === 'cosmos' ? { ...m, label: mapModeLabel(motif) } : m), [motif]);
+  const modeSwitch = <Segmented label="文件地图排布" options={themedModes} value={state.mode}
     onChange={mode => setState(s => ({ ...s, mode, camera: undefined }))}/>;
   return <>
     <PageAction>{modeSwitch}</PageAction>
@@ -228,7 +231,7 @@ function MapBody({ root, roots, usage, context, locate, choose, change, edit }: 
       </AnchoredPopover>
     </div>
     <div data-material-group={model.searching || state.mode === 'list' || state.mode === 'cosmos' ? 'list' : 'directory'}
-      className="fm-content" data-waiting={waiting} data-cosmos={state.mode === 'cosmos' || undefined}>
+      className="fm-content" data-waiting={waiting} data-cosmos={state.mode === 'cosmos' || undefined} data-map-theme={motif}>
       {failure ? <EmptyState center icon={FolderTree} className="min-w-0 flex-1">
         <p role="alert">{failure}</p><p className="my-2 break-all text-xs">{root.root}</p>
         <div className="flex justify-center gap-4"><button type="button" className="sg-link" onClick={refresh}>重试</button>
@@ -237,7 +240,7 @@ function MapBody({ root, roots, usage, context, locate, choose, change, edit }: 
         {checking ? '正在核对文件…' : '此文件不符合当前筛选'}
         <button type="button" className="sg-link mt-2" onClick={() => resetFilter(clear)}>显示原件</button>
       </EmptyState> : state.mode === 'cosmos'
-        ? <CosmosView root={root} rows={model.rows} selected={state.selected} hasDetails={!!selected}
+        ? <CosmosView root={root} rows={model.rows} selected={state.selected} hasDetails={!!selected} motif={motif}
             onSelect={relative => relative ? pick(relative, false) : setState(s => ({ ...s, selected: null }))}
             onActivate={activate} onRefresh={refresh}/>
         : <Canvas {...{ root, state, setState, more, toggle }} rows={model.rows} searching={model.searching}

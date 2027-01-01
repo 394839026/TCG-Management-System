@@ -180,3 +180,128 @@
   .fm-cosmos-dock { max-width: calc(100% - 20px); }
   .fm-cosmos-title { width: 180px; }
 }
+
+/* ---------------- 潮汐 · 文件潮汐图（浅海玻璃青） ---------------- */
+.fm-cosmos[data-map-theme='tide'] {
+  --cos-bg: #dff4f1;
+  --cos-panel: rgba(247, 253, 252, 0.82);
+  --cos-line: rgba(19, 128, 125, 0.24);
+  --cos-text: #0e2a2e;
+  --cos-dim: #3b6e70;
+  --cos-faint: #5b8a8b;
+  color: var(--cos-text);
+}
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-title { text-shadow: 0 1px 12px rgba(255, 255, 255, 0.9); }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-spark {
+  background: #13807d; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+  clip-path: none; filter: drop-shadow(0 0 6px rgba(19, 128, 125, 0.35));
+}
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-title h1,
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-state b,
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-panel h2,
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-layers b { color: #0e2a2e; }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-state i { background: #14b8a6; box-shadow: 0 0 10px #14b8a6; }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-panel h2::before {
+  background: #13807d; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+  clip-path: none; filter: drop-shadow(0 0 5px rgba(19, 128, 125, 0.35));
+}
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-panel,
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-options { box-shadow: 0 12px 34px rgba(19, 100, 98, .16), inset 0 1px 0 rgba(255, 255, 255, .8); }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-panel p { color: #2f5f62; }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-layers button:hover { background: rgba(19, 128, 125, .09); }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-layers small { color: #4b7c7e; }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-ghost { background: rgba(247, 253, 252, .72); }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-ghost:hover,
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-ghost[aria-pressed=true] { background: rgba(19, 128, 125, .18); border-color: rgba(19, 128, 125, .55); }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-options-head input { accent-color: #13807d; }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-options-row button { background: rgba(19, 128, 125, .06); color: #2f5f62; }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-options-row button:hover,
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-options-row button.on { background: rgba(19, 128, 125, .18); color: #0e2a2e; border-color: rgba(19, 128, 125, .5); }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-dock { background: rgba(247, 253, 252, .78); box-shadow: 0 10px 30px rgba(19, 100, 98, .15); }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-dock button { color: #0e2a2e; }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-dock button:hover { background: rgba(19, 128, 125, .1); }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-dock button.on { background: rgba(19, 128, 125, .18); border-color: rgba(19, 128, 125, .45); color: #0d6663; }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-lv { background: rgba(19, 128, 125, .06); }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-lv button.on { color: #0d6663; }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-hovercard {
+  background: rgba(247, 253, 252, .96); border-color: rgba(19, 128, 125, .45);
+  box-shadow: 0 10px 28px rgba(19, 100, 98, .18); color: #0e2a2e;
+}
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-hovercard b { color: #0e2a2e; }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-hovercard p { color: #2f5f62; }
+.fm-cosmos[data-map-theme='tide'] .fm-cosmos-hovercard span { color: #5b8a8b; }
+
+/* ---------------- 橙子 · 文件果园（奶油暖橙） ---------------- */
+.fm-cosmos[data-map-theme='orange'] {
+  --cos-bg: #fff3df;
+  --cos-panel: rgba(255, 250, 242, 0.86);
+  --cos-line: rgba(223, 106, 22, 0.24);
+  --cos-text: #3b2210;
+  --cos-dim: #7a4a24;
+  --cos-faint: #a06a3c;
+  color: var(--cos-text);
+}
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-title { text-shadow: 0 1px 12px rgba(255, 250, 242, 0.95); }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-spark {
+  background: #f58b2e; border-radius: 50% 50% 50% 8%; transform: rotate(8deg);
+  clip-path: none; filter: drop-shadow(0 0 6px rgba(245, 139, 46, 0.4));
+}
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-title h1,
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-state b,
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-panel h2,
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-layers b { color: #3b2210; }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-state i { background: #f58b2e; box-shadow: 0 0 10px #f58b2e; }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-panel h2::before {
+  background: #f58b2e; border-radius: 50% 50% 50% 8%; transform: rotate(8deg);
+  clip-path: none; filter: drop-shadow(0 0 5px rgba(245, 139, 46, 0.4));
+}
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-panel,
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-options { box-shadow: 0 12px 34px rgba(180, 88, 18, .15), inset 0 1px 0 rgba(255, 255, 255, .9); }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-panel p { color: #7a4a24; }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-layers button:hover { background: rgba(223, 106, 22, .09); }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-layers small { color: #966034; }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-ghost { background: rgba(255, 250, 242, .78); }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-ghost:hover,
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-ghost[aria-pressed=true] { background: rgba(223, 106, 22, .16); border-color: rgba(223, 106, 22, .5); }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-options-head input { accent-color: #df6a16; }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-options-row button { background: rgba(223, 106, 22, .06); color: #7a4a24; }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-options-row button:hover,
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-options-row button.on { background: rgba(223, 106, 22, .18); color: #3b2210; border-color: rgba(223, 106, 22, .5); }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-dock { background: rgba(255, 250, 242, .82); box-shadow: 0 10px 30px rgba(180, 88, 18, .14); }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-dock button { color: #3b2210; }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-dock button:hover { background: rgba(223, 106, 22, .1); }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-dock button.on { background: rgba(223, 106, 22, .18); border-color: rgba(223, 106, 22, .45); color: #b84c0b; }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-lv { background: rgba(223, 106, 22, .06); }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-lv button.on { color: #b84c0b; }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-hovercard {
+  background: rgba(255, 250, 242, .96); border-color: rgba(223, 106, 22, .45);
+  box-shadow: 0 10px 28px rgba(180, 88, 18, .18); color: #3b2210;
+}
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-hovercard b { color: #3b2210; }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-hovercard p { color: #7a4a24; }
+.fm-cosmos[data-map-theme='orange'] .fm-cosmos-hovercard span { color: #a06a3c; }
+
+/* 详情栏跟随浅色主题，避免深色侧栏与海图/果园割裂 */
+.fm-content[data-cosmos][data-map-theme='tide'] .fm-details,
+.fm-content[data-cosmos][data-map-theme='orange'] .fm-details {
+  background: rgba(255, 253, 248, .92);
+  border-left: 1px solid var(--cos-line);
+  color: var(--cos-text);
+  box-shadow: -12px 0 36px rgba(19, 100, 98, .12);
+}
+.fm-content[data-cosmos][data-map-theme='tide'] .fm-details .fm-pic,
+.fm-content[data-cosmos][data-map-theme='tide'] .fm-details .fm-usage,
+.fm-content[data-cosmos][data-map-theme='tide'] .fm-details .fm-tool,
+.fm-content[data-cosmos][data-map-theme='tide'] .fm-details .sg-menu-item,
+.fm-content[data-cosmos][data-map-theme='orange'] .fm-details .fm-pic,
+.fm-content[data-cosmos][data-map-theme='orange'] .fm-details .fm-usage,
+.fm-content[data-cosmos][data-map-theme='orange'] .fm-details .fm-tool,
+.fm-content[data-cosmos][data-map-theme='orange'] .fm-details .sg-menu-item {
+  background: rgba(19, 128, 125, .06);
+}
+.fm-content[data-cosmos][data-map-theme='orange'] .fm-details .fm-pic,
+.fm-content[data-cosmos][data-map-theme='orange'] .fm-details .fm-usage,
+.fm-content[data-cosmos][data-map-theme='orange'] .fm-details .fm-tool,
+.fm-content[data-cosmos][data-map-theme='orange'] .fm-details .sg-menu-item {
+  background: rgba(223, 106, 22, .06);
+}
