@@ -208,6 +208,7 @@ app.use('/api/avatars', require('./routes/avatar'));
 app.use('/api/feedback', require('./routes/feedback'));
 app.use('/api/operation-logs', require('./routes/operationLogs'));
 // 沉星工作台（官网业务模块：复用官网账号，仅登录即可用，不受星轨邀请码门禁限制）
+app.use('/api/transport', require('./routes/transport'));
 app.use('/api/workspace-teams', require('./routes/workspaceTeams'));
 app.use('/api/snapshot', require('./routes/staratlasSnapshot'));
 app.use('/api/files', require('./routes/staratlasFiles'));
@@ -255,6 +256,8 @@ async function bootstrap() {
 
   // 启动定时任务：每小时清理一次过期群聊
   startGroupChatCleanup();
+  // 定期发车调度：每分钟扫描启用中的运输线路，生成待装车班次
+  startTransportDispatcher();
 
   // 生产环境 autoIndex=false，这里显式同步一次 schema 索引（只执行一次）
   console.log('🔧 正在确保数据库索引...');
@@ -424,6 +427,24 @@ function startGroupChatCleanup() {
   setInterval(() => {
     SCHEDULED_TASKS.forEach(runScheduledTask);
   }, 3600000);
+}
+
+// 快捷运输定期发车：每分钟扫描一次，通过分布式锁保证多实例只生成一班
+function startTransportDispatcher() {
+  const tick = async () => {
+    try {
+      const { generateScheduledTrips } = require('./services/transportScheduler');
+      const result = await tryWithLock('cron:transport-dispatch', () => generateScheduledTrips(), 5 * 60 * 1000);
+      if (result && result.created > 0) {
+        console.log(`[快捷运输] 自动生成 ${result.created} 个定期班次（扫描 ${result.scanned} 个发车点）`);
+      }
+    } catch (error) {
+      console.error('[快捷运输] 定期发车调度失败:', error.message);
+    }
+  };
+  console.log('[快捷运输] 启动定期发车调度器（每分钟执行一次）');
+  void tick();
+  setInterval(() => { void tick(); }, 60 * 1000);
 }
 
 // 处理 7 天倒计时结束的解除签约，使其正式生效

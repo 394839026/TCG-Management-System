@@ -59,6 +59,7 @@ const MobileGachaProbability = lazy(() => import('./pages/MobileGachaProbability
 const MobileMusicManagement = lazy(() => import('./pages/MobileMusicManagement'))
 const MobileGroupChats = lazy(() => import('./pages/MobileGroupChats'))
 const MobileShopManagement = lazy(() => import('./pages/MobileShopManagement'))
+const MobileTransport = lazy(() => import('./pages/MobileTransport'))
 
 export const mobileRouteElements = [
   <Route key="m-login" path="/m/login" element={<MobileLogin />} />,
@@ -82,6 +83,7 @@ export const mobileRouteElements = [
     <Route path="settings" element={<MobileSettings />} />
     <Route path="pickup/:code?" element={<MobilePickup />} />
     <Route path="consignments" element={<MobileConsignments />} />
+    <Route path="transport" element={<MobileTransport />} />
     <Route path="market/history" element={<MobileTradeHistory />} />
     <Route path="orders" element={<MobileOrders />} />
     <Route path="favorites" element={<MobileOrders />} />

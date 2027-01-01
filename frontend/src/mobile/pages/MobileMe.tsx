@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BarChart3, CalendarDays, ChevronRight, Copy, Gift, Package, Settings, Shield, Sparkles, Store, Swords, Target, Ticket, Trophy, LogOut } from 'lucide-react'
+import { BarChart3, CalendarDays, ChevronRight, Copy, Gift, Package, Settings, Shield, Sparkles, Store, Swords, Target, Ticket, Trophy, Truck, LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmSheet, MButton, TrustBadge } from '@/components/mobile'
 import { useAuth } from '@/contexts/AuthContext'
@@ -39,6 +39,7 @@ export default function MobileMe() {
     { label: '我的背包', desc: '券码与兑换物品', icon: Package, to: '/m/album?seg=bag' },
     { label: '凭码领取', desc: '输入寄存码领取物品', icon: Ticket, to: '/m/pickup' },
     { label: '寄存转交', desc: '寄存清单与转交码', icon: Ticket, to: '/m/consignments' },
+    { label: '快捷运输', desc: '牌店间发车与中转接力', icon: Truck, to: '/m/transport' },
     { label: '订单与收藏', desc: '购买记录与关注挂单', icon: Package, to: '/m/orders' },
     { label: '好友', desc: '好友列表与申请', icon: Shield, to: '/m/friends' },
     { label: '战队', desc: '我的战队与邀请', icon: Shield, to: '/m/teams' },

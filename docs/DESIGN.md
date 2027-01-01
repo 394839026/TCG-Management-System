@@ -495,3 +495,10 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 - **主题化文案与画面**：`motifs.ts` 补齐橙子用词（今日橙时、连续日晒、收果、今日果篮、托盘与导出签名等）；`HyperfocusOverlay`、`MonthLandscape`、`views/screenTime/report.ts`、`utils/artifactExport.ts` 均由 `MotifKey` 分支补齐橙子专属画面；设置页主题网格改为 3 列、引导页第三张卡居中。
 - **桌面端**：新增 `icons/tray-icon-orange.png` 黑色模板图，`src-tauri/src/desktop.rs` 的 `tray_icon_bytes` 映射 `orange`；版本统一升至 `3.29.0` 并同步 `/downloads/latest.json`。
 - **验证**：`npx tsc -b` 0 错误，网页版发布守卫 exit=0，桌面 NSIS 内嵌资源与 `dist-desktop` 哈希逐一一致且中文引导保留。
+
+### 14.11 快捷运输（2027-01-01）
+- **定位**：星轨「交易」分组新增 `/transport`，面向线下牌店之间的定向物流：由某一牌店发车，沿有序中转点接力，将寄存卡牌或店铺货物运至目标牌店；移动端 `/m/transport` 与「我的」入口同步。
+- **数据模型**：新增 `models/TransportLine.js`（线路：起点、终点、最多 8 个有序中转点及各段行驶/停留分钟数、承运类别、定期/自定义发车计划、启停状态）与 `models/TransportTrip.js`（班次：发车时刻固化的站点时间轴快照、取件码、货物清单快照、班次状态）；不改动 `Shop` / `Consignment` / `ShopInventoryItem` 数据，货物仅记录快照避免误改库存与寄存状态。
+- **发车计划**：定期支持「按星期 + 北京时间 HH:mm」与「每隔 N 小时」两种模式，`services/transportScheduler.js` 由 `server.js` 每分钟经分布式锁扫描自动生成待装车班次，按 `{line, departAt}` 唯一索引去重；自定义模式支持指定单次发车时间，也可随时手动发车与补充货物。
+- **接口**：`routes/transport.js` 挂载 `/api/transport`，提供线路 CRUD / 启停 / 未来发车预览、概况统计、班次列表与详情、货物清单装载、发车、中转点到站与离站、终点签收完成、取消；线路与发车权限校验管理员或起点门店店主/具备库存管理权限的店员。
+- **前端**：`frontend/src/pages/TransportPage.tsx` 提供线路卡片、路线链、中转点编辑与排序、货物候选（寄存清单 / 起点店铺库存 / 手动登记）、站点时间轴与状态流转；`frontend/src/mobile/pages/MobileTransport.tsx` 提供移动端查看、自定义发车与站点登记。

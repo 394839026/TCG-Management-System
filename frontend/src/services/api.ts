@@ -3497,3 +3497,168 @@ export const operationLogService = {
     }
   },
 }
+
+// ==================== 快捷运输（星轨） ====================
+export interface TransportWaypoint {
+  shop: string
+  shopName?: string
+  travelMinutes: number
+  dwellMinutes: number
+  note?: string
+}
+
+export interface TransportLine {
+  _id: string
+  name: string
+  origin: string
+  originName?: string
+  destination: string
+  destinationName?: string
+  waypoints: TransportWaypoint[]
+  finalTravelMinutes: number
+  cargoTypes: Array<'consignment' | 'goods' | 'manual'>
+  scheduleMode: 'recurring' | 'custom'
+  recurring: {
+    type: 'weekly' | 'interval'
+    weekdays: number[]
+    time: string
+    everyHours: number
+    anchorAt?: string | null
+  }
+  customAt?: string | null
+  enabled: boolean
+  createdBy: string
+  note?: string
+  scheduleLabel?: string
+  nextDepartures?: string[]
+  lastGeneratedAt?: string | null
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface TransportStop {
+  _id?: string
+  shop: string
+  shopName: string
+  role: 'origin' | 'waypoint' | 'destination'
+  plannedArrival: string
+  travelMinutes: number
+  dwellMinutes: number
+  status: 'pending' | 'departed' | 'arrived' | 'skipped'
+  arrivedAt?: string | null
+  departedAt?: string | null
+  handledBy?: string | null
+  note?: string
+}
+
+export interface TransportCargoItem {
+  _id?: string
+  source: 'consignment' | 'goods' | 'manual'
+  refId?: string | null
+  consignmentNumber?: string
+  name: string
+  itemNo?: string
+  quantity: number
+  unit?: string
+  note?: string
+}
+
+export interface TransportTrip {
+  _id: string
+  line?: string | null
+  tripNo: string
+  trackingCode?: string | null
+  lineName?: string
+  origin: string
+  originName?: string
+  destination: string
+  destinationName?: string
+  stops: TransportStop[]
+  departAt: string
+  actualDepartAt?: string | null
+  arrivedAt?: string | null
+  status: 'scheduled' | 'in_transit' | 'arrived' | 'completed' | 'cancelled'
+  cargo: TransportCargoItem[]
+  cargoTypes: string[]
+  note?: string
+  createdBy: string
+  handledBy?: string | null
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface TransportSummary {
+  lineCount: number
+  activeLines: number
+  running: number
+  todayCount: number
+  pendingSign: number
+}
+
+export const transportService = {
+  getLines: async () => {
+    const response = await apiClient.get('/transport/lines')
+    return response.data as { success: boolean; data: TransportLine[] }
+  },
+  createLine: async (data: Partial<TransportLine>) => {
+    const response = await apiClient.post('/transport/lines', data)
+    return response.data as { success: boolean; data: TransportLine }
+  },
+  updateLine: async (id: string, data: Partial<TransportLine>) => {
+    const response = await apiClient.put(`/transport/lines/${id}`, data)
+    return response.data as { success: boolean; data: TransportLine }
+  },
+  toggleLine: async (id: string, enabled: boolean) => {
+    const response = await apiClient.patch(`/transport/lines/${id}/toggle`, { enabled })
+    return response.data as { success: boolean; data: TransportLine }
+  },
+  deleteLine: async (id: string) => {
+    const response = await apiClient.delete(`/transport/lines/${id}`)
+    return response.data as { success: boolean; message: string }
+  },
+  getSummary: async () => {
+    const response = await apiClient.get('/transport/summary')
+    return response.data as { success: boolean; data: TransportSummary }
+  },
+  getTrips: async (params?: { status?: string; line?: string; shop?: string; limit?: number }) => {
+    const response = await apiClient.get('/transport/trips', { params })
+    return response.data as { success: boolean; data: TransportTrip[] }
+  },
+  getTrip: async (id: string) => {
+    const response = await apiClient.get(`/transport/trips/${id}`)
+    return response.data as { success: boolean; data: TransportTrip }
+  },
+  createTrip: async (data: {
+    lineId: string
+    departAt?: string
+    cargo?: TransportCargoItem[]
+    note?: string
+  }) => {
+    const response = await apiClient.post('/transport/trips', data)
+    return response.data as { success: boolean; data: TransportTrip; message?: string }
+  },
+  updateCargo: async (id: string, cargo: TransportCargoItem[], note?: string) => {
+    const response = await apiClient.put(`/transport/trips/${id}/cargo`, { cargo, note })
+    return response.data as { success: boolean; data: TransportTrip }
+  },
+  dispatch: async (id: string) => {
+    const response = await apiClient.post(`/transport/trips/${id}/dispatch`)
+    return response.data as { success: boolean; data: TransportTrip }
+  },
+  arriveStop: async (id: string, index: number, note?: string) => {
+    const response = await apiClient.post(`/transport/trips/${id}/stops/${index}/arrive`, { note })
+    return response.data as { success: boolean; data: TransportTrip }
+  },
+  departStop: async (id: string, index: number, note?: string) => {
+    const response = await apiClient.post(`/transport/trips/${id}/stops/${index}/depart`, { note })
+    return response.data as { success: boolean; data: TransportTrip }
+  },
+  complete: async (id: string) => {
+    const response = await apiClient.post(`/transport/trips/${id}/complete`)
+    return response.data as { success: boolean; data: TransportTrip }
+  },
+  cancel: async (id: string, note?: string) => {
+    const response = await apiClient.post(`/transport/trips/${id}/cancel`, { note })
+    return response.data as { success: boolean; data: TransportTrip }
+  },
+}

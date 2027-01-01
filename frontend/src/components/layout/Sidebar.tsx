@@ -43,6 +43,7 @@ import {
   X,
   CalendarDays,
   PackageCheck,
+  Truck,
   ShieldAlert,
   Flag,
 } from 'lucide-react'
@@ -95,6 +96,7 @@ const navigationGroups = [
       { name: '我的订单与收藏', href: '/favorites', icon: Heart },
       { name: '智库兑换中心', href: '/platform-store', icon: ShoppingCart },
       { name: '寄存转交', href: '/consignments', icon: PackageCheck },
+      { name: '快捷运输', href: '/transport', icon: Truck },
     ],
   },
 ]

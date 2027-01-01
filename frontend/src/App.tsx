@@ -64,6 +64,7 @@ const MessagesPage = lazy(loadMessagesPage)
 const TeamInvitesPage = lazy(() => import('./pages/TeamInvitesPage').then(m => ({ default: m.TeamInvitesPage })))
 const FriendsPage = lazy(() => import('./pages/FriendsPage').then(m => ({ default: m.FriendsPage })))
 const ConsignmentsPage = lazy(() => import('./pages/ConsignmentsPage').then(m => ({ default: m.ConsignmentsPage })))
+const TransportPage = lazy(() => import('./pages/TransportPage').then(m => ({ default: m.TransportPage })))
 const PickupPage = lazy(() => import('./pages/PickupPage').then(m => ({ default: m.PickupPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then(m => ({ default: m.SettingsPage })))
 const PermissionManagementPage = lazy(() => import('./pages/PermissionManagementPage').then(m => ({ default: m.PermissionManagementPage })))
@@ -286,6 +287,8 @@ function App() {
               {/* 好友页面 */}
               <Route path="friends" element={<FriendsPage />} />
               <Route path="consignments" element={<ConsignmentsPage />} />
+              {/* 快捷运输：牌店间定期/自定义发车与中转运送 */}
+              <Route path="transport" element={<TransportPage />} />
               {/* 凭寄存码领取（扫码进入，需登录） */}
               <Route path="pickup/:code" element={<PickupPage />} />
               <Route path="pickup" element={<PickupPage />} />
