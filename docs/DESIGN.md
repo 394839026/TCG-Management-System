@@ -500,11 +500,11 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 - **定位**：星轨「交易」分组新增 `/transport`，面向线下牌店之间的定向物流：由某一牌店发车，沿有序中转点接力，将寄存卡牌或店铺货物运至目标牌店；移动端 `/m/transport` 与「我的」入口同步。
 - **数据模型**：新增 `models/TransportLine.js`（线路：起点、终点、最多 8 个有序中转点及各段行驶/停留分钟数、承运类别、定期/自定义发车计划、启停状态）与 `models/TransportTrip.js`（班次：发车时刻固化的站点时间轴快照、取件码、货物清单快照、班次状态）；不改动 `Shop` / `Consignment` / `ShopInventoryItem` 数据，货物仅记录快照避免误改库存与寄存状态。
 - **发车计划**：定期支持「按星期 + 北京时间 HH:mm」与「每隔 N 小时」两种模式，`services/transportScheduler.js` 由 `server.js` 每分钟经分布式锁扫描自动生成待装车班次，按 `{line, departAt}` 唯一索引去重；自定义模式支持指定单次发车时间，也可随时手动发车与补充货物。
-- **接口**：`routes/transport.js` 挂载 `/api/transport`，提供线路 CRUD / 启停 / 未来发车预览、概况统计、班次列表与详情、货物清单装载、发车、中转点到站与离站、终点签收完成、取消；通道的建立与维护权限归超级管理员（见 §14.12），班次参与对登录成员开放。
-- **前端**：`frontend/src/pages/TransportPage.tsx` 提供线路卡片、路线链、中转点编辑与排序、货物候选（寄存清单 / 起点店铺库存 / 手动登记）、站点时间轴与状态流转；`frontend/src/mobile/pages/MobileTransport.tsx` 提供移动端查看、自定义发车与站点登记。
+- **接口**：`routes/transport.js` 挂载 `/api/transport`，提供线路 CRUD / 启停 / 未来发车预览、概况统计、班次列表与详情、货物清单装载、发车、中转点到站与离站、终点签收完成、取消；通道与自定义发车权限归超级管理员（见 §14.12），既有班次参与对登录成员开放。
+- **前端**：`frontend/src/pages/TransportPage.tsx` 提供线路卡片、路线链、中转点编辑与排序、货物候选（寄存清单 / 起点店铺库存 / 手动登记）、站点时间轴与状态流转；`frontend/src/mobile/pages/MobileTransport.tsx` 提供移动端查看、站点登记与寄存挂接。
 
 ### 14.12 运输通道权限与寄存订单主动挂接（2027-01-01）
-- **权限模型**：运输通道（线路）的建立、编辑、启停、删除与班次删除仅 `superadmin` 可操作；所有已登录成员可自由查看通道、自定义发车、装载与登记站点、签收班次。
+- **权限模型**：运输通道（线路）的建立、编辑、启停、删除，自定义发车（`POST /api/transport/trips` 手动生成班次）与班次删除仅 `superadmin` 可操作；所有已登录成员可自由查看通道、参与既有班次的发车执行与站点接力、签收班次以及主动挂接/解绑寄存订单（挂接时自动按线路发车计划生成待发车班次，不开放自定义发车时间）。桌面端与移动端同步隐藏超管专属入口。
 - **主动挂接**：`models/Consignment.js` 新增 `transportLinks` 关联记录（通道、班次、物品快照、状态与挂接人），`models/TransportTrip.js` 货物条目补 `itemId` / `attachedBy` / `attachedByName`。新增 `GET /api/transport/attachable`（可挂接寄存单、开放通道与待发车班次）、`POST /api/transport/attach`（从本人寄存单勾选条目挂到下一班或指定待发车班次，无班次时自动建班）、`POST /api/transport/detach`（发车前解绑）。
 - **数量边界**：可挂数量按「物品数量 − 已转交 − 在途/已挂接」计算，挂接只写关联快照，不改动寄存单原有数量与转交状态；班次发车、签收、取消时同步 `transportLinks.status`。
 - **前端入口**：`components/transport/TransportAttachDialog.tsx` 统一挂接弹窗，分别由 `TransportPage.tsx` 与 `ConsignmentsPage.tsx` 详情「挂到运输通道」调用；移动端 `MobileTransport.tsx` 提供同名挂接抽屉与解绑操作；通道管理按钮仅超级管理员可见。

@@ -5,6 +5,7 @@ import { ArrowRight, CheckCircle2, Clock, Link2, MapPin, Plus, RefreshCw, Send, 
 import { toast } from 'sonner'
 import { EmptyState, ErrorState, ListSkeleton, MButton, Segmented, Sheet, SubHeader } from '@/components/mobile'
 import { transportService, type AttachableConsignment, type TransportLine, type TransportTrip } from '@/services/api'
+import { useAuth } from '@/contexts/AuthContext'
 import { useMobileTheme } from '@/mobile/theme'
 
 const STATUS_LABEL: Record<string, string> = {
@@ -42,6 +43,8 @@ function RouteLine({ line }: { line: TransportLine }) {
 export default function MobileTransport() {
   const navigate = useNavigate()
   const theme = useMobileTheme()
+  const { user } = useAuth()
+  const isSuperAdmin = user?.role === 'superadmin'
   const queryClient = useQueryClient()
   const [seg, setSeg] = useState<'lines' | 'trips'>('lines')
   const [tripDetail, setTripDetail] = useState<TransportTrip | null>(null)
@@ -158,7 +161,7 @@ export default function MobileTransport() {
         {seg === 'lines' ? (
           linesError ? <ErrorState onRetry={() => void refetchLines()} /> :
           linesLoading ? <ListSkeleton count={4} /> :
-          lines.length === 0 ? <EmptyState icon={Truck} title="暂无运输通道" description="运输通道由超级管理员建立，建立后成员可自由参与" /> :
+          lines.length === 0 ? <EmptyState icon={Truck} title="暂无运输通道" description="运输通道由超级管理员建立，建立后成员可参与站点接力与寄存挂接" /> :
           lines.map(line => (
             <div key={line._id} className="rounded-m-lg border border-m-line bg-m-surface p-3.5">
               <div className="flex items-start justify-between gap-2">
@@ -182,10 +185,10 @@ export default function MobileTransport() {
                     <Link2 className="h-3.5 w-3.5" />挂接寄存订单
                   </MButton>
                 )}
-                <MButton size="sm" onClick={() => {
+                {isSuperAdmin && <MButton size="sm" onClick={() => {
                   setDispatchLine(line)
                   setDepartAt('')
-                }}><Send className="h-3.5 w-3.5" />自定义发车</MButton>
+                }}><Send className="h-3.5 w-3.5" />自定义发车</MButton>}
               </div>
             </div>
           ))

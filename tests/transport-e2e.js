@@ -86,10 +86,15 @@ async function main() {
     r = await call('POST', '/lines', {
       name: 'E2E 越权线路', origin: shopA._id, destination: shopC._id,
     }, outsiderToken);
-    assert(r.code === 400, '拒绝非起点门店管理员创建线路');
+    assert(r.code === 403, '拒绝普通成员创建线路');
 
-    // 4. 自定义发车 + 手动货物
+    // 4. 自定义发车权限（仅超管）+ 手动货物
     const departAt = new Date(Date.now() + 3600000).toISOString();
+    r = await call('POST', '/trips', {
+      lineId: line._id, departAt,
+      cargo: [{ source: 'manual', name: 'E2E 越权班次', quantity: 1, unit: '箱' }],
+    }, outsiderToken);
+    assert(r.code === 403, '拒绝普通成员自定义发车');
     r = await call('POST', '/trips', {
       lineId: line._id, departAt,
       cargo: [{ source: 'manual', name: 'E2E 寄存盒', quantity: 3, unit: '箱' }],
@@ -101,8 +106,8 @@ async function main() {
     assert(trip.stops[0].role === 'origin' && trip.stops[1].role === 'waypoint' && trip.stops[2].role === 'destination', '站点角色');
     assert(trip.cargo.length === 1 && trip.cargo[0].quantity === 3, '货物清单');
 
-    // 5. 发车 -> 中转点到站 -> 离站 -> 终点到站 -> 签收
-    r = await call('POST', `/trips/${trip._id}/dispatch`);
+    // 5. 发车（成员可参与既有班次） -> 中转点到站 -> 离站 -> 终点到站 -> 签收
+    r = await call('POST', `/trips/${trip._id}/dispatch`, undefined, outsiderToken);
     assert(r.code === 200 && r.data.data.status === 'in_transit', '发车');
     r = await call('POST', `/trips/${trip._id}/stops/1/arrive`);
     assert(r.code === 200 && r.data.data.stops[1].status === 'arrived', '中转点到站');
@@ -128,7 +133,7 @@ async function main() {
     r = await call('GET', '/summary');
     assert(r.code === 200 && r.data.data.lineCount === 1, '概况统计');
 
-    console.log('E2E_PASS: 线路/中转/自定义发车/定期调度/到站离站/签收/取消/权限全部通过');
+    console.log('E2E_PASS: 线路/中转/自定义发车超管权限/定期调度/成员参与发车/到站离站/签收/取消全部通过');
   } finally {
     await new Promise(resolve => server.close(resolve));
     await mongoose.connection.db.dropDatabase();

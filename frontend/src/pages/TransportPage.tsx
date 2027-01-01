@@ -402,14 +402,16 @@ export function TransportPage() {
             <Badge variant="outline">星轨物流</Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            由超级管理员建立运输通道，成员可自由参与发车与站点接力，并主动将寄存订单挂接通道；支持定期 / 自定义发车与多站中转。
+            由超级管理员建立运输通道并安排定期 / 自定义发车，成员可自由参与站点接力，并主动将寄存订单挂接通道；支持多站中转。
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={refresh}><RefreshCw className="w-4 h-4 mr-1" />刷新</Button>
           <Button variant="outline" onClick={() => setAttachOpen(true)}><Link2 className="w-4 h-4 mr-1" />挂接寄存订单</Button>
-          <Button variant="outline" onClick={() => { openTripCreate(undefined) }}><Send className="w-4 h-4 mr-1" />自定义发车</Button>
-          {isSuperAdmin && <Button onClick={openLineCreate}><Plus className="w-4 h-4 mr-1" />新建运输通道</Button>}
+          {isSuperAdmin && <>
+            <Button variant="outline" onClick={() => { openTripCreate(undefined) }}><Send className="w-4 h-4 mr-1" />自定义发车</Button>
+            <Button onClick={openLineCreate}><Plus className="w-4 h-4 mr-1" />新建运输通道</Button>
+          </>}
         </div>
       </div>
 
@@ -446,7 +448,7 @@ export function TransportPage() {
                 onChange={e => setLineSearch(e.target.value)} />
             </div>
             <span className="text-xs text-muted-foreground">
-              定期班次每分钟自动扫描生成待装车运单；自定义班次可按需发车
+              定期班次每分钟自动扫描生成待装车运单；自定义发车仅超级管理员可操作
             </span>
           </div>
 
@@ -456,7 +458,7 @@ export function TransportPage() {
                 <RouteIcon className="w-10 h-10 mx-auto text-muted-foreground/50" />
                 <p className="mt-3 font-medium">还没有运输通道</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {isSuperAdmin ? '先建立一条「起点 → 中转点 → 终点」的定向通道' : '等待超级管理员建立运输通道后即可自由参与'}
+                  {isSuperAdmin ? '先建立一条「起点 → 中转点 → 终点」的定向通道' : '等待超级管理员建立运输通道后即可参与站点接力与寄存挂接'}
                 </p>
                 {isSuperAdmin && <Button className="mt-4" onClick={openLineCreate}><Plus className="w-4 h-4 mr-1" />新建运输通道</Button>}
               </CardContent></Card>
@@ -506,7 +508,7 @@ export function TransportPage() {
                       )}
                       {line.note && <p className="text-xs text-muted-foreground line-clamp-2">{line.note}</p>}
                       <div className="flex flex-wrap items-center gap-2 pt-2 border-t">
-                        <Button size="sm" onClick={() => openTripCreate(line)}><Send className="w-3.5 h-3.5 mr-1" />发车</Button>
+                        {isSuperAdmin && <Button size="sm" onClick={() => openTripCreate(line)}><Send className="w-3.5 h-3.5 mr-1" />自定义发车</Button>}
                         {(line.cargoTypes || []).includes('consignment') && (
                           <Button size="sm" variant="outline" onClick={() => setAttachOpen(true)}>
                             <Link2 className="w-3.5 h-3.5 mr-1" />挂接寄存订单
@@ -547,7 +549,7 @@ export function TransportPage() {
               <option value="">全部线路</option>
               {lines.map(l => <option key={l._id} value={l._id}>{l.name}</option>)}
             </select>
-            <Button variant="outline" onClick={() => { openTripCreate(undefined) }}><Plus className="w-4 h-4 mr-1" />新增班次</Button>
+            {isSuperAdmin && <Button variant="outline" onClick={() => { openTripCreate(undefined) }}><Plus className="w-4 h-4 mr-1" />新增班次</Button>}
           </div>
 
           {tripsLoading ? <div className="py-12 text-center text-sm text-muted-foreground">加载中...</div>
@@ -555,7 +557,9 @@ export function TransportPage() {
               <Card><CardContent className="py-14 text-center">
                 <Truck className="w-10 h-10 mx-auto text-muted-foreground/50" />
                 <p className="mt-3 font-medium">暂无运输班次</p>
-                <p className="mt-1 text-sm text-muted-foreground">定期线路将自动生成班次，也可手动自定义发车</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  定期线路将自动生成班次{isSuperAdmin ? '，超级管理员也可手动自定义发车' : '；成员可挂接寄存订单参与运输'}
+                </p>
               </CardContent></Card>
             ) : (
               <div className="space-y-2">

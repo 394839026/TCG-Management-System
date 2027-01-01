@@ -412,9 +412,12 @@ router.get('/trips/:id', protect, async (req, res) => {
   }
 });
 
-// 手动/自定义发车（基于线路生成班次，支持自定义发车时间与货物清单）
+// 手动/自定义发车（基于线路生成班次，支持自定义发车时间与货物清单；仅超级管理员）
 router.post('/trips', protect, async (req, res) => {
   try {
+    if (!isSuperAdmin(req.user)) {
+      return res.status(403).json({ message: '仅超级管理员可自定义发车，成员可参与既有班次并挂接寄存订单' });
+    }
     const { lineId, departAt, cargo, note } = req.body || {};
     if (!isValidId(lineId)) return res.status(400).json({ message: '请选择运输线路' });
     const line = await TransportLine.findById(lineId);
