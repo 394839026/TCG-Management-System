@@ -509,3 +509,9 @@ Node.js · Express 5（REST API + SSE /api/events + 识别服务 + 定时维护�
 - **数量边界**：可挂数量按「物品数量 − 已转交 − 在途/已挂接」计算，挂接只写关联快照，不改动寄存单原有数量与转交状态；班次发车、签收、取消时同步 `transportLinks.status`。
 - **前端入口**：`components/transport/TransportAttachDialog.tsx` 统一挂接弹窗，分别由 `TransportPage.tsx` 与 `ConsignmentsPage.tsx` 详情「挂到运输通道」调用；移动端 `MobileTransport.tsx` 提供同名挂接抽屉与解绑操作；通道管理与自定义发车按钮仅超级管理员可见。
 - **自定义发车二次确认**：桌面端 `TransportPage.tsx` 与移动端 `MobileTransport.tsx` 均改为两步流程——先填写线路、发车时间与装载清单，点击「下一步：核对发车信息」后展示线路链、北京时间发车时刻、装载明细与备注，再由超管点「确认生成班次」提交；「返回修改」可回到表单，未确认前不产生任何班次数据。
+
+### 14.13 桌面端独立构建隔离（2027-01-02）
+- **边界**：桌面端 EXE 只服务星图 · StarAtlas，不含星轨/后台路由、每日签到、快捷运输等网页功能。
+- **实现**：新增 `frontend/src/desktop-main.tsx` 作为桌面端专用入口，只装配 `staratlas/App`、`AuthGate` 与桌面平台能力（右键菜单、滚动条、字体偏好），保留 `index.css` 的 Tailwind 基础样式；`vite.config.ts` 在 `--mode desktop` 下通过 `desktopEntryPlugin` 将 `index.html` 的脚本重定向到该入口，并替换页面标题与描述为「沉星 · StarAtlas」，网页版构建路径不受影响。
+- **运行收敛**：桌面端入口将非 `/`、`/staratlas` 的路径以 `history.replaceState` 收敛回根路径，星图不依赖整站 `AuthContext`，登录、离线 SQLite 与云端同步由 `staratlas/components/AuthGate.tsx` 独立承载。
+- **验收**：`dist-desktop` 仅含 62 个纯星图资源；EXE 内嵌 62/62 资源，无 `DashboardPage` / `TransportPage` / 「0 点整重置」/「累计签到」等标记，也无旧入口残留。版本升至 `3.29.3` 并同步 `/downloads/latest.json`。

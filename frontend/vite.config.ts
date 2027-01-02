@@ -80,8 +80,32 @@ function manualChunks(id: string): string | undefined {
   return undefined
 }
 
+/** 桌面端构建入口隔离：index.html 的脚本改为 desktop-main.tsx，
+ *  从依赖图上彻底剔除星轨/后台路由与签到页面，网页版构建不受影响。 */
+function desktopEntryPlugin() {
+  return {
+    name: 'desktop-entry-isolation',
+    enforce: 'pre' as const,
+    resolveId(source: string) {
+      if (source === '/src/main.tsx' || source === './main.tsx' || source === 'src/main.tsx') {
+        return path.resolve(__dirname, 'src/desktop-main.tsx')
+      }
+      return null
+    },
+    transformIndexHtml(html: string) {
+      return html
+        .replace(/<title>[\s\S]*?<\/title>/, '<title>沉星 · StarAtlas</title>')
+        .replace(
+          /<meta name="description" content="[^"]*" \/>/,
+          '<meta name="description" content="沉星 · StarAtlas 本地优先项目工作台" />',
+        )
+        .replace(/\s*<link rel="icon"[^>]*\/>/, '')
+    },
+  }
+}
+
 export default defineConfig(({ command, mode }) => ({
-  plugins: [react()],
+  plugins: [mode === 'desktop' ? desktopEntryPlugin() : null, react()],
   // 桌面端只打包沉星工作台，不复制星轨的卡图库/OCR 语言包等大体积静态资源
   publicDir: mode === 'desktop' ? false : 'public',
   define: {
